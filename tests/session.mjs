@@ -82,6 +82,7 @@ export async function preparingTwice(page) {
     },
     { times: 1 },
   );
+  const originalEditor = await page.locator('textarea').elementHandle();
   await page.fill('textarea', message);
   await page.click(submit);
   await Promise.race([
@@ -99,7 +100,8 @@ export async function preparingTwice(page) {
   const reply = page.waitForResponse((r) => r.url().endsWith('/recovery/init'));
   send();
   await reply;
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.waitForFunction((editor) => !editor.disabled, originalEditor);
+  await originalEditor.dispose();
   assert.equal(writes, 1);
   page.off('request', count);
 }

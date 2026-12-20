@@ -10,7 +10,7 @@ const text = { type: 'string' } as const;
 export default defineApps({
   archive: site({
     hostname: 'prints.yarden-zamir.com',
-    suggest: { room: 'private', wires: [{ who: 'family and friends (public)', level: 'use' }] },
+    card: 'd4016b27-d06d-411e-be64-5b12002a5f7f',
     output: 'dist/archive',
     build: 'node tools/build.mjs',
     collections: {
@@ -34,7 +34,7 @@ export default defineApps({
   }),
   comments: site({
     hostname: 'print-comments.yarden-zamir.com',
-    suggest: { room: 'private', wires: [{ who: 'People', level: 'use' }] },
+    card: 'bffcb6ce-227f-451d-b6d0-fd1bac8d7114',
     output: 'dist/comments',
     build: 'node tools/build.mjs',
     collections: {

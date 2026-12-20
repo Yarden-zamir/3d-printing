@@ -31,7 +31,7 @@ The sibling discussion site grants public view and the built-in **People** set u
 
 Sign-in on each host uses Kitshn. Keep both sites on the same registrable domain. They have separate storage and clients accept only the expected origin. Never use public write access to simplify login.
 
-For a local deployment, replace each first-deploy suggestion with the exact Kitshn card ID returned by its approved creation. Keep both IDs in `kitshn.recipe.ts` for future local deployments. Confirm the server, site ownership, effective Wires and published paths before a change. A one-time card approval does not cover an upload or a public grant. Check the serving release and verify anonymous access after each deployment. Do not use an ambiguous response as permission to publish again.
+Both approved card IDs are bound in `kitshn.recipe.ts`. Run `kitshn deploy --app comments --wait-for-approval 1800`, then `kitshn deploy --app archive --wait-for-approval 1800` with the reviewed tree. Confirm the server, site ownership, effective Wires and published paths before a change. A one-time card approval does not cover an upload or a public grant. Check the serving release and verify anonymous access after each deployment. Do not use an ambiguous response as permission to publish again.
 
 To make a read-only, standalone copy, build first and run `node tools/offline.mjs`. Open `.local/Print-Lab.html` in a browser. It includes the reviewed photos, renders and timelapse. It cannot send requests or comments.
 
