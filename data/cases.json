@@ -1,0 +1,1362 @@
+[
+  {
+    "id": "solstice",
+    "name": "Solstice",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Sixteen curling rays fan out from a central disc. A raised halo and small stars catch the light between the longer rays.",
+    "image": "models/solstice.webp",
+    "estimate": {
+      "minutes": 125,
+      "grams": 39.3
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "stardust",
+    "name": "Stardust",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "A scattering of four-point sparks and five-point stars. Rounded tips soften the texture under your fingers.",
+    "image": "models/stardust.webp",
+    "estimate": {
+      "minutes": 123,
+      "grams": 39.4
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "daisy-chain",
+    "name": "Daisy chain",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Nine rounded petals surround each raised center. The staggered flowers form a field of soft grip points.",
+    "image": "models/daisy-chain.webp",
+    "estimate": {
+      "minutes": 134,
+      "grams": 39.9
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "night-moth",
+    "name": "Night moth",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "A crescent, a winged silhouette and a compass star. Open details in the wings let the case surface show through.",
+    "image": "models/night-moth.webp",
+    "estimate": {
+      "minutes": 127,
+      "grams": 39.5
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "fern",
+    "name": "Fern",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Four curling stems carry alternating leaves. The diagonal ribs meet your fingers along both edges.",
+    "image": "models/fern.webp",
+    "estimate": {
+      "minutes": 131,
+      "grams": 40.3
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "fan-club",
+    "name": "Fan club",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Nested scallops overlap like folding fans. Narrow ridges trace a dense, continuous pattern.",
+    "image": "models/fan-club.webp",
+    "estimate": {
+      "minutes": 146,
+      "grams": 40.4
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "apogee",
+    "name": "Apogee",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Three ringed planets float between stars. Wide clear spaces give this design the lightest touch.",
+    "image": "models/apogee.webp",
+    "estimate": {
+      "minutes": 121,
+      "grams": 39.0
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "honeycomb",
+    "name": "Honeycomb",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Open cells, solid hexagons and inset rings. The mix of depths gives your fingertips places to settle.",
+    "image": "models/honeycomb.webp",
+    "estimate": {
+      "minutes": 136,
+      "grams": 40.4
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "high-noon",
+    "name": "High noon",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Concentric halos set behind a mountain range. Repeating ridgelines run down the lower half of the case.",
+    "image": "models/high-noon.webp",
+    "estimate": {
+      "minutes": 139,
+      "grams": 39.5
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "switchback",
+    "name": "Switchback",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Quarter circles turn through a maze of loops. Each track runs into the next across the back.",
+    "image": "models/switchback.webp",
+    "estimate": {
+      "minutes": 144,
+      "grams": 40.8
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "isometric",
+    "name": "Isometric",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Solid faces, outlines and inset diamonds create a field of tumbling cubes in a single material.",
+    "image": "models/isometric.webp",
+    "estimate": {
+      "minutes": 134,
+      "grams": 40.6
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "sunwheel",
+    "name": "Sunwheel",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "A daisy takes the place of the sun. Eighteen pairs of slender rays curl away from its halo.",
+    "image": "models/sunwheel.webp",
+    "estimate": {
+      "minutes": 132,
+      "grams": 39.7
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "flower-power",
+    "name": "Flower power",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Big five-petal flowers with open centers and small sparks between them. Broad petals give the back a smoother feel.",
+    "image": "models/flower-power.webp",
+    "estimate": {
+      "minutes": 129,
+      "grams": 40.1
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "carousel",
+    "name": "Carousel",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Double rings wrap around each flower. The outer circles meet to form a continuous lattice.",
+    "image": "models/carousel.webp",
+    "estimate": {
+      "minutes": 143,
+      "grams": 40.4
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "daybreak-wave",
+    "name": "Daybreak",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "A low sun pushes long, broad rays toward the camera. Fine ridges alternate with the wide bands.",
+    "image": "models/daybreak-wave.webp",
+    "estimate": {
+      "minutes": 134,
+      "grams": 40.0
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "garland",
+    "name": "Garland",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Three parallel tracks weave past alternating daisies, leaving smooth pockets around the flowers.",
+    "image": "models/garland.webp",
+    "estimate": {
+      "minutes": 137,
+      "grams": 39.9
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "whirlpool",
+    "name": "Whirlpool",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Fourteen sweeping arms curl tightly around a small central sun, then widen toward the edges.",
+    "image": "models/whirlpool.webp",
+    "estimate": {
+      "minutes": 136,
+      "grams": 40.3
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "clover",
+    "name": "Clover",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Pairs of clover-shaped tracks repeat in staggered rows. A single dot sits at the center of each loop.",
+    "image": "models/clover.webp",
+    "estimate": {
+      "minutes": 147,
+      "grams": 40.6
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "superbloom-wave",
+    "name": "Superbloom",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Three oversized daisies with ringed centers run diagonally across the back. Smaller flowers fill the gaps.",
+    "image": "models/superbloom-wave.webp",
+    "estimate": {
+      "minutes": 132,
+      "grams": 40.1
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "hairpin",
+    "name": "Hairpin",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "A continuous diagonal ribbon doubles back through rounded bends. Dots mark the turns.",
+    "image": "models/hairpin.webp",
+    "estimate": {
+      "minutes": 129,
+      "grams": 39.4
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "sundays",
+    "name": "Sundays",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Small suns with curved rays alternate with ten-petal flowers in a staggered repeat.",
+    "image": "models/sundays.webp",
+    "estimate": {
+      "minutes": 133,
+      "grams": 39.9
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "sunshower",
+    "name": "Sunshower",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "The camera sits inside a rain cloud and the flash peeks out as the sun. Diagonal drops fall toward three daisies.",
+    "image": "models/sunshower.webp",
+    "estimate": {
+      "minutes": 123,
+      "grams": 39.2
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "toucan",
+    "name": "Toucan",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "The camera forms a long bill and the flash becomes the eye. A curved wing and three tail feathers follow the grip.",
+    "image": "models/toucan.webp",
+    "estimate": {
+      "minutes": 127,
+      "grams": 39.4
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "deep-dive",
+    "name": "Deep dive",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "The camera becomes a diving mask. A flash-sized bubble escapes beside it, above eight curling tentacles.",
+    "image": "models/deep-dive.webp",
+    "estimate": {
+      "minutes": 129,
+      "grams": 39.9
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "lift-off",
+    "name": "Lift off",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "A flying saucer with a camera window lifts a daisy from the water. The flash is a planet with its own moon.",
+    "image": "models/lift-off.webp",
+    "estimate": {
+      "minutes": 125,
+      "grams": 39.2
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "cloudbreak",
+    "name": "Cloudbreak",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "The flash is the source of the rays. A scalloped cloud around the camera interrupts the light on the left.",
+    "image": "models/cloudbreak.webp",
+    "estimate": {
+      "minutes": 124,
+      "grams": 39.2
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "wildflower",
+    "name": "Wildflower",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "The camera and the flower around the flash sprout from a single forked stem. Daisies alternate down the vine.",
+    "image": "models/wildflower.webp",
+    "estimate": {
+      "minutes": 127,
+      "grams": 39.6
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "loom",
+    "name": "Loom",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "Five strands spill from the camera slot and weave between flowers. The flash sits at the center of the nested arcs.",
+    "image": "models/loom.webp",
+    "estimate": {
+      "minutes": 132,
+      "grams": 39.5
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "beacon",
+    "name": "Beacon",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "The flash lights the top of a striped lighthouse. A cloud wraps the camera, with six rows of waves below.",
+    "image": "models/beacon.webp",
+    "estimate": {
+      "minutes": 130,
+      "grams": 39.5
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "slingshot",
+    "name": "Slingshot",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "The camera outline feeds into a bank of tracks that round a single daisy. Two more arcs pivot around the flash.",
+    "image": "models/slingshot.webp",
+    "estimate": {
+      "minutes": 129,
+      "grams": 39.7
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "lightfall",
+    "name": "Lightfall",
+    "series": "Relief",
+    "source": "wave",
+    "device": "Pixel 9a",
+    "variant": "Wave shell",
+    "description": "The camera forms the lip of a waterfall beneath the flash sun. Five streams curl past a bank of flowers.",
+    "image": "models/lightfall.webp",
+    "estimate": {
+      "minutes": 124,
+      "grams": 39.3
+    },
+    "mm": [
+      75.35,
+      156.84,
+      12.71
+    ]
+  },
+  {
+    "id": "hot-rod",
+    "name": "Hot rod",
+    "series": "Flames",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "Tall tongues of fire rise from the lower edge and split into curling tips beside the camera. Wide, beveled ridges give your fingertips a place to rest.",
+    "image": "models/hot-rod.webp",
+    "estimate": {
+      "minutes": 204,
+      "grams": 48.1
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "fireball",
+    "name": "Fireball",
+    "series": "Flames",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "The camera becomes a blazing meteor. A long, forked trail runs down the back, with loose sparks breaking off at the edges.",
+    "image": "models/fireball.webp",
+    "estimate": {
+      "minutes": 212,
+      "grams": 48.1
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "phoenix",
+    "name": "Phoenix",
+    "series": "Flames",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A phoenix lifts its wings around the camera. Three tail feathers taper into flames that reach the lower rim.",
+    "image": "models/phoenix.webp",
+    "estimate": {
+      "minutes": 220,
+      "grams": 47.8
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "heartfire",
+    "name": "Heartfire",
+    "series": "Flames",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A small flame burns inside a larger one above a radiant heart. Teardrop sparks echo the arc of the camera.",
+    "image": "models/heartfire.webp",
+    "estimate": {
+      "minutes": 216,
+      "grams": 46.9
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "firebloom",
+    "name": "Firebloom",
+    "series": "Flames",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "Seven curling flames form a flower. A second set of petals turns the camera itself into a matching bloom.",
+    "image": "models/firebloom.webp",
+    "estimate": {
+      "minutes": 223,
+      "grams": 47.4
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "candlelight",
+    "name": "Candlelight",
+    "series": "Kindling",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A single candle flame with a smaller, tilted core. The smooth space around it makes the raised outline easy to feel.",
+    "image": "models/candlelight.webp",
+    "estimate": {
+      "minutes": 193,
+      "grams": 46.1
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "hearth",
+    "name": "Hearth",
+    "series": "Kindling",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A broad fire climbs from the bottom edge. The gaps between its curling tips open into a second row of flames.",
+    "image": "models/hearth.webp",
+    "estimate": {
+      "minutes": 202,
+      "grams": 48.0
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "crosswind",
+    "name": "Crosswind",
+    "series": "Kindling",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "Long forks of fire lean hard to one side, sweeping diagonally across the palm.",
+    "image": "models/crosswind.webp",
+    "estimate": {
+      "minutes": 212,
+      "grams": 47.9
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "white-heat",
+    "name": "White heat",
+    "series": "Kindling",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A compact flame with a deep inner curve and a bright central tongue, framed by two shorter tips.",
+    "image": "models/white-heat.webp",
+    "estimate": {
+      "minutes": 199,
+      "grams": 46.6
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "fire-whirl",
+    "name": "Fire whirl",
+    "series": "Kindling",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A narrow spiral curls into the center of a rounded flame. The outer edge rises to a pair of uneven points.",
+    "image": "models/fire-whirl.webp",
+    "estimate": {
+      "minutes": 204,
+      "grams": 47.2
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "updraft",
+    "name": "Updraft",
+    "series": "Kindling",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A wide, rounded base splits into smaller tongues. The longest climbs up the narrow strip beside the camera.",
+    "image": "models/updraft.webp",
+    "estimate": {
+      "minutes": 202,
+      "grams": 47.7
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "torch",
+    "name": "Torch",
+    "series": "Kindling",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "Four separate tongues taper to fine points. The longest bends twice along the right edge.",
+    "image": "models/torch.webp",
+    "estimate": {
+      "minutes": 202,
+      "grams": 47.5
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "flicker",
+    "name": "Flicker",
+    "series": "Kindling",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "Nine small flames in staggered rows, each with a hollow core. One climbs higher beside the camera.",
+    "image": "models/flicker.webp",
+    "estimate": {
+      "minutes": 210,
+      "grams": 46.7
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "gear-train",
+    "name": "Gear train",
+    "series": "Foundry",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "The camera becomes the largest cog. Follow its teeth down through a train of five smaller wheels and pinions.",
+    "image": "models/gear-train.webp",
+    "estimate": {
+      "minutes": 234,
+      "grams": 47.5
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "cable-loom",
+    "name": "Cable loom",
+    "series": "Foundry",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "Five cables sweep over three more. Gaps at the crossing show which bundle passes underneath, with clamps and terminals at either end.",
+    "image": "models/cable-loom.webp",
+    "estimate": {
+      "minutes": 229,
+      "grams": 46.6
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "boiler",
+    "name": "Boiler",
+    "series": "Foundry",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "The camera and pressure gauge form a pair of dials. A narrow pipe runs past the gauge to a bank of cooling fins.",
+    "image": "models/boiler.webp",
+    "estimate": {
+      "minutes": 236,
+      "grams": 46.8
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "crankshaft",
+    "name": "Crankshaft",
+    "series": "Foundry",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A piston hangs below the camera. Its connecting rod meets an off-center pin on a seven-spoke flywheel.",
+    "image": "models/crankshaft.webp",
+    "estimate": {
+      "minutes": 237,
+      "grams": 47.2
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "belt-drive",
+    "name": "Belt drive",
+    "series": "Foundry",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A belt runs from the camera rim to a small pulley. Two gears and a row of angled vents fill the space between.",
+    "image": "models/belt-drive.webp",
+    "estimate": {
+      "minutes": 226,
+      "grams": 46.8
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "dynamo",
+    "name": "Dynamo",
+    "series": "Foundry",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A lightning bolt sits between two banks of windings. Follow the return lines down to the round terminals.",
+    "image": "models/dynamo.webp",
+    "estimate": {
+      "minutes": 239,
+      "grams": 46.9
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "turbine",
+    "name": "Turbine",
+    "series": "Foundry",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "Eleven curved blades sweep around a hexagonal hub. Parallel channels turn beneath the fan and wrap around its lower edge.",
+    "image": "models/turbine.webp",
+    "estimate": {
+      "minutes": 240,
+      "grams": 47.2
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "roller-chain",
+    "name": "Roller chain",
+    "series": "Foundry",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A diagonal loop of pinned links runs around two hexagonal hubs. A small gear sits just outside the return path.",
+    "image": "models/roller-chain.webp",
+    "estimate": {
+      "minutes": 230,
+      "grams": 46.9
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "regulator",
+    "name": "Regulator",
+    "series": "Foundry",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A pair of gears sits below the camera dial. A pendulum crosses the lower scale, caught just past the middle of its swing.",
+    "image": "models/regulator.webp",
+    "estimate": {
+      "minutes": 232,
+      "grams": 46.8
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "assembly-line",
+    "name": "Assembly line",
+    "series": "Foundry",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A little overhead grabber lifts a crate above six conveyor rollers. Two more crates wait at the far end of the line.",
+    "image": "models/assembly-line.webp",
+    "estimate": {
+      "minutes": 233,
+      "grams": 46.8
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "picker",
+    "name": "Picker",
+    "series": "Line Works",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "The top gears turn a small pulley on the right shaft. Its belt drives the conveyor beneath the waiting claw.",
+    "image": "models/picker.webp",
+    "estimate": {
+      "minutes": 226,
+      "grams": 46.6
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "press",
+    "name": "Press",
+    "series": "Line Works",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "One turn of the big wheel gives the ram one full cycle. A 10 mm crank and a 22 mm rod give a 20 mm stroke above the idle rollers.",
+    "image": "models/press.webp",
+    "estimate": {
+      "minutes": 224,
+      "grams": 46.4
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "shuttle",
+    "name": "Shuttle",
+    "series": "Line Works",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "The left gears share their shafts with two equal drums. The lower conveyor runs in reverse at 70% of the top speed.",
+    "image": "models/shuttle.webp",
+    "estimate": {
+      "minutes": 232,
+      "grams": 46.5
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "incline",
+    "name": "Incline",
+    "series": "Line Works",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A pair of gears and a second reduction slow the inclined belt. The two crates sit squarely on the 20.6° slope.",
+    "image": "models/incline.webp",
+    "estimate": {
+      "minutes": 225,
+      "grams": 46.4
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "feeder",
+    "name": "Feeder",
+    "series": "Line Works",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "The camera rim stands in for a large pulley behind the claw. It drives the small right drum four times as fast.",
+    "image": "models/feeder.webp",
+    "estimate": {
+      "minutes": 216,
+      "grams": 46.1
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "gantry",
+    "name": "Gantry",
+    "series": "Line Works",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A gear pair below the line drives the right roller. Two crates pass under the inspection arm.",
+    "image": "models/gantry.webp",
+    "estimate": {
+      "minutes": 225,
+      "grams": 46.6
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "gearbox",
+    "name": "Gearbox",
+    "series": "Line Works",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "The camera is the 36-tooth driver. Two idlers set the route and direction. Only the first and last tooth counts set the speed ratio.",
+    "image": "models/gearbox.webp",
+    "estimate": {
+      "minutes": 227,
+      "grams": 47.1
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "reducer",
+    "name": "Reducer",
+    "series": "Line Works",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "A 24-tooth wheel and a 12-tooth pinion share the middle shaft. Two reductions give one output turn for every five input turns.",
+    "image": "models/reducer.webp",
+    "estimate": {
+      "minutes": 222,
+      "grams": 46.5
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "countershaft",
+    "name": "Countershaft",
+    "series": "Line Works",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "The first belt doubles the speed. The 12 mm pulley on that same shaft drives the 42 mm wheel below.",
+    "image": "models/countershaft.webp",
+    "estimate": {
+      "minutes": 218,
+      "grams": 46.0
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "packer",
+    "name": "Packer",
+    "series": "Line Works",
+    "source": "oneplus",
+    "device": "OnePlus 12",
+    "variant": "Raised · V2",
+    "description": "The big gear shares its axis with the left drum. The gear pair halves the speed while the overhead claw holds the next box.",
+    "image": "models/packer.webp",
+    "estimate": {
+      "minutes": 222,
+      "grams": 46.2
+    },
+    "mm": [
+      80.5,
+      168.7,
+      12.89
+    ]
+  },
+  {
+    "id": "daybreak",
+    "name": "Daybreak",
+    "series": "Raised",
+    "source": "pixel",
+    "device": "Pixel 9a",
+    "variant": "Revised buttons",
+    "description": "Wavy rays fan out from a low sun and wrap around the camera and flash. Three separate button pads sit on a thinner membrane.",
+    "image": "models/daybreak.webp",
+    "estimate": {
+      "minutes": 231,
+      "grams": 53.08
+    },
+    "mm": [
+      77.55,
+      157.89,
+      12.39
+    ]
+  },
+  {
+    "id": "daybreak-v1",
+    "name": "Daybreak",
+    "series": "Raised",
+    "source": "pixel",
+    "device": "Pixel 9a",
+    "variant": "Original buttons",
+    "description": "Wavy rays fan out from a low sun and wrap around the camera and flash. The first TPU study kept the original button profile.",
+    "image": "models/daybreak-v1.webp",
+    "mm": [
+      76.91,
+      157.89,
+      12.39
+    ]
+  },
+  {
+    "id": "daybreak-inset",
+    "name": "Daybreak",
+    "series": "Inset",
+    "source": "pixel",
+    "device": "Pixel 9a",
+    "variant": "Recessed · 0.20 mm",
+    "description": "We cut the pattern into the shell so the back can sit flat on the print bed without supports.",
+    "image": "models/daybreak-inset.webp",
+    "estimate": {
+      "minutes": 89,
+      "grams": 27.33
+    },
+    "mm": [
+      77.55,
+      157.89,
+      11.77
+    ]
+  },
+  {
+    "id": "superbloom",
+    "name": "Superbloom",
+    "series": "Raised",
+    "source": "pixel",
+    "device": "Pixel 9a",
+    "variant": "Revised buttons",
+    "description": "Oversized petals curve around the camera and continue over the edge of the case. Three separate button pads sit on a thinner membrane.",
+    "image": "models/superbloom.webp",
+    "estimate": {
+      "minutes": 228,
+      "grams": 51.7
+    },
+    "mm": [
+      77.55,
+      157.89,
+      12.39
+    ]
+  },
+  {
+    "id": "superbloom-v1",
+    "name": "Superbloom",
+    "series": "Raised",
+    "source": "pixel",
+    "device": "Pixel 9a",
+    "variant": "Original buttons",
+    "description": "Oversized petals curve around the camera and continue over the edge of the case. The first TPU study kept the original button profile.",
+    "image": "models/superbloom-v1.webp",
+    "mm": [
+      76.91,
+      157.89,
+      12.39
+    ]
+  },
+  {
+    "id": "superbloom-inset",
+    "name": "Superbloom",
+    "series": "Inset",
+    "source": "pixel",
+    "device": "Pixel 9a",
+    "variant": "Recessed · 0.20 mm",
+    "description": "We cut the pattern into the shell so the back can sit flat on the print bed without supports.",
+    "image": "models/superbloom-inset.webp",
+    "estimate": {
+      "minutes": 90,
+      "grams": 27.31
+    },
+    "mm": [
+      77.55,
+      157.89,
+      11.77
+    ]
+  },
+  {
+    "id": "fit-shell",
+    "name": "Fit shell",
+    "series": "Fit tests",
+    "source": "pixel",
+    "device": "Pixel 9a",
+    "variant": "Plain shell",
+    "description": "An undecorated case for checking button travel, port clearance and the retaining lip.",
+    "image": "models/fit-shell.webp",
+    "estimate": {
+      "minutes": 78,
+      "grams": 27.71
+    },
+    "mm": [
+      77.55,
+      157.89,
+      11.77
+    ]
+  },
+  {
+    "id": "button-section",
+    "name": "Button section",
+    "series": "Fit tests",
+    "source": "pixel",
+    "device": "Pixel 9a",
+    "variant": "19.5 mm strip",
+    "description": "A short cross section for testing support removal near the power button before making a full case.",
+    "image": "models/button-section.webp",
+    "estimate": {
+      "minutes": 42,
+      "grams": 6.96
+    },
+    "mm": [
+      77.55,
+      19.5,
+      12.39
+    ]
+  }
+]

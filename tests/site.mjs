@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { join, resolve, extname, sep } from 'node:path';
+import { once } from 'node:events';
+import { chromium } from 'playwright';
+import { setTimeout as pause } from 'node:timers/promises';
+const ports={archive:8911,comments:8912};
+const base=app=>'http://127.0.0.1:'+ports[app];
+const targets=JSON.parse(readFileSync('data/cases.json')).length+JSON.parse(readFileSync('data/studies.json')).length;
+const testOut=resolve('test-results');
+mkdirSync(testOut,{recursive:true});
+execFileSync(process.execPath,['tools/build.mjs'],{env:{...process.env,REHEARSE:'local'},stdio:'inherit'});
+const types={'.html':'text/html','.js':'application/javascript','.woff2':'font/woff2','.svg':'image/svg+xml','.css':'text/css','.webp':'image/webp','.mp4':'video/mp4','.jpg':'image/jpeg','.json':'application/json'};
+async function start(app,identity){
+  const root=resolve('.local/preview',app);
+  const upstream=createServer((req,res)=>{
+    const path=new URL(req.url,'http://test').pathname;
+    const file=join(root,path==='/'?'index.html':path);
+    if(!file.startsWith(root+sep)||!existsSync(file)||!types[extname(file)]){res.writeHead(404).end();return;}
+    res.writeHead(200,{'content-type':types[extname(file)]}).end(readFileSync(file));
+  });
+  upstream.listen(0,'127.0.0.1'); await once(upstream,'listening');
+  const child=spawn('kitshn',['try','--app',app,'--port',String(ports[app]),'--upstream','http://127.0.0.1:'+upstream.address().port],{env:{...process.env,KITSHN_TRY_AS:identity},stdio:['ignore','pipe','pipe']});
+  let log='';
+  child.stdout.on('data',s=>log+=s);
+  child.stderr.on('data',s=>log+=s);
+  const stop=async()=>{
+    if(child.exitCode===null&&child.signalCode===null){
+      const done=once(child,'exit');child.kill('SIGINT');await done;
+    }
+    upstream.closeAllConnections();upstream.close();
+  };
+  const end=Date.now()+60000;
+  while(Date.now()<end && child.exitCode===null){
+    if(log.includes(' runs at '))return stop;
+    await pause(120);
+  }
+  await stop();
+  throw Error('Local Kitshn did not start. '+log.slice(-1000));
+}
+async function api(app,method,path,data,noToken=false){
+  const url=base(app);
+  const headers={'content-type':'application/json',origin:url};
+  if(!noToken)headers['x-kitshn-requested']='1';
+  const res=await fetch(url+'/_kitshn/'+path,{method,headers,body:data===undefined?undefined:JSON.stringify(data)});
+  return {code:res.status,body:await res.json().catch(()=>null)};
+}
+async function verify(app,role){
+  const isA=app==='archive',key=isA?'requests':'comments';
+  const dest='data/'+key;
+  const form=isA?{details:'A private request',model:'daybreak'}:{topic:'model-daybreak',body:'Test comment',alias:'Maker'};
+  const probe=()=>api(app,'POST',isA?'query/mine':'query/conversation',{params:isA?{}:{topic:form.topic,before:Number.MAX_SAFE_INTEGER,tie:'z'}});
+  const created=await api(app,'POST',dest,form);
+  const good=['use','owner'].includes(role);
+  const reason=JSON.stringify([app,role,created]);
+  if(good){
+    assert.equal(created.code,201,reason);
+    assert.equal((await api(app,'POST',dest,{...form,extra:'no'})).code,400);
+    const page=await probe();
+    assert.equal(page.code,200,JSON.stringify(page));
+    assert.equal(page.body.rows.length,1);
+    assert.ok(!JSON.stringify(page.body).includes('local-use'));
+    const id=created.body.id;
+    const read=await api(app,'GET',dest);
+    if(!isA || role==='owner')assert.equal(read.body.rows.length,1);
+    else assert.equal(read.code,403);
+    assert.equal((await api(app,'PATCH',dest+'/'+id,{body:'tamper'})).code,403);
+    assert.equal((await api(app,'DELETE',dest+'/'+id)).code,isA&&role!=='owner'?403:204);
+    if(!isA)assert.equal((await probe()).body.rows.length,0);
+  }else{
+    assert.ok([401,403,503].includes(created.code),reason);
+    if(['view','anonymous'].includes(role)) {
+      const view=await probe();
+      if(isA)assert.ok([401,403].includes(view.code),JSON.stringify(view));
+      else assert.deepEqual(view.body.rows,[]);
+      const direct=await api(app,'GET',dest);
+      if(isA)assert.ok([401,403].includes(direct.code));
+      else assert.ok([401,403].includes(direct.code)||direct.body.rows.length===0);
+    }
+  }
+  assert.equal((await api(app,'POST',dest,form,true)).code,403);
+  console.log(app,role,'create',created.code);
+}
+async function browserChecks(browser,role){
+  const page=await browser.newPage({viewport:{width:1440,height:990},reducedMotion:'reduce'});
+  page.setDefaultTimeout(25000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error'&&!/status of (40[134]|503)/.test(m.text()))errors.push(m.text().slice(0,200))});
+  const a=base('archive')+'/';
+  const go=async hash=>{await page.goto(a+'#'+hash);await page.waitForFunction(h=>location.hash==='#'+h,hash)};
+  const shot=async tag=>{
+    await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].filter(i=>i.getBoundingClientRect().top<innerHeight).map(i=>i.decode().catch(()=>{})))});
+    await page.screenshot({path:join(testOut,tag+'.png')});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow '+tag);
+  };
+  try{
+    await go('home');await page.locator('.stage img').waitFor();
+    if(role==='anonymous'){
+      await shot('desktop');
+      for(const width of [320,390,768,900,1120]){
+        await page.setViewportSize({width,height:860});await shot('home-'+width);
+      }
+      await page.setViewportSize({width:390,height:850});
+      await page.locator('nav a[href="#models"]').click();await page.locator('.search').waitFor();
+      assert.equal(await page.locator('#results .model').count(),targets);
+      await page.locator('[data-state="printed"]').click();
+      assert.equal(await page.locator('#results .model').count(),1);
+      await page.locator('[data-state="failed"]').click();
+      assert.equal(await page.locator('#results .model').count(),1);
+      assert.ok((await page.locator('#results').innerText()).includes('Superbloom'));
+      await page.locator('[data-state=""]').click();await page.locator('input[type=search]').fill('daybreak');
+      assert.equal(await page.locator('#results .model').count(),4);
+      await shot('catalog-mobile');
+      await page.locator('#results a[href="#model/daybreak"]').click();await page.locator('.model-full').waitFor();
+      assert.equal(await page.locator('.log').count(),2);
+      await shot('case-mobile');await page.locator('#zoom').click();await page.locator('#lightbox[open]').waitFor();await page.keyboard.press('Escape');
+      await go('print/daybreak-solo/film');await page.locator('video').waitFor();
+      await page.waitForFunction(()=>document.querySelector('video')?.readyState>=2);
+      await page.locator('video').evaluate(v=>{v.pause();v.currentTime=4});
+      await page.waitForFunction(()=>Math.abs(document.querySelector('video').currentTime-4)<0.2&&!document.querySelector('video').seeking);
+      await shot('video');
+      await page.locator('.gallery a').nth(1).click();await page.locator('.image-open').waitFor();
+    }
+    await go('model/daybreak');await page.locator('.model-full').waitFor();
+    await page.locator('#discuss').click();
+    const frame=page.frameLocator('#frame iframe');
+    if(role==='use'){
+      await frame.locator('[name=alias]').fill('Maker');
+      await frame.locator('textarea').fill('<b>safe & literal</b>');
+      await frame.locator('[type=submit]').click();
+      await frame.locator('.post').waitFor();
+      assert.equal(await frame.locator('.post p').innerText(),'<b>safe & literal</b>');
+      assert.equal(await frame.locator('.post p b').count(),0);
+      await shot('comments');
+      await frame.locator('.remove').click();await frame.locator('.remove').click();
+      await frame.locator('.post').waitFor({state:'detached'});
+    }else{
+      await frame.locator('a.btn').waitFor();
+      assert.equal(await frame.locator('form').count(),0);
+      assert.ok((await frame.locator('a.btn').getAttribute('href')).includes('model-daybreak'));
+      await shot('guest-comments');
+    }
+    await page.locator('#discussion .round').click();
+    await page.locator('a[href="#requests/daybreak"]').click();
+    if(role==='use'){
+      await page.locator('textarea').waitFor();
+      assert.equal(await page.locator('[name=model]').inputValue(),'daybreak');
+      await page.fill('textarea','A request for the red version');
+      await page.click('form [type=submit]');
+      await page.getByText('A request for the red version',{exact:true}).waitFor();
+      await shot('requests');
+    }else{
+      await page.locator('#sign').waitFor();
+      assert.equal(await page.locator('form').count(),0);
+      await shot('guest-requests');
+    }
+    assert.deepEqual(errors,[]);
+    console.log(role,'browser passed');
+  }catch(e){
+    await page.screenshot({path:join(testOut,'error.png')}).catch(()=>{});
+    console.error('Browser errors',errors,'Page',await page.locator('body').innerText().then(s=>s.slice(0,350)));
+    for(const f of page.frames().slice(1))console.error('Embedded page',await f.locator('body').innerText().catch(()=>'?'));
+    throw e;
+  }finally{await page.close();}
+}
+const run=async role=>{
+  const stop=[];
+  try{
+    for(const app of ['archive','comments'])stop.push(await start(app,role));
+    if(['anonymous','use'].includes(role)){
+      const browser=await chromium.launch({executablePath:process.env.TEST_CHROMIUM||undefined});
+      try{await browserChecks(browser,role)}finally{await browser.close()}
+    }
+    for(const s of stop.splice(0))await s();
+    for(const app of ['archive','comments']){
+      const close=await start(app,role);
+      try{await verify(app,role)}finally{await close()}
+    }
+  }finally{for(const s of stop)await s()}
+};
+const roles=process.argv.length>2?process.argv.slice(2):['anonymous','use','view','owner','paused','expired'];
+for(const role of roles)await run(role);

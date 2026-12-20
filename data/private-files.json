@@ -1,0 +1,717 @@
+{
+  "solstice": {
+    "geometry": "gallery/models/01-solstice.stl",
+    "objectId": 1,
+    "project": "gallery/projects/01-solstice.3mf",
+    "sha256": {
+      "gallery/models/01-solstice.stl": "2151d959e596b62b0ef588af8538efd7a5fd3a8288c2cde72f16278f1728cde8",
+      "gallery/projects/01-solstice.3mf": "2dbadc0edb4d71f4620e26de45fa85155b8ee12683b6f853d6f92f3521360b03"
+    },
+    "triangles": 41744
+  },
+  "stardust": {
+    "geometry": "gallery/models/02-stardust.stl",
+    "objectId": 1,
+    "project": "gallery/projects/02-stardust.3mf",
+    "sha256": {
+      "gallery/models/02-stardust.stl": "c18f7f4d1ae70939aaee1973a4d055c0109c8841da565c36692a91782a6f4657",
+      "gallery/projects/02-stardust.3mf": "38c6a700dc3e3d19136af08517dfaf45e626b9750577b45a32b88de9a5dc7c3a"
+    },
+    "triangles": 46104
+  },
+  "daisy-chain": {
+    "geometry": "gallery/models/03-daisy-chain.stl",
+    "objectId": 1,
+    "project": "gallery/projects/03-daisy-chain.3mf",
+    "sha256": {
+      "gallery/models/03-daisy-chain.stl": "ada4d78af78c3219c4d76d10c39a8321547af87bc4d0aa7ea06370df871de171",
+      "gallery/projects/03-daisy-chain.3mf": "7851188bd2a42e9e8c915f4132c1e84a49f55daa6b461069ab6a6a951c410241"
+    },
+    "triangles": 55360
+  },
+  "night-moth": {
+    "geometry": "gallery/models/04-night-moth.stl",
+    "objectId": 1,
+    "project": "gallery/projects/04-night-moth.3mf",
+    "sha256": {
+      "gallery/models/04-night-moth.stl": "005b208edec8b5af2ba9ce2893009b6de89a7ff663286eee51a94cb2b49aa2cc",
+      "gallery/projects/04-night-moth.3mf": "fc95d507add375b98d71aa97a42a9c6ba7975701ed3d7fc5805fbd6ef976eaad"
+    },
+    "triangles": 41090
+  },
+  "fern": {
+    "geometry": "gallery/models/05-fern.stl",
+    "objectId": 1,
+    "project": "gallery/projects/05-fern.3mf",
+    "sha256": {
+      "gallery/models/05-fern.stl": "0c9d37fcade0304e0927da8020197b965cbea3bf787c4fcb15f4953299695fdf",
+      "gallery/projects/05-fern.3mf": "a15efbcf4bf21df1973e5886439a866bfa441d289f57c55d202a9a0508518739"
+    },
+    "triangles": 46162
+  },
+  "fan-club": {
+    "geometry": "gallery/models/06-fan-club.stl",
+    "objectId": 1,
+    "project": "gallery/projects/06-fan-club.3mf",
+    "sha256": {
+      "gallery/models/06-fan-club.stl": "ee211dbc6d6399dee6f0edd3ac00729010fb1d66ee94258a20354108770fe2f0",
+      "gallery/projects/06-fan-club.3mf": "1171dbf965716db4fedd1f13899fd46d77136d2e1ed51f40d0b540a622ceb233"
+    },
+    "triangles": 70980
+  },
+  "apogee": {
+    "geometry": "gallery/models/07-apogee.stl",
+    "objectId": 1,
+    "project": "gallery/projects/07-apogee.3mf",
+    "sha256": {
+      "gallery/models/07-apogee.stl": "7e7434af7de20937507a4d5fe7b93d0a8c77e13d488399b8191709e7a4c8e98f",
+      "gallery/projects/07-apogee.3mf": "2ac49fd908a949d1c657fe25d38b3e05b3fe9b89bf92a453a7d400132876753e"
+    },
+    "triangles": 36806
+  },
+  "honeycomb": {
+    "geometry": "gallery/models/08-honeycomb.stl",
+    "objectId": 1,
+    "project": "gallery/projects/08-honeycomb.3mf",
+    "sha256": {
+      "gallery/models/08-honeycomb.stl": "b7bb305e99af50152bb08ec9366084c6a4210c2931d2bdf4bc0890c736962fdd",
+      "gallery/projects/08-honeycomb.3mf": "2e25be5dda0e8ac8623684e9e36efc59a0934225bc32b1ca262420360a9c7dbc"
+    },
+    "triangles": 46348
+  },
+  "high-noon": {
+    "geometry": "gallery/models/09-high-noon.stl",
+    "objectId": 1,
+    "project": "gallery/projects/09-high-noon.3mf",
+    "sha256": {
+      "gallery/models/09-high-noon.stl": "63368b6d40a39c298a56258431207d9154f88612845758215159c9057ee19687",
+      "gallery/projects/09-high-noon.3mf": "c509055667353b3237b8d9f7b9417716b9a44e4ded35bb671a32ae5a36d6a109"
+    },
+    "triangles": 46346
+  },
+  "switchback": {
+    "geometry": "gallery/models/10-switchback.stl",
+    "objectId": 1,
+    "project": "gallery/projects/10-switchback.3mf",
+    "sha256": {
+      "gallery/models/10-switchback.stl": "b1f161f2ce4ce91e3f07109e81c30c308137fcef1dacc66e1a21093c21b27c5c",
+      "gallery/projects/10-switchback.3mf": "bd2f77678ebf6f6fabec08c714051f6ab1250515fba32cde24f196fcc354a7a5"
+    },
+    "triangles": 69218
+  },
+  "isometric": {
+    "geometry": "gallery/models/11-isometric.stl",
+    "objectId": 1,
+    "project": "gallery/projects/11-isometric.3mf",
+    "sha256": {
+      "gallery/models/11-isometric.stl": "0fab7564bb56e2b4e4e8c4d15315dedb075de63fae4e3e08b4c7c8d500916a61",
+      "gallery/projects/11-isometric.3mf": "e76cd64f546501ded65e0f4a369e9c25dd108689d2fc7cf6cc0c1f12fdda0f44"
+    },
+    "triangles": 47836
+  },
+  "sunwheel": {
+    "geometry": "gallery/models/12-sunwheel.stl",
+    "objectId": 1,
+    "project": "gallery/projects/12-sunwheel.3mf",
+    "sha256": {
+      "gallery/models/12-sunwheel.stl": "ae9ae0970f6f2d65f29bb8ca3114a30d3e26868dfc93c4ea40363e7ee8780fee",
+      "gallery/projects/12-sunwheel.3mf": "2ac8dc75f035fe0e75a902b72479243f4b31dcd5a308c70db1b7775b9447e915"
+    },
+    "triangles": 49438
+  },
+  "flower-power": {
+    "geometry": "gallery/models/13-flower-power.stl",
+    "objectId": 1,
+    "project": "gallery/projects/13-flower-power.3mf",
+    "sha256": {
+      "gallery/models/13-flower-power.stl": "32fb4d79ba88d4ce5f765dd901adf2c314c13b905b5fd84d388568f4a3a6b830",
+      "gallery/projects/13-flower-power.3mf": "9c5a5d1b1e74ded03dfbe1dfcbe57fbac8a050afa88efd4f879e347c2b68db17"
+    },
+    "triangles": 42546
+  },
+  "carousel": {
+    "geometry": "gallery/models/14-carousel.stl",
+    "objectId": 1,
+    "project": "gallery/projects/14-carousel.3mf",
+    "sha256": {
+      "gallery/models/14-carousel.stl": "d0d0b0472b970799b2424d23fe366991646a54cf94e499f879b78ad8242a7854",
+      "gallery/projects/14-carousel.3mf": "715cc8224ac8576dc603a9d8aac10b37d5b9733ca3c8495a9eceae0a2c1dc9f0"
+    },
+    "triangles": 63136
+  },
+  "daybreak-wave": {
+    "geometry": "gallery/models/15-daybreak.stl",
+    "objectId": 1,
+    "project": "gallery/projects/15-daybreak.3mf",
+    "sha256": {
+      "gallery/models/15-daybreak.stl": "6cb22ccc2447e2ec21a9a94a8052e94556de7cb2d46909cf9bad07f9a0718b5a",
+      "gallery/projects/15-daybreak.3mf": "936c13cc628fcf0757f95712ce62ba7fe856fd6a753d6b3033e8be123373bb5d"
+    },
+    "triangles": 43904
+  },
+  "garland": {
+    "geometry": "gallery/models/16-garland.stl",
+    "objectId": 1,
+    "project": "gallery/projects/16-garland.3mf",
+    "sha256": {
+      "gallery/models/16-garland.stl": "d7f60be4cf74aa9bf582c67436737dd557112119755a349f4592444880d83970",
+      "gallery/projects/16-garland.3mf": "4f0839e5c9efa4c4fc03f891837a2868e82345474d2caf6e52b21b8c522c0852"
+    },
+    "triangles": 52540
+  },
+  "whirlpool": {
+    "geometry": "gallery/models/17-whirlpool.stl",
+    "objectId": 1,
+    "project": "gallery/projects/17-whirlpool.3mf",
+    "sha256": {
+      "gallery/models/17-whirlpool.stl": "69d2e0c8b30fcc99b4094c4d6c75086c7de327ed9b56b4bd2301d7fdf1076c9c",
+      "gallery/projects/17-whirlpool.3mf": "688c78c9343bf2a9c60a67d0e40b53a3df73f17aa773a2e96bd2421ce3f7eb5a"
+    },
+    "triangles": 41036
+  },
+  "clover": {
+    "geometry": "gallery/models/18-clover.stl",
+    "objectId": 1,
+    "project": "gallery/projects/18-clover.3mf",
+    "sha256": {
+      "gallery/models/18-clover.stl": "1318e1c13146e3018fc167c252f07daf6bebf0ef07fcf2bc929b1a68ad941022",
+      "gallery/projects/18-clover.3mf": "38410b63c0d83ad6c6a159120e091442eb65e280a42006715f930a06e69a2cb8"
+    },
+    "triangles": 76014
+  },
+  "superbloom-wave": {
+    "geometry": "gallery/models/19-superbloom.stl",
+    "objectId": 1,
+    "project": "gallery/projects/19-superbloom.3mf",
+    "sha256": {
+      "gallery/models/19-superbloom.stl": "d023632e5fe4278a5f10b496d3873364d88bd6171a7a4f06b03b073a001be56f",
+      "gallery/projects/19-superbloom.3mf": "5d493b2da98efee639e9bd5f106f8808a12f91698bb449d9147a48cd7599efdf"
+    },
+    "triangles": 46910
+  },
+  "hairpin": {
+    "geometry": "gallery/models/20-hairpin.stl",
+    "objectId": 1,
+    "project": "gallery/projects/20-hairpin.3mf",
+    "sha256": {
+      "gallery/models/20-hairpin.stl": "f6304abfe4e80ba0dc148a551e2bcab2e31ea0bcf6a6fcc0f3d79a0beb6b01fe",
+      "gallery/projects/20-hairpin.3mf": "a955e4759d29a1e1f0910a4916c2462341295e956db398f6167e7f9d6d3a1c21"
+    },
+    "triangles": 45564
+  },
+  "sundays": {
+    "geometry": "gallery/models/21-sundays.stl",
+    "objectId": 1,
+    "project": "gallery/projects/21-sundays.3mf",
+    "sha256": {
+      "gallery/models/21-sundays.stl": "8ba9c2c1f57fe4475bfb2955c8a799513042b7c05b2c0321eaa1fbbcb566705a",
+      "gallery/projects/21-sundays.3mf": "67aabbb3a910b0648d7303d1a174f697a03baacb926e422c8c8fa34075e405bc"
+    },
+    "triangles": 55272
+  },
+  "sunshower": {
+    "geometry": "gallery/models/22-sunshower.stl",
+    "objectId": 1,
+    "project": "gallery/projects/22-sunshower.3mf",
+    "sha256": {
+      "gallery/models/22-sunshower.stl": "18462a12da3fde99a6a6530ea5ea0bd256acf040f2b93d306c19e25df2771020",
+      "gallery/projects/22-sunshower.3mf": "55927e0a5fff11fef692c325b643281c50676a9721f08bffe4a83e20edc51e2b"
+    },
+    "triangles": 43328
+  },
+  "toucan": {
+    "geometry": "gallery/models/23-toucan.stl",
+    "objectId": 1,
+    "project": "gallery/projects/23-toucan.3mf",
+    "sha256": {
+      "gallery/models/23-toucan.stl": "0aeaa86e894ba44b8dffc32b90cfbaed94f25c9fe2735f735f8e98d64bcf02c2",
+      "gallery/projects/23-toucan.3mf": "83add366f6c8b113dff42a2a16dd1d5f06529af8122ff626ba7703a8b62487db"
+    },
+    "triangles": 42496
+  },
+  "deep-dive": {
+    "geometry": "gallery/models/24-deep-dive.stl",
+    "objectId": 1,
+    "project": "gallery/projects/24-deep-dive.3mf",
+    "sha256": {
+      "gallery/models/24-deep-dive.stl": "002e6a8895e6ee3fc09d7f6e8b775bcee21f71604db4446835740485a23c4f5c",
+      "gallery/projects/24-deep-dive.3mf": "3858d08ab172a6e141f7f5e57c9bfa54404ae0ee0f330bb0b1cb8f6ce3b9666a"
+    },
+    "triangles": 42568
+  },
+  "lift-off": {
+    "geometry": "gallery/models/25-lift-off.stl",
+    "objectId": 1,
+    "project": "gallery/projects/25-lift-off.3mf",
+    "sha256": {
+      "gallery/models/25-lift-off.stl": "f7b1889155acdbba35b5a232a5641f91dc9a3c70ad110bea42479af5cf997783",
+      "gallery/projects/25-lift-off.3mf": "2b3dc3edc089a748fd1828a7a1b0ea84d73feae19afb51051cda59a1255a81d6"
+    },
+    "triangles": 40390
+  },
+  "cloudbreak": {
+    "geometry": "gallery/models/26-cloudbreak.stl",
+    "objectId": 1,
+    "project": "gallery/projects/26-cloudbreak.3mf",
+    "sha256": {
+      "gallery/models/26-cloudbreak.stl": "72e46fea3b8fc75381ee0285172076946d0a84adbc2cd9a401633c746717071e",
+      "gallery/projects/26-cloudbreak.3mf": "e1810cfa1a0d95c74dda0d966c037aab0e35dd5ef24046d381dc7810a7ea8340"
+    },
+    "triangles": 41350
+  },
+  "wildflower": {
+    "geometry": "gallery/models/27-wildflower.stl",
+    "objectId": 1,
+    "project": "gallery/projects/27-wildflower.3mf",
+    "sha256": {
+      "gallery/models/27-wildflower.stl": "d7ebf63f36b3692f901080d1ea90799d17f067c9ab334cff7c5ebb5435d595e3",
+      "gallery/projects/27-wildflower.3mf": "7d7817885bf8ecb03129329f55cd39d73db8b1752b2bd9038f660efeadbb66cc"
+    },
+    "triangles": 44350
+  },
+  "loom": {
+    "geometry": "gallery/models/28-loom.stl",
+    "objectId": 1,
+    "project": "gallery/projects/28-loom.3mf",
+    "sha256": {
+      "gallery/models/28-loom.stl": "37c2322244178716fbb3ed00fc0e8894490cd71afc6aa069195e4e936c2da7e2",
+      "gallery/projects/28-loom.3mf": "f026d19bf29811c5f5e1f950be89105ac8c85a5adc6e9edd38b0a14be8436b06"
+    },
+    "triangles": 47112
+  },
+  "beacon": {
+    "geometry": "gallery/models/29-beacon.stl",
+    "objectId": 1,
+    "project": "gallery/projects/29-beacon.3mf",
+    "sha256": {
+      "gallery/models/29-beacon.stl": "72ef7399c248f193687ecb4aa2d1ea7014d918683b5b52d05dde4efb5ddf0a6b",
+      "gallery/projects/29-beacon.3mf": "e8b68719028880970461a98c42fde9b276fa5cf68c2b415b78479cd6f9245fd9"
+    },
+    "triangles": 42096
+  },
+  "slingshot": {
+    "geometry": "gallery/models/30-slingshot.stl",
+    "objectId": 1,
+    "project": "gallery/projects/30-slingshot.3mf",
+    "sha256": {
+      "gallery/models/30-slingshot.stl": "0397b72d5277b4fb6c9771f2b4665cad8783680ed18e36cfba087d7b7965955b",
+      "gallery/projects/30-slingshot.3mf": "4edc35cb54d48c53d9b5ed187f52a21bc64a6f238ad26864e73679c77aa52605"
+    },
+    "triangles": 43398
+  },
+  "lightfall": {
+    "geometry": "gallery/models/31-lightfall.stl",
+    "objectId": 1,
+    "project": "gallery/projects/31-lightfall.3mf",
+    "sha256": {
+      "gallery/models/31-lightfall.stl": "ea8fb40b75755aa7c039553e185184c8309bfe5a276628c4f58e4c06ff77d4d6",
+      "gallery/projects/31-lightfall.3mf": "f858134119fd35bae677020cbff0ffed4a7380631f1861ba1e6b58ae4f1afea3"
+    },
+    "triangles": 43356
+  },
+  "hot-rod": {
+    "geometry": "fire/models/01-hot-rod.stl",
+    "objectId": 1,
+    "project": "fire/projects/01-hot-rod.3mf",
+    "sha256": {
+      "fire/models/01-hot-rod.stl": "f31f1d91b218ffeabe54d522f27d8eefb28b703f493e5019b93bf506d65764b9",
+      "fire/projects/01-hot-rod.3mf": "192188a952b2794078aa2125a3273026e0e3c680fe1063997c626ac796cdffa0"
+    },
+    "triangles": 200690
+  },
+  "fireball": {
+    "geometry": "fire/models/02-fireball.stl",
+    "objectId": 1,
+    "project": "fire/projects/02-fireball.3mf",
+    "sha256": {
+      "fire/models/02-fireball.stl": "50261a45625740e165b6ca9dc337ecef126f7a47efdc6d4893525ff6432ea542",
+      "fire/projects/02-fireball.3mf": "915605ace910584e1c5f8bfc84ac1e71fbf76737d2f0da5b986c34382ea06a5c"
+    },
+    "triangles": 201816
+  },
+  "phoenix": {
+    "geometry": "fire/models/03-phoenix.stl",
+    "objectId": 1,
+    "project": "fire/projects/03-phoenix.3mf",
+    "sha256": {
+      "fire/models/03-phoenix.stl": "ac07bb7e10abcbf831e41f2a40290f48ade62fbf1e2546bceec1a2d7f34b3d01",
+      "fire/projects/03-phoenix.3mf": "01aee3c4a2badeab4ed6fb434245e07afae5caa188b73e3088461e49c1041c87"
+    },
+    "triangles": 202042
+  },
+  "heartfire": {
+    "geometry": "fire/models/04-heartfire.stl",
+    "objectId": 1,
+    "project": "fire/projects/04-heartfire.3mf",
+    "sha256": {
+      "fire/models/04-heartfire.stl": "97d59970c84cb77af89148cac7b40cb22597bc0752b6b70ca51eebe8fcd9d991",
+      "fire/projects/04-heartfire.3mf": "57f363ab7a182833b227b9e11c76ea29dc5d2e921afc70c5d8b77aecbe9eaddf"
+    },
+    "triangles": 202164
+  },
+  "firebloom": {
+    "geometry": "fire/models/05-firebloom.stl",
+    "objectId": 1,
+    "project": "fire/projects/05-firebloom.3mf",
+    "sha256": {
+      "fire/models/05-firebloom.stl": "4006ca4331783bca4903b2bff2e04ffda2a0bf04b0ecf22c73f784c27e9e45e9",
+      "fire/projects/05-firebloom.3mf": "8d9b88cfd3106caba4364a2b82affa05c17f683b88317597508ab24375b6326d"
+    },
+    "triangles": 204630
+  },
+  "candlelight": {
+    "geometry": "kindling/models/01-candlelight.stl",
+    "objectId": 1,
+    "project": "kindling/projects/01-candlelight.3mf",
+    "sha256": {
+      "kindling/models/01-candlelight.stl": "81eefa91ac7698011e61a886fd70e5b1f5506c932a2e5d61c7f788e630813483",
+      "kindling/projects/01-candlelight.3mf": "9f52d6773bf24eec9d434537dbf76fe5929cd0ef697e5c693a4347d4ef56b3e2"
+    },
+    "triangles": 198580
+  },
+  "hearth": {
+    "geometry": "kindling/models/02-hearth.stl",
+    "objectId": 1,
+    "project": "kindling/projects/02-hearth.3mf",
+    "sha256": {
+      "kindling/models/02-hearth.stl": "e913d69df15bbd8621c1c58212f2f341346a41d8d02f6c8a90b1fb735a92cb64",
+      "kindling/projects/02-hearth.3mf": "645caebbb26ff39c6d8c5591b7c075fe2e52696ab8c9bfe929b4013242bf9025"
+    },
+    "triangles": 200114
+  },
+  "crosswind": {
+    "geometry": "kindling/models/03-crosswind.stl",
+    "objectId": 1,
+    "project": "kindling/projects/03-crosswind.3mf",
+    "sha256": {
+      "kindling/models/03-crosswind.stl": "dfa28bff2859675a6f8761514c2c8190fe1d380f4c75d2c032ee34c7e02ca477",
+      "kindling/projects/03-crosswind.3mf": "27ebf95c3b1ef3562c83ba21d19e3a1d072176bbede2beb17fc5c4c39a6c305e"
+    },
+    "triangles": 199562
+  },
+  "white-heat": {
+    "geometry": "kindling/models/04-white-heat.stl",
+    "objectId": 1,
+    "project": "kindling/projects/04-white-heat.3mf",
+    "sha256": {
+      "kindling/models/04-white-heat.stl": "bf59257945d948048a865e628905f894fbc4863a3c13098146b55a47e8de80c0",
+      "kindling/projects/04-white-heat.3mf": "666fa9aec837bda65d4d0b2115f426cbacb4583632bec89b16f86bc02a22c3ea"
+    },
+    "triangles": 199358
+  },
+  "fire-whirl": {
+    "geometry": "kindling/models/05-fire-whirl.stl",
+    "objectId": 1,
+    "project": "kindling/projects/05-fire-whirl.3mf",
+    "sha256": {
+      "kindling/models/05-fire-whirl.stl": "ba7a641a89b3620bf03b7431789dc78a2754ffce54a39dec328e3c53098ff7f3",
+      "kindling/projects/05-fire-whirl.3mf": "a536a96d23a10d52ca0a7b1f75f3284245081d5bb954b27a8de3d1f146fdf42e"
+    },
+    "triangles": 199316
+  },
+  "updraft": {
+    "geometry": "kindling/models/06-updraft.stl",
+    "objectId": 1,
+    "project": "kindling/projects/06-updraft.3mf",
+    "sha256": {
+      "kindling/models/06-updraft.stl": "6a29d222dae97fae2a54fbf101a0b1c544364c6b7845f63a2b1b67b3ab38827c",
+      "kindling/projects/06-updraft.3mf": "44ed272966825e03acb71a0d1f06ba8ce6a2ebff8fda254cd7e336dd4056dc55"
+    },
+    "triangles": 199754
+  },
+  "torch": {
+    "geometry": "kindling/models/07-torch.stl",
+    "objectId": 1,
+    "project": "kindling/projects/07-torch.3mf",
+    "sha256": {
+      "kindling/models/07-torch.stl": "bc347d9b3408af001e3d6d71bf8a6549f68b665021d7cb6a2c4fc5723ed98eaa",
+      "kindling/projects/07-torch.3mf": "b9fd1e0ae16c7744a2da5159973a9bb57665f415f8010edeb14da7e155e34c66"
+    },
+    "triangles": 199106
+  },
+  "flicker": {
+    "geometry": "kindling/models/08-flicker.stl",
+    "objectId": 1,
+    "project": "kindling/projects/08-flicker.3mf",
+    "sha256": {
+      "kindling/models/08-flicker.stl": "e7447d39683139797edf815ebac0b452fadf6196efdeb477d8466244543f52fe",
+      "kindling/projects/08-flicker.3mf": "9ec57f91b09233a5390d15a99ed2849b1f40e66b3d1539cc6239892713d3e407"
+    },
+    "triangles": 203080
+  },
+  "gear-train": {
+    "geometry": "foundry/models/01-gear-train.stl",
+    "objectId": 1,
+    "project": "foundry/projects/01-gear-train.3mf",
+    "sha256": {
+      "foundry/models/01-gear-train.stl": "6875e1f03302e1550c83e6c280f0c3c6dd3b635cdce07a6e7b4816ce58bd4ecf",
+      "foundry/projects/01-gear-train.3mf": "6cb238704f52f78c59ea4542571c79521e0e5575e743d7cf138f1615ddba3569"
+    },
+    "triangles": 211570
+  },
+  "cable-loom": {
+    "geometry": "foundry/models/02-cable-loom.stl",
+    "objectId": 1,
+    "project": "foundry/projects/02-cable-loom.3mf",
+    "sha256": {
+      "foundry/models/02-cable-loom.stl": "bb14c88c96a309a5b515002d46c1b27c82657fb57f9abf9b4aea831cc8563173",
+      "foundry/projects/02-cable-loom.3mf": "ea72baf775e3dcfdc1b2fa9ecbe84f72638d9480e127fa9508816bc27f16f2d2"
+    },
+    "triangles": 206596
+  },
+  "boiler": {
+    "geometry": "foundry/models/03-boiler.stl",
+    "objectId": 1,
+    "project": "foundry/projects/03-boiler.3mf",
+    "sha256": {
+      "foundry/models/03-boiler.stl": "f375935d8dfed30963032030a9d0469a86953f902e9b199a70d4e10710266552",
+      "foundry/projects/03-boiler.3mf": "c90e88b15072abadb3297674335592b6b95ebea52199e072cd0252f433953fb2"
+    },
+    "triangles": 206084
+  },
+  "crankshaft": {
+    "geometry": "foundry/models/04-crankshaft.stl",
+    "objectId": 1,
+    "project": "foundry/projects/04-crankshaft.3mf",
+    "sha256": {
+      "foundry/models/04-crankshaft.stl": "32ebf50aeefaed11f9e8cb364f11257cbf0061db687c70b319669c8bb3242afd",
+      "foundry/projects/04-crankshaft.3mf": "fe942519d5a56a7e5c359af844bfdf944be1cd8115956d3e0d6178ff9ac66724"
+    },
+    "triangles": 205792
+  },
+  "belt-drive": {
+    "geometry": "foundry/models/05-belt-drive.stl",
+    "objectId": 1,
+    "project": "foundry/projects/05-belt-drive.3mf",
+    "sha256": {
+      "foundry/models/05-belt-drive.stl": "b8923b6001191c310b13a5ede3eba719e5a86c02cb7512ca60500d881458d477",
+      "foundry/projects/05-belt-drive.3mf": "010e4de536d6fba4dbea2df67f86b27a56f95672199b77743b2ab38671cc9124"
+    },
+    "triangles": 206162
+  },
+  "dynamo": {
+    "geometry": "foundry/models/06-dynamo.stl",
+    "objectId": 1,
+    "project": "foundry/projects/06-dynamo.3mf",
+    "sha256": {
+      "foundry/models/06-dynamo.stl": "07166e8042112ba07432c95b3c5915fb101e826e2e6ecd700876f4da781ad574",
+      "foundry/projects/06-dynamo.3mf": "0c0df77adc7b1552a626eacb0243956fc8668d566ea9247f9195eb8065e68ad2"
+    },
+    "triangles": 206184
+  },
+  "turbine": {
+    "geometry": "foundry/models/07-turbine.stl",
+    "objectId": 1,
+    "project": "foundry/projects/07-turbine.3mf",
+    "sha256": {
+      "foundry/models/07-turbine.stl": "58938f65d9d71ffe8b0dbf03789a599f5b54f2071a9f000f53b1ff79c228dfca",
+      "foundry/projects/07-turbine.3mf": "7ae6d3c825f0b078358763e0487462228069e4291ae306e4431860870d153c2e"
+    },
+    "triangles": 206176
+  },
+  "roller-chain": {
+    "geometry": "foundry/models/08-roller-chain.stl",
+    "objectId": 1,
+    "project": "foundry/projects/08-roller-chain.3mf",
+    "sha256": {
+      "foundry/models/08-roller-chain.stl": "db69b103d792c0de8f9d50b396294fc630ddb90da8fdadf13bd174da2128f697",
+      "foundry/projects/08-roller-chain.3mf": "e13d433fd5fa63d6219298ad441b11e8785ce3c55c2d2317c27fd823db0d637e"
+    },
+    "triangles": 209116
+  },
+  "regulator": {
+    "geometry": "foundry/models/09-regulator.stl",
+    "objectId": 1,
+    "project": "foundry/projects/09-regulator.3mf",
+    "sha256": {
+      "foundry/models/09-regulator.stl": "8a3de791ddb2b894afe66697742f11c5e36aedff5e3a15a9a12c32ce6f9a4c52",
+      "foundry/projects/09-regulator.3mf": "a09997d60992354bde4cd744bb723d47a33f27c6ff612ce59e523571afb0b712"
+    },
+    "triangles": 209182
+  },
+  "assembly-line": {
+    "geometry": "foundry/models/10-assembly-line.stl",
+    "objectId": 1,
+    "project": "foundry/projects/10-assembly-line.3mf",
+    "sha256": {
+      "foundry/models/10-assembly-line.stl": "66fc7b0c2889936cf4600b353dfcd7d206b7f93926ecc22f01a02d08ffea0f06",
+      "foundry/projects/10-assembly-line.3mf": "c9532b0115eeb6d605b9c65f268f9b30a3e0140bf79a0943e573b40cdf3dbfa6"
+    },
+    "triangles": 204964
+  },
+  "picker": {
+    "geometry": "works/models/01-picker.stl",
+    "objectId": 1,
+    "project": "works/projects/01-picker.3mf",
+    "sha256": {
+      "works/models/01-picker.stl": "addff7e0f60f5e6ef0125946a4a3ac3aeec81f216f92ef8955badf8464069afb",
+      "works/projects/01-picker.3mf": "d1944dc2367ecf3b099e144e36a2f6a26cabc37d2a956e25d7159f1ad233a997"
+    },
+    "triangles": 205888
+  },
+  "press": {
+    "geometry": "works/models/02-press.stl",
+    "objectId": 1,
+    "project": "works/projects/02-press.3mf",
+    "sha256": {
+      "works/models/02-press.stl": "2160845b0d1005911842a68d5324776aaba49a80fefa4bcd61632fb972d69c9b",
+      "works/projects/02-press.3mf": "a0db30cbbc21e58cc4bee77e112fd46fd856e82a3760eb62005aa28170693525"
+    },
+    "triangles": 206370
+  },
+  "shuttle": {
+    "geometry": "works/models/03-shuttle.stl",
+    "objectId": 1,
+    "project": "works/projects/03-shuttle.3mf",
+    "sha256": {
+      "works/models/03-shuttle.stl": "6054f0c1b2756264ac279234bac3a57097a4ed9fdde1c6f1cab22f839dcad765",
+      "works/projects/03-shuttle.3mf": "7b4731832570cbfe14b430a5c28ec66b835b2b87e3daaf772148e52601862851"
+    },
+    "triangles": 206900
+  },
+  "incline": {
+    "geometry": "works/models/04-incline.stl",
+    "objectId": 1,
+    "project": "works/projects/04-incline.3mf",
+    "sha256": {
+      "works/models/04-incline.stl": "2e1d76fe75bc6395233afe512cd2a43468f7c191d7b3ee78ad51ba7bbaef0b93",
+      "works/projects/04-incline.3mf": "bf715c20915a2c04e2338fddc676a6634015806056399fae2bdaa2f9d7bd64bf"
+    },
+    "triangles": 205358
+  },
+  "feeder": {
+    "geometry": "works/models/05-feeder.stl",
+    "objectId": 1,
+    "project": "works/projects/05-feeder.3mf",
+    "sha256": {
+      "works/models/05-feeder.stl": "568131e3ccc8c043b369edda0e876ba84baf7aa96f4667a7b00798bb6246a5a4",
+      "works/projects/05-feeder.3mf": "48bc79411a81d1bc3a8c57ca3a7b94b65d2fad23b553a46bd7a04052e92aa776"
+    },
+    "triangles": 202614
+  },
+  "gantry": {
+    "geometry": "works/models/06-gantry.stl",
+    "objectId": 1,
+    "project": "works/projects/06-gantry.3mf",
+    "sha256": {
+      "works/models/06-gantry.stl": "d0419caa1357455dc0fbc1c20e61ccfd13ca33d0aa4a6257d26a4cd356224e73",
+      "works/projects/06-gantry.3mf": "71fb6c54f2fcbca6ee48faa3f001d4bee78f0e0063a08718327e7113b523ccb0"
+    },
+    "triangles": 205666
+  },
+  "gearbox": {
+    "geometry": "works/models/07-gearbox.stl",
+    "objectId": 1,
+    "project": "works/projects/07-gearbox.3mf",
+    "sha256": {
+      "works/models/07-gearbox.stl": "bf1e383b84ff69c7c23b2a9d60fc00dfe1d2d87328daf2919d12a5b9dbc69c2f",
+      "works/projects/07-gearbox.3mf": "71229e9f22a2cbafd1cad1a7fde8988a4719c074433483c71805d0cb1236134e"
+    },
+    "triangles": 208438
+  },
+  "reducer": {
+    "geometry": "works/models/08-reducer.stl",
+    "objectId": 1,
+    "project": "works/projects/08-reducer.3mf",
+    "sha256": {
+      "works/models/08-reducer.stl": "60a2e0263e38342aa7bd260637516521241765cd42d1da44c5d9ae2f79e1c3cc",
+      "works/projects/08-reducer.3mf": "a5dd2d590e256dc9abdd60a38c31d45d3bdecc74207c668887e3c29671b7707c"
+    },
+    "triangles": 207240
+  },
+  "countershaft": {
+    "geometry": "works/models/09-countershaft.stl",
+    "objectId": 1,
+    "project": "works/projects/09-countershaft.3mf",
+    "sha256": {
+      "works/models/09-countershaft.stl": "cbf4acf783dcbdfac9a5959127f347a1a9acf0c4bdfa5ad00e35d0e5e3a0ea6a",
+      "works/projects/09-countershaft.3mf": "ca0b369f753e198910a1ed4741d7c288c8dbc48b49e3968175c01f8935473ae2"
+    },
+    "triangles": 202058
+  },
+  "packer": {
+    "geometry": "works/models/10-packer.stl",
+    "objectId": 1,
+    "project": "works/projects/10-packer.3mf",
+    "sha256": {
+      "works/models/10-packer.stl": "8c36d357bbc780b77b726922b1a94a4295be2ea2c6df07ed42b1e2d2e4e42f98",
+      "works/projects/10-packer.3mf": "4fa25ec141934d858b27e278a8c3a953294f0ebcc13e74f60ddf50aef2e2d595"
+    },
+    "triangles": 204868
+  },
+  "daybreak": {
+    "geometry": "raised/jobs/02-Daybreak.3mf",
+    "objectId": 1,
+    "project": "raised/jobs/02-Daybreak.3mf",
+    "sha256": {
+      "raised/jobs/02-Daybreak.3mf": "7ffcbe2bd91fb7e85968e6563efb35c8e77908697c35b47379f8278c39d5d7ce"
+    },
+    "triangles": 19704
+  },
+  "daybreak-v1": {
+    "geometry": "tpu/TPU-Tree.3mf",
+    "objectId": 1,
+    "project": "tpu/TPU-Tree.3mf",
+    "sha256": {
+      "tpu/TPU-Tree.3mf": "452f7c2f4cbcba389f873f3bfd41854172368fae9c04eed4a9a89b414895c8bd"
+    },
+    "triangles": 19198
+  },
+  "daybreak-inset": {
+    "geometry": "flat/Daybreak.stl",
+    "objectId": 1,
+    "project": "flat/Daybreak.3mf",
+    "sha256": {
+      "flat/Daybreak.stl": "8f11e67eb0d1df50a6b091ce8f0283d6c2ebf2779c180171dc5254fde9c57eae",
+      "flat/Daybreak.3mf": "b3040d8979d7ad5046e50519c1eae80f536029bc420b06a74a5256030aee91be"
+    },
+    "triangles": 21084
+  },
+  "superbloom": {
+    "geometry": "raised/jobs/03-Superbloom.3mf",
+    "objectId": 3,
+    "project": "raised/jobs/03-Superbloom.3mf",
+    "sha256": {
+      "raised/jobs/03-Superbloom.3mf": "7a6f2cc23bd2b9db66b52ed5f96c17bf1dffec499144f1f2f1228f458c5c8740"
+    },
+    "triangles": 24134
+  },
+  "superbloom-v1": {
+    "geometry": "tpu/TPU-Tree.3mf",
+    "objectId": 3,
+    "project": "tpu/TPU-Tree.3mf",
+    "sha256": {
+      "tpu/TPU-Tree.3mf": "452f7c2f4cbcba389f873f3bfd41854172368fae9c04eed4a9a89b414895c8bd"
+    },
+    "triangles": 23620
+  },
+  "superbloom-inset": {
+    "geometry": "flat/Superbloom.stl",
+    "objectId": 1,
+    "project": "flat/Superbloom.3mf",
+    "sha256": {
+      "flat/Superbloom.stl": "c0bdfd139c16dcec08ed4ba8e7e999b9b688a5e78fa97f291adf6ba15f8d17ef",
+      "flat/Superbloom.3mf": "bc935be4bc962d7bed9f92e71a2acddb5e0e9eca16be5255cdb97c20744986e8"
+    },
+    "triangles": 28304
+  },
+  "fit-shell": {
+    "geometry": "flat/Fit.stl",
+    "objectId": 1,
+    "project": "flat/Fit.3mf",
+    "sha256": {
+      "flat/Fit.stl": "7853fce209f5648f51d2330c3ff6b35d47c3020cad529c3e143ced880111052a",
+      "flat/Fit.3mf": "bcb9409d7efa9e8d78b74953c85f86508f4317504b81d8c6e33e198d2f8228cc"
+    },
+    "triangles": 11118
+  },
+  "button-section": {
+    "geometry": "raised/jobs/01-Daybreak-Test.3mf",
+    "objectId": 1,
+    "project": "raised/jobs/01-Daybreak-Test.3mf",
+    "sha256": {
+      "raised/jobs/01-Daybreak-Test.3mf": "4c863cedf6905882c4380fd4bcfd8843601c7594734e141c91a1e09207dcab6c"
+    },
+    "triangles": 3296
+  }
+}

@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,statSync} from 'node:fs';
+import {statusFor, result, validate, topicsFor, matches} from '../site/shared/core.js';
+
+const load=name=>JSON.parse(readFileSync('data/'+name+'.json'));
+const models=[...load('cases'),...load('studies')];
+const prints=load('prints');
+const sources=load('sources');
+const data={models,prints,sources};
+test('a successful copy wins in any order and never changes the plate history',()=>{
+  for(const states of [[],['failed'],['printed'],['printed','failed'],['failed','printed'],['failed','failed']]){
+    const expected=states.includes('printed')?'printed':states.includes('failed')?'failed':'unprinted';
+    assert.equal(result(states),expected);
+    assert.equal(statusFor('x',states.map(v=>({outcomes:{x:v}}))),expected);
+  }
+  assert.equal(statusFor('daybreak',prints),'printed');
+  assert.equal(statusFor('daybreak-wave',prints),'unprinted');
+  assert.equal(statusFor('daybreak-v1',prints),'unprinted');
+  const incident=prints.find(p=>p.id==='upright-pair');
+  assert.deepEqual(incident.outcomes,{daybreak:'failed',superbloom:'failed'});
+  assert.equal(statusFor('superbloom',[incident]),'failed');
+});
+test('all model, print and media targets resolve and have distinct comment anchors',()=>{
+  validate(data);
+  const topics=topicsFor(models,prints);
+  assert.equal(topics.length,new Set(topics).size);
+  assert.ok(topics.every(t=>t.length<=64));
+  for(const m of models)assert.ok(statSync('media/'+m.image).size>1000);
+  for(const p of prints)for(const x of p.media)assert.ok(statSync('media/'+x.file).size>1000);
+  assert.deepEqual(Object.keys(load('private-files')).sort(),load('cases').map(m=>m.id).sort());
+});
+test('unknown outcomes, duplicate IDs, non-HTTPS sources and private paths prevent a release',()=>{
+  for(const change of [
+    d=>d.prints[0].outcomes.missing='failed',
+    d=>d.prints[0].outcomes.daybreak='queued',
+    d=>d.prints.push(d.prints[0]),
+    d=>d.models.push(d.models[0]),
+    d=>d.models[0].image='private/foo.stl',
+    d=>d.prints[0].media[0].file='approved/../raw.mp4',
+    d=>d.sources.wave.url='file:///example',
+  ]){
+    const copy=structuredClone(data);change(copy);
+    assert.throws(()=>validate(copy));
+  }
+});
+test('keywords, device and result filters can be combined',()=>{
+  const m={...models.find(x=>x.id==='daybreak'),status:'printed'};
+  assert.ok(matches(m,' 9A   DayBrEak ','Pixel 9a','printed'));
+  assert.ok(!matches(m,'daybreak','OnePlus 12',''));
+  assert.ok(!matches(m,'daybreak','','failed'));
+});

@@ -1,0 +1,378 @@
+[
+  {
+    "trial": "A1",
+    "sha256": "dc8e65284c523ec54a2baf6c10e70a6cd898d0086c503549584c5b3e6d6a5eca",
+    "volume": 7169.27,
+    "watertight": true,
+    "shells": 1,
+    "mm": [
+      64.0,
+      36.0,
+      3.84
+    ],
+    "slots": [
+      [
+        4.4,
+        11.0,
+        7.6,
+        25.0
+      ],
+      [
+        56.4,
+        11.0,
+        59.6,
+        25.0
+      ]
+    ],
+    "strapGap": 0.434,
+    "minimumSampledWeb": 20.678,
+    "nominalMPaAt10N": 0.151,
+    "teeth": [
+      24,
+      12
+    ],
+    "displayGap": 0.494,
+    "rollingGap": 0.478,
+    "interference": 0.0,
+    "seconds": 1188,
+    "grams": 6.25,
+    "slicedTeeth": [
+      24,
+      12
+    ],
+    "topOverlap": 97.38,
+    "depositedGap": 0.49,
+    "layers": 24,
+    "supports": false,
+    "bridges": true
+  },
+  {
+    "trial": "A2",
+    "sha256": "e93fa2bedabf65096c01d1de3468013329f44b6e73897da110d67aaf45d9110a",
+    "volume": 7192.34,
+    "watertight": true,
+    "shells": 1,
+    "mm": [
+      64.0,
+      36.0,
+      3.84
+    ],
+    "slots": [
+      [
+        4.4,
+        11.0,
+        7.6,
+        25.0
+      ],
+      [
+        56.4,
+        11.0,
+        59.6,
+        25.0
+      ]
+    ],
+    "strapGap": 0.434,
+    "minimumSampledWeb": 20.955,
+    "nominalMPaAt10N": 0.149,
+    "teeth": [
+      24,
+      12
+    ],
+    "displayGap": 0.565,
+    "rollingGap": 0.53,
+    "interference": 0.0,
+    "seconds": 1191,
+    "grams": 6.27,
+    "slicedTeeth": [
+      24,
+      12
+    ],
+    "topOverlap": 97.96,
+    "depositedGap": 0.552,
+    "layers": 24,
+    "supports": false,
+    "bridges": true
+  },
+  {
+    "trial": "B1",
+    "sha256": "3cc21164fa6126407094aeed8e9ca0911133e0a43631c1c58352904c28062462",
+    "volume": 7135.03,
+    "watertight": true,
+    "shells": 1,
+    "mm": [
+      64.0,
+      36.0,
+      3.84
+    ],
+    "slots": [
+      [
+        4.4,
+        11.0,
+        7.6,
+        25.0
+      ],
+      [
+        56.4,
+        11.0,
+        59.6,
+        25.0
+      ]
+    ],
+    "strapGap": 0.433,
+    "minimumSampledWeb": 20.466,
+    "nominalMPaAt10N": 0.153,
+    "teeth": [
+      24,
+      12
+    ],
+    "displayGap": 0.509,
+    "rollingGap": 0.464,
+    "interference": 0.0,
+    "seconds": 1196,
+    "grams": 6.22,
+    "slicedTeeth": [
+      24,
+      12
+    ],
+    "topOverlap": 97.58,
+    "depositedGap": 0.497,
+    "layers": 24,
+    "supports": false,
+    "bridges": true
+  },
+  {
+    "trial": "B2",
+    "sha256": "9558ec2d3c17a360ff2e502105e1f879cd573ddd4ef8e07255036e76d63beebd",
+    "volume": 7170.29,
+    "watertight": true,
+    "shells": 1,
+    "mm": [
+      64.0,
+      36.0,
+      3.84
+    ],
+    "slots": [
+      [
+        4.4,
+        11.0,
+        7.6,
+        25.0
+      ],
+      [
+        56.4,
+        11.0,
+        59.6,
+        25.0
+      ]
+    ],
+    "strapGap": 0.433,
+    "minimumSampledWeb": 20.772,
+    "nominalMPaAt10N": 0.15,
+    "teeth": [
+      24,
+      12
+    ],
+    "displayGap": 0.507,
+    "rollingGap": 0.49,
+    "interference": 0.0,
+    "seconds": 1205,
+    "grams": 6.25,
+    "slicedTeeth": [
+      24,
+      12
+    ],
+    "topOverlap": 97.92,
+    "depositedGap": 0.497,
+    "layers": 24,
+    "supports": false,
+    "bridges": true
+  },
+  {
+    "trial": "C1",
+    "sha256": "9f851abe6887c517829853f5f1223a68220f768b2924d418a3f139b8ce8c1986",
+    "volume": 7154.44,
+    "watertight": true,
+    "shells": 1,
+    "mm": [
+      64.0,
+      36.0,
+      3.84
+    ],
+    "slots": [
+      [
+        4.4,
+        11.0,
+        7.6,
+        25.0
+      ],
+      [
+        56.4,
+        11.0,
+        59.6,
+        25.0
+      ]
+    ],
+    "strapGap": 0.433,
+    "minimumSampledWeb": 20.917,
+    "nominalMPaAt10N": 0.149,
+    "teeth": [
+      24,
+      12
+    ],
+    "displayGap": 0.543,
+    "rollingGap": 0.521,
+    "interference": 0.0,
+    "seconds": 1186,
+    "grams": 6.24,
+    "slicedTeeth": [
+      24,
+      12
+    ],
+    "topOverlap": 98.18,
+    "depositedGap": 0.521,
+    "layers": 24,
+    "supports": false,
+    "bridges": true
+  },
+  {
+    "trial": "C2",
+    "sha256": "9814eba06c2c1cf3d6e61a74a028452a4164617b4cde9489c015bf3d9743fb75",
+    "volume": 7189.98,
+    "watertight": true,
+    "shells": 1,
+    "mm": [
+      64.0,
+      36.0,
+      3.84
+    ],
+    "slots": [
+      [
+        4.4,
+        11.0,
+        7.6,
+        25.0
+      ],
+      [
+        56.4,
+        11.0,
+        59.6,
+        25.0
+      ]
+    ],
+    "strapGap": 0.433,
+    "minimumSampledWeb": 21.958,
+    "nominalMPaAt10N": 0.142,
+    "teeth": [
+      24,
+      12
+    ],
+    "displayGap": 0.484,
+    "rollingGap": 0.482,
+    "interference": 0.0,
+    "seconds": 1185,
+    "grams": 6.29,
+    "slicedTeeth": [
+      24,
+      12
+    ],
+    "topOverlap": 97.53,
+    "depositedGap": 0.478,
+    "layers": 24,
+    "supports": false,
+    "bridges": true
+  },
+  {
+    "trial": "D1",
+    "sha256": "d158ed9deaba728d74dcf7eb3e31366d12c20b2766cd59420149be1164bd6da3",
+    "volume": 7183.86,
+    "watertight": true,
+    "shells": 1,
+    "mm": [
+      64.0,
+      36.0,
+      3.84
+    ],
+    "slots": [
+      [
+        4.4,
+        11.0,
+        7.6,
+        25.0
+      ],
+      [
+        56.4,
+        11.0,
+        59.6,
+        25.0
+      ]
+    ],
+    "strapGap": 0.433,
+    "minimumSampledWeb": 21.169,
+    "nominalMPaAt10N": 0.148,
+    "teeth": [
+      24,
+      12
+    ],
+    "displayGap": 0.517,
+    "rollingGap": 0.486,
+    "interference": 0.0,
+    "seconds": 1196,
+    "grams": 6.27,
+    "slicedTeeth": [
+      24,
+      12
+    ],
+    "topOverlap": 97.26,
+    "depositedGap": 0.49,
+    "layers": 24,
+    "supports": false,
+    "bridges": true
+  },
+  {
+    "trial": "D2",
+    "sha256": "e3e369dd3844adbda13aacbe3e217f9905f2706c32f9fde34d21c98b5ed04af7",
+    "volume": 7172.3,
+    "watertight": true,
+    "shells": 1,
+    "mm": [
+      64.0,
+      36.0,
+      3.84
+    ],
+    "slots": [
+      [
+        4.4,
+        11.0,
+        7.6,
+        25.0
+      ],
+      [
+        56.4,
+        11.0,
+        59.6,
+        25.0
+      ]
+    ],
+    "strapGap": 0.433,
+    "minimumSampledWeb": 20.797,
+    "nominalMPaAt10N": 0.15,
+    "teeth": [
+      24,
+      12
+    ],
+    "displayGap": 0.487,
+    "rollingGap": 0.433,
+    "interference": 0.0,
+    "seconds": 1194,
+    "grams": 6.26,
+    "slicedTeeth": [
+      24,
+      12
+    ],
+    "topOverlap": 97.86,
+    "depositedGap": 0.6,
+    "layers": 24,
+    "supports": false,
+    "bridges": true
+  }
+]

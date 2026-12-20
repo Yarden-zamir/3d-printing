@@ -1,0 +1,31 @@
+{
+  "wave": {
+    "title": "Pixel 9a Case Wave",
+    "by": "The Printing Parents",
+    "url": "https://makerworld.com/en/models/2148708-pixel-9a-case-wave-textured-pla-compatible#profileId-2328190",
+    "license": "MakerWorld Standard Digital File License",
+    "change": "We replaced the original wave texture with our own relief. The first profile was for PLA. The time and weight estimates use our TPU setup."
+  },
+  "pixel": {
+    "title": "Pixel 9a Case · TPU",
+    "by": "KobaRiley",
+    "url": "https://makerworld.com/en/models/2031449-pixel-9a-case-tpu#profileId-2190769",
+    "license": "MakerWorld Standard Digital File License",
+    "change": "We adapted the plain shell for Bambu TPU for AMS and tried several textures and button shapes. The printable derivatives stay private."
+  },
+  "oneplus": {
+    "title": "OnePlus 12 TPU Case + Quad Lock",
+    "by": "Eggbag · V2 profile by paul.cunnane",
+    "url": "https://makerworld.com/en/models/1497210-oneplus-12-tpu-case-quad-lock#profileId-1583069",
+    "license": "CC BY-NC 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-nc/4.0/",
+    "change": "We used the version without a mount, filled the logo recess, softened the sides, opened the USB clearance and added relief. The original credits the Quad Lock Universal Adapter by Potatetoe_Tractor.",
+    "creditUrl": "https://www.thingiverse.com/thing:2437518"
+  },
+  "workshop": {
+    "title": "Two to one",
+    "by": "Yarden’s workshop",
+    "license": "Original design",
+    "change": "A dimensioned modeling study. Simulation only."
+  }
+}

@@ -1,0 +1,64 @@
+import {readFileSync as read, writeFileSync as write, copyFileSync, rmSync, mkdirSync, lstatSync, realpathSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {resolve, dirname, sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {validate,topicsFor} from '../site/shared/core.js';
+
+process.chdir(fileURLToPath(new URL('../',import.meta.url)));
+const json = name=> JSON.parse(read('data/'+name+'.json','utf8'));
+const models=[...json('cases'),...json('studies')];
+const prints=json('prints').sort((a,b)=>b.date.localeCompare(a.date));
+const sources=json('sources');
+validate({models,prints,sources});
+const assets = new Set([...models.map(m=>m.image),...prints.flatMap(p=>p.media.flatMap(x=>[x.file,x.poster].filter(Boolean)))]);
+const manifest=json('published');
+if(Object.keys(manifest).length!==assets.size)throw Error('Publication list and media count differ');
+for(const f of assets) {
+  const file=resolve('media',f);
+  if(!file.startsWith(resolve('media')+sep) || realpathSync(file)!==file || !lstatSync(file).isFile()) throw Error('Unsafe media '+f);
+  const data=read(file);
+  if(createHash('sha256').update(data).digest('hex')!==manifest[f]) throw Error('Review the publication hash for '+f);
+  const format = data.subarray(8,12).toString()==='WEBP' && data.subarray(0,4).toString()==='RIFF' ? 'webp'
+    : data.readUInt16BE(0)===0xffd8 ? 'jpg' : data.subarray(4,8).toString()==='ftyp' ? 'mp4' : '';
+  if (!format||!f.endsWith('.'+format)||data.includes(Buffer.from('Exif\0\0'))||data.includes(Buffer.from('http://ns.adobe.com/xap/'))) throw Error('Unexpected format or metadata in '+f);
+}
+const safe = (value, keys) => {
+  for(const k of Object.keys(value)) if(!keys.includes(k)) throw Error('Unexpected public field '+k);
+};
+for (const m of models) {
+  safe(m,['id','name','series','source','device','variant','description','image','estimate','mm']);
+  if(m.estimate)safe(m.estimate,['minutes','grams','warning']);
+}
+for (const p of prints) {
+  safe(p,['id','title','date','summary','story','outcomes','material','printer','setup','duration','weight','media','source']);
+  for(const x of p.media)safe(x,['id','file','poster','caption']);
+}
+for (const s of Object.values(sources)) safe(s,['title','by','url','license','licenseUrl','change','creditUrl']);
+const data=JSON.stringify({models,prints,sources});
+if (/\/Users\/|\.3mf\b|\.gcode|\.stl\b|@[\w-]+\.\w+|:\/\/localhost/i.test(data))throw Error('Private data in public manifest');
+const topics=topicsFor(models,prints);
+if (new Set(topics).size!==topics.length || topics.some(t=>t.length>64)) throw Error('Duplicate or long discussion target');
+const out='.local';
+if (process.env.REHEARSE && process.env.REHEARSE!=='local')throw Error('Unknown build mode');
+const local=process.env.REHEARSE==='local';
+const path=local?'.local/preview':'dist';
+if (local) {mkdirSync(out,{recursive:true}); if(realpathSync(out)!==resolve(out))throw Error('Unsafe build path')}
+rmSync(path,{recursive:true,force:true});
+const add=(dest,src)=>{
+  mkdirSync(dirname(dest),{recursive:true});
+  copyFileSync(src,dest);
+};
+const folders=['archive','comments'];
+for(const app of folders) {
+  for(const file of ['index.html','app.js','style.css']) add(path+'/'+app+'/'+file,'site/'+app+'/'+file);
+  for(const file of ['core.js','forms.js','base.css','mark.svg']) add(path+'/'+app+'/'+file,'site/shared/'+file);
+  for(const font of ['space-grotesk','dm-sans']) for(const ext of ['.woff2','-LICENSE.txt']) add(path+'/'+app+'/'+font+ext,'site/fonts/'+font+ext);
+  const hosts=local ? ['http://127.0.0.1:8911','http://127.0.0.1:8912'] : ['https://prints.yarden-zamir.com','https://print-comments.yarden-zamir.com'];
+  const base=path+'/'+app+'/';
+  write(base+'origins.js',`export const archive=${JSON.stringify(hosts[0])}, comments=${JSON.stringify(hosts[1])};\n`);
+  if(local)write(base+'index.html',read(base+'index.html','utf8').replaceAll('https://print-comments.yarden-zamir.com',hosts[1]));
+}
+for(const f of assets)add(path+'/archive/'+f,'media/'+f);
+write(path+'/archive/catalog.json',data);
+write(path+'/comments/topics.json',JSON.stringify(topics));
+console.log(`Built ${models.length} models, ${prints.length} print records, ${assets.size} reviewed media files and ${topics.length} comment topics.`);

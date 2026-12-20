@@ -1,0 +1,39 @@
+[
+  {
+    "id":"daybreak-solo",
+    "title":"Daybreak",
+    "date":"2026-12-20",
+    "summary":"A low sun and sweeping rays, printed in red TPU. Turning the case face up kept the supports short and the artwork clear.",
+    "story":"On the second attempt, one case lay flat with the artwork facing up. A short grid supported the back from inside. The print finished all 115 layers. One fine strand crossed the button opening. Fit and support removal still need a hands-on check.",
+    "outcomes":{"daybreak":"printed"},
+    "material":"Bambu TPU for AMS · Red",
+    "printer":"Bambu Lab P2S",
+    "duration":"3h 56m",
+    "weight":53.08,
+    "setup":"Artwork up · 0.4 mm nozzle · Textured PEI",
+    "media":[
+      {"id":"film","file":"approved/daybreak.mp4","poster":"approved/daybreak-finished.webp","caption":"The full layer timelapse, from the first lines to the raised rays."},
+      {"id":"finish","file":"approved/daybreak-finished.webp","caption":"The finished back, with a fine strand near the buttons."},
+      {"id":"steps","file":"approved/highlights.webp","caption":"The first layers, support grid and finished back."},
+      {"id":"bridge","file":"approved/transition.webp","caption":"The strand appears as the nozzle bridges the open interior."},
+      {"id":"contact","file":"approved/contact.webp","caption":"A contact sheet from the printer camera."},
+      {"id":"layers","file":"approved/toolpaths.webp","caption":"Slicer views of the two designs and the short support grid. Only Daybreak ran on this plate."}
+    ]
+  },
+  {
+    "id":"upright-pair",
+    "title":"Daybreak & Superbloom",
+    "date":"2026-12-19",
+    "summary":"Two upright cases shared one plate. The toolhead cover came loose, supports broke and neither case finished.",
+    "story":"Both cases stood on their long edges. Tall tree supports held the upper walls. The head struck the supports again after a pause. The last observed pause was at layer 731 of 762. We could not establish what caused the first contact. We retired the upright setup and switched to one case at a time.",
+    "outcomes":{"daybreak":"failed","superbloom":"failed"},
+    "material":"Bambu TPU for AMS · Red",
+    "printer":"Bambu Lab P2S",
+    "setup":"On edge · 0.4 mm nozzle · Textured PEI",
+    "media":[
+      {"id":"photo","file":"approved/upright.jpg","caption":"The two unfinished cases and the remaining tree supports."},
+      {"id":"selection","file":"approved/panel.jpg","caption":"The two long, parallel footprints on the printer’s object selection screen."},
+      {"id":"slice","file":"approved/upright-paths.webp","caption":"The slicer preview shows how tall the supports had to be."}
+    ]
+  }
+]

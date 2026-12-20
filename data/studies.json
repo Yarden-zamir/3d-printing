@@ -1,0 +1,154 @@
+[
+  {
+    "id": "two-to-one-a1",
+    "name": "Two to one A1",
+    "series": "Study",
+    "source": "workshop",
+    "device": "Cable label",
+    "variant": "build123d · Original brief",
+    "description": "A strap label with a 24-tooth wheel and a 12-tooth pinion. The two fixed gears have a 0.49 mm gap in this position. Both slots accept a 12 × 2 mm strap in simulation.",
+    "image": "models/two-to-one-a1.webp",
+    "estimate": {
+      "grams": 6.25,
+      "minutes": 20
+    },
+    "mm": [
+      64,
+      36,
+      3.84
+    ]
+  },
+  {
+    "id": "two-to-one-a2",
+    "name": "Two to one A2",
+    "series": "Study",
+    "source": "workshop",
+    "device": "Cable label",
+    "variant": "build123d · Short brief",
+    "description": "A strap label with a 24-tooth wheel and a 12-tooth pinion. The two fixed gears have a 0.56 mm gap in this position. Both slots accept a 12 × 2 mm strap in simulation.",
+    "image": "models/two-to-one-a2.webp",
+    "estimate": {
+      "grams": 6.27,
+      "minutes": 20
+    },
+    "mm": [
+      64,
+      36,
+      3.84
+    ]
+  },
+  {
+    "id": "two-to-one-b1",
+    "name": "Two to one B1",
+    "series": "Study",
+    "source": "workshop",
+    "device": "Cable label",
+    "variant": "CadQuery · Original brief",
+    "description": "A strap label with a 24-tooth wheel and a 12-tooth pinion. The two fixed gears have a 0.51 mm gap in this position. Both slots accept a 12 × 2 mm strap in simulation.",
+    "image": "models/two-to-one-b1.webp",
+    "estimate": {
+      "grams": 6.22,
+      "minutes": 20
+    },
+    "mm": [
+      64,
+      36,
+      3.84
+    ]
+  },
+  {
+    "id": "two-to-one-b2",
+    "name": "Two to one B2",
+    "series": "Study",
+    "source": "workshop",
+    "device": "Cable label",
+    "variant": "CadQuery · Short brief",
+    "description": "A strap label with a 24-tooth wheel and a 12-tooth pinion. The two fixed gears have a 0.51 mm gap in this position. Both slots accept a 12 × 2 mm strap in simulation.",
+    "image": "models/two-to-one-b2.webp",
+    "estimate": {
+      "grams": 6.25,
+      "minutes": 20
+    },
+    "mm": [
+      64,
+      36,
+      3.84
+    ]
+  },
+  {
+    "id": "two-to-one-c1",
+    "name": "Two to one C1",
+    "series": "Study",
+    "source": "workshop",
+    "device": "Cable label",
+    "variant": "OpenSCAD · Original brief",
+    "description": "A strap label with a 24-tooth wheel and a 12-tooth pinion. The two fixed gears have a 0.54 mm gap in this position. Both slots accept a 12 × 2 mm strap in simulation.",
+    "image": "models/two-to-one-c1.webp",
+    "estimate": {
+      "grams": 6.24,
+      "minutes": 20
+    },
+    "mm": [
+      64,
+      36,
+      3.84
+    ]
+  },
+  {
+    "id": "two-to-one-c2",
+    "name": "Two to one C2",
+    "series": "Study",
+    "source": "workshop",
+    "device": "Cable label",
+    "variant": "OpenSCAD · Short brief",
+    "description": "A strap label with a 24-tooth wheel and a 12-tooth pinion. The two fixed gears have a 0.48 mm gap in this position. Both slots accept a 12 × 2 mm strap in simulation.",
+    "image": "models/two-to-one-c2.webp",
+    "estimate": {
+      "grams": 6.29,
+      "minutes": 20
+    },
+    "mm": [
+      64,
+      36,
+      3.84
+    ]
+  },
+  {
+    "id": "two-to-one-d1",
+    "name": "Two to one D1",
+    "series": "Study",
+    "source": "workshop",
+    "device": "Cable label",
+    "variant": "Blender · Original brief",
+    "description": "A strap label with a 24-tooth wheel and a 12-tooth pinion. The two fixed gears have a 0.52 mm gap in this position. Both slots accept a 12 × 2 mm strap in simulation.",
+    "image": "models/two-to-one-d1.webp",
+    "estimate": {
+      "grams": 6.27,
+      "minutes": 20
+    },
+    "mm": [
+      64,
+      36,
+      3.84
+    ]
+  },
+  {
+    "id": "two-to-one-d2",
+    "name": "Two to one D2",
+    "series": "Study",
+    "source": "workshop",
+    "device": "Cable label",
+    "variant": "Blender · Short brief",
+    "description": "A strap label with a 24-tooth wheel and a 12-tooth pinion. The two fixed gears have a 0.49 mm gap in this position. Both slots accept a 12 × 2 mm strap in simulation.",
+    "image": "models/two-to-one-d2.webp",
+    "estimate": {
+      "grams": 6.26,
+      "minutes": 20
+    },
+    "mm": [
+      64,
+      36,
+      3.84
+    ]
+  }
+]
