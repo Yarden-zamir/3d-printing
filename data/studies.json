@@ -139,7 +139,7 @@
     "source": "workshop",
     "device": "Cable label",
     "variant": "Blender · Short brief",
-    "description": "A strap label with a 24-tooth wheel and a 12-tooth pinion. The two fixed gears have a 0.49 mm gap in this position. Both slots accept a 12 × 2 mm strap in simulation.",
+    "description": "Our pick for the workshop. A solid pinion with a single hexagonal opening keeps the smaller gear easy to read. The simulated top layer leaves a 0.60 mm gap between the wheels.",
     "image": "models/two-to-one-d2.webp",
     "estimate": {
       "grams": 6.26,
@@ -150,5 +150,81 @@
       36,
       3.84
     ]
+  },
+  {
+    "id": "two-to-one-d3",
+    "name": "Two to one D3",
+    "device": "Cable label",
+    "series": "Study",
+    "source": "workshop",
+    "variant": "Blender · Minimal brief",
+    "image": "models/two-to-one-d3.webp",
+    "description": "The shortest set of instructions produced a three-spoke pinion with a 0.51 mm modeled gap. The strap slots and the 2-to-1 ratio match the other eight trials.",
+    "estimate": {
+      "minutes": 20,
+      "grams": 6.28
+    },
+    "mm": [
+      64,
+      36,
+      3.84
+    ]
+  },
+  {
+    "id": "pocket-guard-k",
+    "name": "Pocket guard K",
+    "device": "Sensor cover",
+    "series": "Study",
+    "source": "guard",
+    "variant": "OpenSCAD · Fine ribs",
+    "description": "An open cover for a 34 × 22 mm sensor, with a circular window and a cable exit. The long sides have textured grips. The modeled clearance is 0.4 mm per side.",
+    "image": "models/pocket-guard-k.webp",
+    "mm": [
+      38,
+      27.12,
+      8
+    ],
+    "estimate": {
+      "minutes": 18,
+      "grams": 3.1
+    }
+  },
+  {
+    "id": "pocket-guard-r",
+    "name": "Pocket guard R",
+    "device": "Sensor cover",
+    "series": "Study",
+    "source": "guard",
+    "variant": "Blender · Sloped grip",
+    "description": "An open cover for a 34 × 22 mm sensor, with a circular window and a cable exit. The long sides have textured grips. The modeled clearance is 0.4 mm per side.",
+    "image": "models/pocket-guard-r.webp",
+    "mm": [
+      38,
+      27.28,
+      8
+    ],
+    "estimate": {
+      "minutes": 19,
+      "grams": 3.16
+    }
+  },
+  {
+    "id": "pocket-guard-v",
+    "name": "Pocket guard V",
+    "device": "Sensor cover",
+    "series": "Study",
+    "source": "guard",
+    "variant": "Blender · Rounded grip",
+    "description": "An open cover for a 34 × 22 mm sensor, with a circular window and a cable exit. The long sides have textured grips. The modeled clearance is 0.4 mm per side.",
+    "image": "models/pocket-guard-v.webp",
+    "mm": [
+      38,
+      27.2,
+      8
+    ],
+    "estimate": {
+      "minutes": 18,
+      "grams": 3.11
+    }
   }
 ]

@@ -6,14 +6,15 @@ export function result(values) {
 }
 
 export function statusFor(id, prints) {
-  return result(prints.map(p => p.outcomes[id]));
+  return result(prints.map((p) => p.outcomes[id]));
 }
 
-export function validate({models, prints, sources}) {
-  const unique = items => {
+export function validate({ models, prints, sources }) {
+  const unique = (items) => {
     const keys = new Set();
-    for (const {id} of items) {
-      if (!/^[a-z0-9][a-z0-9-]{0,43}$/.test(id) || keys.has(id)) throw Error('Invalid or duplicated id ' + id);
+    for (const { id } of items) {
+      if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,43}$/.test(id) || keys.has(id))
+        throw Error('Invalid or duplicated id ' + id);
       keys.add(id);
     }
     return keys;
@@ -21,42 +22,89 @@ export function validate({models, prints, sources}) {
   const ids = unique(models);
   unique(prints);
   for (const m of models) {
-    if (!Object.hasOwn(sources, m.source) || !m.name || !m.variant || !m.series ||
-        !m.description || !m.device || !Array.isArray(m.mm) || m.mm.length !== 3 ||
-        !m.mm.every(x => Number.isFinite(x) && x > 0) || m.image !== 'models/' + m.id + '.webp')
+    if (
+      !Object.hasOwn(sources, m.source) ||
+      !m.name ||
+      !m.variant ||
+      !m.series ||
+      !m.description ||
+      !m.device ||
+      !Array.isArray(m.mm) ||
+      m.mm.length !== 3 ||
+      !m.mm.every((x) => Number.isFinite(x) && x > 0) ||
+      m.image !== 'models/' + m.id + '.webp'
+    )
       throw Error('Incomplete model ' + m.id);
-    if (m.estimate && !(m.estimate.minutes > 0 && m.estimate.grams > 0)) throw Error('Invalid estimate ' + m.id);
+    if (m.estimate && !(m.estimate.minutes > 0 && m.estimate.grams > 0))
+      throw Error('Invalid estimate ' + m.id);
   }
   for (const source of Object.values(sources)) {
-    for (const field of ['url','creditUrl','licenseUrl']) {
+    if (!source.by || !source.license || !source.title || !source.change)
+      throw Error('Missing design credit');
+    for (const field of ['url', 'creditUrl', 'licenseUrl']) {
       if (source[field] && new URL(source[field]).protocol !== 'https:') throw Error('Invalid source URL');
     }
   }
   for (const p of prints) {
-    if (!Object.keys(p.outcomes).length || !p.title || !p.summary || !p.story ||
-        !/^\d{4}-\d\d-\d\d$/.test(p.date) || !Number.isFinite(Date.parse(p.date))) throw Error('Incomplete record ' + p.id);
-    for (const [id,outcome] of Object.entries(p.outcomes)) {
-      if (!ids.has(id) || !['printed','failed'].includes(outcome)) throw Error('Unknown model or outcome ' + id);
+    if (
+      !Object.keys(p.outcomes).length ||
+      !p.title ||
+      !p.summary ||
+      !p.story ||
+      !/^\d{4}-\d\d-\d\d$/.test(p.date) ||
+      !Number.isFinite(Date.parse(p.date)) ||
+      new Date(p.date).toISOString().slice(0, 10) !== p.date ||
+      (p.weight !== undefined && !(Number.isFinite(p.weight) && p.weight > 0))
+    )
+      throw Error('Incomplete record ' + p.id);
+    for (const [id, outcome] of Object.entries(p.outcomes)) {
+      if (!ids.has(id) || !['printed', 'failed'].includes(outcome))
+        throw Error('Unknown model or outcome ' + id);
     }
     unique(p.media);
     for (const item of p.media) {
-      if (!item.caption || item.id.length + p.id.length > 55) throw Error('Invalid media for ' + p.id);
-      for (const f of [item.file,...(item.poster ? [item.poster] : [])]) {
+      if (
+        !item.caption ||
+        item.id.length + p.id.length > 55 ||
+        (item.file?.endsWith('.mp4') && !item.poster?.endsWith('.webp'))
+      )
+        throw Error('Invalid media for ' + p.id);
+      for (const f of [item.file, ...(item.poster ? [item.poster] : [])]) {
         if (!/^approved\/[a-z0-9-]+\.(webp|jpg|mp4)$/.test(f)) throw Error('Non-public file ' + f);
       }
     }
   }
 }
 
-export const fullDate = (date) => new Date(date+'T12:00:00Z')
-  .toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
-export const elapsed = minutes => [Math.floor(minutes/60) ? Math.floor(minutes/60)+'h' : '', minutes%60 ? minutes%60+'m' : ''].filter(Boolean).join(' ');
+export const fullDate = (date) =>
+  new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+export const elapsed = (minutes) =>
+  [Math.floor(minutes / 60) ? Math.floor(minutes / 60) + 'h' : '', minutes % 60 ? (minutes % 60) + 'm' : '']
+    .filter(Boolean)
+    .join(' ');
 export function matches(m, query, filter, state) {
-  const haystack = [m.name,m.series,m.device,m.variant,m.description,m.status].join(' ').toLowerCase();
-  return (!state || state===m.status) && (!filter || [m.series,m.device].includes(filter)) &&
-    query.trim().toLowerCase().split(/\s+/).every(term=>haystack.includes(term));
+  const haystack = [m.name, m.series, m.device, m.variant, m.description, m.status].join(' ').toLowerCase();
+  return (
+    (!state || state === m.status) &&
+    (!filter || [m.series, m.device].includes(filter)) &&
+    query
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .every((term) => haystack.includes(term))
+  );
 }
 export function topicsFor(models, prints) {
-  return ['home','models','prints',...models.map(m=>'model-'+m.id),
-    ...prints.flatMap(p=>['print-'+p.id,...p.media.map(m=>'media-'+p.id+'-'+m.id)])];
+  return [
+    'home',
+    'models',
+    'prints',
+    ...models.map((m) => 'model-' + m.id),
+    ...prints.flatMap((p) => ['print-' + p.id, ...p.media.map((m) => 'media-' + p.id + '-' + m.id)]),
+  ];
 }

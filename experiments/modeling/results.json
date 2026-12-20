@@ -374,5 +374,52 @@
     "layers": 24,
     "supports": false,
     "bridges": true
+  },
+  {
+    "trial": "D3",
+    "sha256": "f9654702c61156711ec13713a03ef6a01f6269c1902e3fcbc20f43832e876447",
+    "volume": 7197.05,
+    "watertight": true,
+    "shells": 1,
+    "mm": [
+      64.0,
+      36.0,
+      3.84
+    ],
+    "slots": [
+      [
+        4.4,
+        11.0,
+        7.6,
+        25.0
+      ],
+      [
+        56.4,
+        11.0,
+        59.6,
+        25.0
+      ]
+    ],
+    "strapGap": 0.434,
+    "minimumSampledWeb": 21.215,
+    "nominalMPaAt10N": 0.147,
+    "teeth": [
+      24,
+      12
+    ],
+    "displayGap": 0.507,
+    "rollingGap": 0.449,
+    "interference": 0.0,
+    "seconds": 1191,
+    "grams": 6.28,
+    "slicedTeeth": [
+      24,
+      12
+    ],
+    "topOverlap": 97.57,
+    "depositedGap": 0.512,
+    "layers": 24,
+    "supports": false,
+    "bridges": true
   }
 ]

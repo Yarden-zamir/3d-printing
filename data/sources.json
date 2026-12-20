@@ -27,5 +27,11 @@
     "by": "Yarden’s workshop",
     "license": "Original design",
     "change": "A dimensioned modeling study. Simulation only."
+  },
+  "guard": {
+    "title": "Pocket guard",
+    "by": "Yarden’s workshop",
+    "license": "Original design",
+    "change": "A second modeling test, focused on wall thickness, cable access and fit. No physical sample yet."
   }
 }

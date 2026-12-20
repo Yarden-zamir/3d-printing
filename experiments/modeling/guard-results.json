@@ -1,0 +1,53 @@
+[
+  {
+    "model": "K",
+    "sha256": "9fcd3877deba435b373e81cd25c1976a617b95f28bf6442269a223ee78369ead",
+    "size": [
+      38.0,
+      27.12,
+      8.0
+    ],
+    "layers": 50,
+    "fit": 0.3993,
+    "exit": 10.0,
+    "grams": 3.1,
+    "seconds": 1058,
+    "support": false,
+    "bridges": 0,
+    "sampled": 55
+  },
+  {
+    "model": "R",
+    "sha256": "efabd2022849dbdd10d9a4fbc3d5e559790f1367077d4e1e023265a7cb392f21",
+    "size": [
+      38.0,
+      27.28,
+      8.0
+    ],
+    "layers": 50,
+    "fit": 0.3997,
+    "exit": 10.0,
+    "grams": 3.16,
+    "seconds": 1116,
+    "support": false,
+    "bridges": 0,
+    "sampled": 55
+  },
+  {
+    "model": "V",
+    "sha256": "a1bc9f8883cec2e11a69f791f9b1c95309db7980b616993f5461308e611f23c9",
+    "size": [
+      38.0,
+      27.2,
+      8.0
+    ],
+    "layers": 50,
+    "fit": 0.4,
+    "exit": 10.0,
+    "grams": 3.11,
+    "seconds": 1055,
+    "support": false,
+    "bridges": 0,
+    "sampled": 55
+  }
+]

@@ -1,7 +1,55 @@
-body{background:var(--paper)}main{padding:0 24px 38px}#message{padding:1em 0}
-#compose{padding:15px 0 24px}#compose textarea{min-height:116px}#compose .actions{display:flex;justify-content:space-between;gap:10px;align-items:center}
-#compose p{font-size:.95rem;margin-bottom:16px}
-#posts:empty:after{display:block;padding:24px 0;border-top:1px solid var(--line);content:"No comments yet."}
-.post{font-size:.96rem}.post time{margin-top:2px}.post .you{color:var(--green);font-weight:600}
-button.link{font-size:.83rem}.post b{unicode-bidi:isolate}
-#more{margin-top:15px}@media(max-width:450px){main{padding:0 16px 24px}}
+body {
+  background: var(--paper);
+}
+main {
+  padding: 0 24px 38px;
+}
+#message {
+  padding: 1em 0;
+}
+#compose {
+  padding: 15px 0 24px;
+}
+#compose textarea {
+  min-height: 116px;
+}
+#compose .actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+#compose p {
+  font-size: 0.95rem;
+  margin-bottom: 16px;
+}
+#posts:empty:after {
+  display: block;
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+  content: 'No comments yet.';
+}
+.post {
+  font-size: 0.96rem;
+}
+.post time {
+  margin-top: 2px;
+}
+.post .you {
+  color: var(--green);
+  font-weight: 600;
+}
+button.link {
+  font-size: 0.83rem;
+}
+.post b {
+  unicode-bidi: isolate;
+}
+#more {
+  margin-top: 15px;
+}
+@media (max-width: 450px) {
+  main {
+    padding: 0 16px 24px;
+  }
+}

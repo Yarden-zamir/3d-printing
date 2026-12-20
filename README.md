@@ -1,5 +1,26 @@
 # 3d-printing
 
-This is the workshop for Carl, our Bambu Lab P2S. It keeps the design catalog, print records, tooling and the Kitshn site together.
+[Print Lab](https://prints.yarden-zamir.com) is the public journal for Carl, a Bambu Lab P2S with AMS 2 Pro. This private workspace keeps the modeling experiments, print notes, Kitshn recipe and verification tools together.
 
-A print request starts a conversation. Only a separate, explicit instruction can start a printer.
+- [Make a model](.agents/skills/model-for-print/SKILL.md) with the short Blender workflow. The [paired comparison](experiments/modeling/README.md) includes the original sources, measurements and the reasons for choosing it.
+- [Prepare Carl](.agents/skills/prepare-carl/SKILL.md) and check a plate. Requests on the site stay separate from printer controls.
+- [Update the archive](docs/archive.md) with a model, a completed print or an incident. [Check Daybreak’s physical fit](https://github.com/Yarden-zamir/3d-printing/issues/1) before treating the shell as proven.
+- [Read the print lessons](docs/printing.md) and [see the Kitshn recipe](kitshn.recipe.ts).
+
+## Work locally
+
+Use Node 24 or newer, the Kitshn CLI and uv. The site runs plain browser modules. Local integration tests use Playwright and temporary Kitshn data. They never call a printer.
+
+```sh
+npm ci
+npm run check
+npm run test:site
+```
+
+The browser suite uses local ports 8911 and 8912. Set `TEST_CHROMIUM` to an existing Chromium executable if the matching Playwright browser is unavailable. The test origin only serves the rehearsed output. The real Kitshn preview handles identity, collections, permissions and receipts.
+
+`node tools/vault.mjs verify` checks the private case files on the workshop Mac. The repository builds without this vault. The normal checkout uses a local `private` link. Never publish the working directory, raw recordings, device identifiers, imported meshes or G-code.
+
+## Rights
+
+Our code and documentation use the [MIT license](LICENSE) except where a file or attribution specifies other terms. The photos, print recordings, model images and upstream designs have separate rights. See [credits](data/sources.json), [third-party notices](NOTICE.md) and the source pages before reuse. Public visibility grants no right to redistribute someone else’s models.

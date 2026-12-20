@@ -1,87 +1,160 @@
-// No SDK on a static fallback. Fail closed for writes and retain static reading.
-export const session = () => import('/_kitshn/sdk.js').then(x=>x.default);
-export const $ = (sel,root=document) => root.querySelector(sel);
-export const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export const stamp = at => new Date(Number(at)).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+export const session = () => import('/_kitshn/sdk.js').then((x) => x.default);
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const esc = (s) =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+export const stamp = (at) =>
+  new Date(Number(at)).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 export function notice(e) {
-  return ({401:'Sign in again to continue.',403:'Your account does not have access.',409:'This changed. Refresh to see the latest version.',
-    413:'Please shorten the message.',429:'Too many submissions. Please try again in a few minutes.',
-    503:'Kitshn has paused changes.'})[e?.status] || 'Could not confirm the change. Check the list or retry here.';
+  return (
+    {
+      401: 'Sign in again to continue.',
+      403: 'Your account does not have access.',
+      409: 'This changed. Refresh to see the latest version.',
+      413: 'Please shorten the message.',
+      429: 'Too many submissions. Please try again in a few minutes.',
+      503: 'Kitshn has paused changes.',
+    }[e?.status] || 'Could not confirm the change. Check the list or retry here.'
+  );
+}
+export const sameWriter = (a, b) =>
+  a.signedIn && a.canUse && a.leafId === b.leafId && a.principalId === b.principalId;
+async function fingerprint(data) {
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(hash)].map((n) => n.toString(16).padStart(2, '0')).join('');
 }
 
-// Keep an opaque receipt in this tab so a lost response never needs a second create.
+// Private drafts stay in memory. Persist only the recoverable handle and an exact-input check.
 export function wireForm(form, kit, me, name, topic, fields, reload) {
-  const store=`receipt.${name}.${topic}.${me.leafId}`;
-  const rows=kit.collection(name);
-  const button=$('[type=submit]',form);
-  const hint=$('[role=status]',form);
-  function clear(){sessionStorage.removeItem(store);}
-  async function deliver(payload) {
-    const current=await kit.me();
-    if(!current.signedIn || !current.canUse || current.leafId!==me.leafId || current.principalId!==me.principalId) {
-      throw {status:403};
-    }
-    const saved=sessionStorage.getItem(store);
-    let action=saved && JSON.parse(saved);
-    if(action){
-      const result=await rows.addStatus(action.id);
-      if(result.status==='committed'){clear();return 'recovered';}
-      if(result.status!=='not-submitted' && result.status!=='not-committed' && result.status!=='unknown' && result.status!=='missing') {
-        if(result.status==='expired') {clear();throw Error('expired');}
-        throw Error('pending');
+  const store = `receipt.${name}.${topic}.${me.leafId}.${me.principalId}`;
+  const rows = kit.collection(name);
+  const button = $('[type=submit]', form);
+  const hint = $('[role=status]', form);
+  const editors = [...form.querySelectorAll('input,select,textarea')];
+  let busy = false;
+  const actions = document.createElement('div');
+  actions.className = 'recovery';
+  hint.after(actions);
+  const saved = () => sessionStorage.getItem(store);
+  function clear(receipt) {
+    if (saved() === receipt) sessionStorage.removeItem(store);
+  }
+  function lock(state) {
+    busy = state;
+    for (const e of editors) e.disabled = state;
+    for (const b of actions.querySelectorAll('button')) b.disabled = state;
+    button.disabled = state || !!saved();
+  }
+  function pending(text) {
+    hint.textContent = text;
+    actions.innerHTML = `<button type="button" class="link" data-check>Check status</button>
+      <button type="button" class="link" data-retry>Retry unchanged message</button>
+      <button type="button" class="link" data-clear>I verified the result</button>`;
+    $('[data-check]', actions).onclick = () => send('check');
+    $('[data-retry]', actions).onclick = () => send('retry');
+    const discard = $('[data-clear]', actions);
+    const receipt = saved();
+    discard.onclick = () => {
+      if (!discard.dataset.confirm) {
+        discard.dataset.confirm = 'yes';
+        discard.textContent = 'Confirm clearing receipt';
+        hint.textContent =
+          'Check the saved messages or confirm with the recipient first. Clearing the receipt allows a new submission.';
+        return;
       }
-      if(!payload)return 'pending';
-    }
-    if(!payload)return;
-    if(!action){
-      action=await rows.prepareAdd();
-      sessionStorage.setItem(store,JSON.stringify(action));
-    }
-    try{
-      const receipt=await rows.submit(payload,action);
-      if(receipt.status!=='committed') throw Error('unconfirmed');
-      clear();
-      return 'sent';
-    }catch(e) {
-      if([400,401,403,413,429].includes(e.status))clear();
-      throw e;
-    }
+      clear(receipt);
+      actions.replaceChildren();
+      hint.textContent = 'Receipt cleared.';
+      lock(false);
+    };
   }
-  form.onsubmit=async e=>{
-    e.preventDefault();
-    if(button.disabled)return;
-    const payload=fields(new FormData(form));
-    if(!payload){hint.textContent='Please fill in the required fields.';return;}
-    button.disabled=true;
-    hint.textContent='Saving…';
-    try{
-      const status=await deliver(payload);
-      form.reset();
-      reload(status==='sent' ? 'Saved.' : 'Your earlier submission was saved. No duplicate was sent.');
-    }catch(e){hint.textContent=notice(e);}
-    finally{button.disabled=false;}
-  };
-  if(sessionStorage.getItem(store)) {
-    button.disabled=true;
-    deliver(null).then(status=>{
-      if(status==='recovered')reload('Your previous submission was saved.');
-      else hint.textContent='The last submission was not saved. You can try again.';
-    }).catch(e=>{hint.textContent=notice(e);}).finally(()=>button.disabled=false);
-  }
-}
-
-export function removeButton(btn, rows, id, reload) {
-  btn.onclick=async()=>{
-    if(!btn.dataset.confirm) {btn.dataset.confirm='yes';btn.textContent='Confirm removal';return;}
-    btn.disabled=true;
+  async function send(mode) {
+    if (busy) return;
+    const payload = fields(new FormData(form));
+    if (!payload && mode !== 'check') {
+      hint.textContent = 'Please fill in the required fields.';
+      return;
+    }
+    lock(true);
+    const previous = saved();
+    let receipt = previous;
     try {
-      const current=await rows.get(id);
-      await rows.delete(id,{ifRevision:current.revision});
+      hint.textContent = mode === 'check' ? 'Checking…' : 'Saving…';
+      if (!sameWriter(await kit.me(), me)) throw { status: 403 };
+      let record;
+      if (previous) {
+        record = JSON.parse(previous);
+        const proof = await rows.addStatus(record.action.id);
+        if (proof.status === 'committed') {
+          clear(previous);
+          actions.replaceChildren();
+          if (!payload || record.hash === (await fingerprint(payload))) {
+            form.reset();
+            reload('Your previous submission was saved.');
+          } else hint.textContent = 'Your earlier message was saved. Your new draft is still here.';
+          return;
+        }
+        if (mode !== 'retry' || record.hash !== (await fingerprint(payload))) {
+          pending('The previous result is unknown. Check it or retry with the original message.');
+          return;
+        }
+      } else {
+        if (mode !== 'new') return;
+        record = { action: await rows.prepareAdd(), hash: await fingerprint(payload) };
+        receipt = JSON.stringify(record);
+        sessionStorage.setItem(store, receipt);
+      }
+      const proof = await rows.submit(payload, record.action);
+      if (proof.status !== 'committed') throw Error('Missing receipt');
+      clear(receipt);
+      form.reset();
+      actions.replaceChildren();
+      reload('Saved.');
+    } catch (e) {
+      // A refused retry does not disprove the earlier commit.
+      if (
+        !previous &&
+        e instanceof kit.KitshnError &&
+        ((e.status >= 400 && e.status < 500) || e.code === 'paused')
+      )
+        clear(receipt);
+      if (saved()) pending('The result is still unknown. Check it or retry the original message.');
+      else hint.textContent = notice(e);
+    } finally {
+      lock(false);
+    }
+  }
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (!button.disabled) send('new');
+  };
+  if (saved()) send('check');
+}
+export function removeButton(btn, rows, id, reload) {
+  btn.onclick = async () => {
+    if (!btn.dataset.confirm) {
+      btn.dataset.confirm = 'yes';
+      btn.textContent = 'Confirm removal';
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const current = await rows.get(id);
+      await rows.delete(id, { ifRevision: current.revision });
       reload('Removed.');
-    } catch(e) {
-      btn.textContent=notice(e);
+    } catch (e) {
+      btn.textContent = notice(e);
       delete btn.dataset.confirm;
-      btn.disabled=false;
+      btn.disabled = false;
     }
   };
 }

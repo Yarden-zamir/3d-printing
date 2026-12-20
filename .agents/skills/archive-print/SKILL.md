@@ -1,0 +1,12 @@
+---
+name: archive-print
+description: Add a model, a completed print or a failed attempt to Print Lab, including media, provenance and Kitshn publishing checks.
+---
+
+# Record a print
+
+Use the workshop guide in `docs/archive.md`. Give different geometries separate IDs. A new slice of the same mesh stays on the same model. Use a single print record per physical attempt, with an outcome for each model. A completed print stays green after any later failure.
+
+Record the source, profile, designer, license and changes. Keep raw files private. Choose reviewed media that show the object. Remove metadata and unrelated surroundings before recording the publication hashes. Never infer redistribution rights from a download.
+
+Run `npm run check` and inspect the output. A request from a visitor is a proposal. It cannot authorize a print. Only publish or change access within the requested scope. Verify the anonymous view, comment login and private request boundaries on the deployed version.
