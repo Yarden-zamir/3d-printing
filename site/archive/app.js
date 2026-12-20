@@ -284,11 +284,23 @@ async function requests(id, status = '') {
   recheckAccess = null;
   title('Print requests');
   active = null;
-  const ticket = revision;
+  const ticket = ++revision;
   main.innerHTML = `<section class="page request-page"><p class="kicker">Family and friends</p><h1>Print requests</h1>
    <p class="lead">Suggest a model or describe something new. Yarden reviews each request before printing.</p>
    <div id="access"><p role="status">Checking access…</p></div></section>`;
   const box = $('#access');
+  // Invalidate an unfinished history request before a hidden tab can change identity.
+  recheckAccess = () => {
+    if (!box.isConnected) return;
+    if (document.hidden) {
+      revision++;
+      box.hidden = true;
+    } else requests(id);
+  };
+  if (document.hidden) {
+    box.hidden = true;
+    return;
+  }
   if (top !== window) {
     box.textContent = 'Open Print Lab in its own tab to make a request.';
     return;
@@ -314,7 +326,14 @@ async function requests(id, status = '') {
           by: r.createdBy,
         }))
       : (await kit.query('mine', {})).rows;
-    if (ticket !== revision) return;
+    if (ticket !== revision || !box.isConnected || document.hidden) return;
+    const afterRead = await kit.me();
+    if (ticket !== revision || !box.isConnected || document.hidden) return;
+    if (!sameWriter(afterRead, me) || afterRead.canControl !== me.canControl) {
+      box.innerHTML =
+        '<p>Access changed. Reload to continue.</p><button class="link" id="retry">Reload</button>';
+      return;
+    }
     box.innerHTML = `<form class="box">
       <label>Model<select name="model"><option value="">A new idea</option>${models.map((m) => `<option value="${m.id}" ${m.id === id ? 'selected' : ''}>${esc(m.name + ' · ' + m.device + ' · ' + m.variant)}</option>`).join('')}</select></label>
       <label>What do you have in mind?<textarea name="details" required maxlength="1000" placeholder="Tell me about the size, color or use. A model link helps, too."></textarea></label>
@@ -325,19 +344,30 @@ async function requests(id, status = '') {
     const refresh = (msg) => {
       if (revision === ticket && box.isConnected) requests('', msg);
     };
+    const gate = document.createElement('div');
+    gate.setAttribute('role', 'status');
+    box.before(gate);
+    let lastCheck = 0;
     recheckAccess = async () => {
+      const check = ++lastCheck;
       if (!box.isConnected) return;
       box.hidden = true;
       if (document.hidden) return;
+      gate.textContent = 'Checking access…';
       const current = await kit.me().catch(() => null);
-      if (ticket !== revision || !box.isConnected || document.hidden) return;
-      if (!current || !sameWriter(current, me) || current.canControl !== me.canControl) {
+      if (check !== lastCheck || ticket !== revision || !box.isConnected || document.hidden) return;
+      if (!current) {
+        gate.innerHTML = 'Could not check access. <button type="button" class="link">Try again</button>';
+        $('button', gate).onclick = recheckAccess;
+        return;
+      }
+      if (!sameWriter(current, me) || current.canControl !== me.canControl) {
         router();
         return;
       }
+      gate.textContent = '';
       box.hidden = false;
     };
-    if (document.hidden) box.hidden = true;
     wireForm(
       $('form', box),
       kit,
@@ -515,7 +545,10 @@ try {
   if (topics.includes(key)) openTopic(key);
   window.addEventListener('hashchange', router);
   window.addEventListener('pageshow', (e) => {
-    if (e.persisted) router();
+    if (e.persisted) {
+      if (recheckAccess) recheckAccess();
+      else router();
+    }
   });
   document.addEventListener('visibilitychange', () => recheckAccess?.());
   $('.skip').onclick = (e) => {

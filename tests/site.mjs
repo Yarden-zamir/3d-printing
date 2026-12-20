@@ -1,3 +1,4 @@
+import { preparingTwice, offlineDuringCheck, changesWhileReading } from './session.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
@@ -254,6 +255,7 @@ async function browserChecks(browser, role) {
         }, hidden);
       await page.locator('textarea').waitFor();
       assert.equal(await page.inputValue('textarea'), 'Draft that should survive');
+      await page.fill('textarea', 'Resubmit recovery test');
       let sendCount = 0;
       // Drop just the reply for a committed create, keeping the real Kitshn transaction.
       await page.route(
@@ -356,6 +358,28 @@ async function browserChecks(browser, role) {
 const run = async (role) => {
   const stop = [];
   try {
+    if (role === 'switch') {
+      stop.push(await start('archive', 'use'));
+      const browser = await chromium.launch({ executablePath: process.env.TEST_CHROMIUM || undefined });
+      try {
+        const page = await browser.newPage();
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        page.setDefaultTimeout(18000);
+        await page.goto(base('archive') + '/#requests');
+        await page.locator('textarea').waitFor();
+        await offlineDuringCheck(page);
+        await preparingTwice(page);
+        await page.locator('nav [href="#models"]').click();
+        await page.locator('.search').waitFor();
+        await changesWhileReading(page);
+        assert.deepEqual(errors, []);
+        console.log('Detached forms, network loss and identity switch passed');
+      } finally {
+        await browser.close();
+      }
+      return;
+    }
     if (!['anonymous', 'use', 'mixed'].includes(role)) {
       for (const app of ['archive', 'comments']) {
         const close = await start(app, role);
@@ -394,5 +418,5 @@ const run = async (role) => {
 const roles =
   process.argv.length > 2
     ? process.argv.slice(2)
-    : ['anonymous', 'use', 'mixed', 'view', 'owner', 'paused', 'expired'];
+    : ['anonymous', 'use', 'mixed', 'switch', 'view', 'owner', 'paused', 'expired'];
 for (const role of roles) await run(role);

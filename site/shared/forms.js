@@ -110,9 +110,14 @@ export function wireForm(form, kit, me, name, topic, fields, reload) {
       } else {
         if (mode !== 'new') return;
         record = { action: await rows.prepareAdd(), hash: await fingerprint(payload) };
+        // Another form may have replaced this one during preparation.
+        if (!form.isConnected || saved() !== previous) return;
+        if (!sameWriter(await kit.me(), me)) throw { status: 403 };
+        if (!form.isConnected || saved() !== previous) return;
         receipt = JSON.stringify(record);
         sessionStorage.setItem(store, receipt);
       }
+      if (!form.isConnected || saved() !== receipt) return;
       const proof = await rows.submit(payload, record.action);
       if (proof.status !== 'committed') throw Error('Missing receipt');
       clear(receipt);
