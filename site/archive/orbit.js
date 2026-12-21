@@ -1,13 +1,60 @@
 import { $ } from './forms.js';
 
-// One canvas per preview. Load a single opening view near the viewport, then sheets on demand.
+const store = 'print-lab-shapes-v1';
+const bytesOf = async (response) => {
+  if (!response.ok || !response.body) throw Error('Missing preview');
+  return new Uint8Array(await response.arrayBuffer());
+};
+async function fetchShape(hash, retry = false) {
+  if (!/^[a-f0-9]{64}$/.test(hash)) throw Error('Invalid preview key');
+  const local = document.getElementById('shape-' + hash);
+  const path = '/shapes/' + hash + '.bin';
+  let cache;
+  try {
+    if (!local && window.caches) cache = await caches.open(store);
+  } catch {
+    /* Private browsing can block persistent storage. */
+  }
+  const cached = !retry && (await cache?.match(path).catch(() => null));
+  const bytes = local
+    ? Uint8Array.from(atob(local.textContent), (c) => c.charCodeAt(0))
+    : await bytesOf(
+        cached || (await fetch(path, { credentials: 'omit', signal: AbortSignal.timeout(15000) })),
+      );
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  if (Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, '0')).join('') !== hash) {
+    if (cached) {
+      await cache.delete(path).catch(() => {});
+      return fetchShape(hash, true);
+    }
+    throw Error('Unexpected preview version');
+  }
+  if (cache && !cached) cache.put(path, new Response(bytes)).catch(() => {});
+  return bytes;
+}
+const recentShapes = new Map();
+function shapeBytes(hash) {
+  if (recentShapes.has(hash)) return recentShapes.get(hash);
+  const pending = fetchShape(hash);
+  recentShapes.set(hash, pending);
+  if (recentShapes.size > 8) recentShapes.delete(recentShapes.keys().next().value);
+  pending.catch(() => {
+    if (recentShapes.get(hash) === pending) recentShapes.delete(hash);
+  });
+  return pending;
+}
+
+// A single opening image near the viewport. Gesture or detail view starts 3D.
+
 const sheets = new Map();
-const shown = new WeakMap();
+const shown = new Map();
 const visible = new IntersectionObserver(
   (entries) => {
     for (const entry of entries) {
       entry.target.classList.toggle('in-view', entry.isIntersecting);
-      if (entry.isIntersecting) shown.get(entry.target)?.start();
+      const view = shown.get(entry.target);
+      if (entry.isIntersecting) view?.start();
+      else view?.suspend();
     }
   },
   { rootMargin: '180px 0px' },
@@ -64,7 +111,7 @@ function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
     canvas.width = width;
     canvas.height = height;
   }
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const ctx = canvas.getContext('2d');
   if (compact) ctx.imageSmoothingQuality = 'high';
   ctx.clearRect(0, 0, width, height);
   ctx.drawImage(image, (n % cols) * w, Math.floor(n / cols) * h, w, h, 0, 0, width, height);
@@ -102,9 +149,11 @@ function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
   ctx.putImageData(picture, 0, 0);
 }
 
-function camera(surface, id, state, stopPlaying) {
+function camera(surface, model, state, stopPlaying, previous) {
+  const { id } = model;
   const pose = $('.model-pose', surface);
-  let canvas = document.createElement('canvas');
+  let canvas = previous || document.createElement('canvas');
+  if (previous) surface.classList.add('view-ready');
   canvas.className = 'orbit-frame';
   canvas.setAttribute('aria-hidden', 'true');
   const compact = surface.classList.contains('art');
@@ -116,6 +165,66 @@ function camera(surface, id, state, stopPlaying) {
   let privateMode =
     surface.classList.contains('orbit-surface') && typeof window.openWorkshopMesh === 'function';
   const active = () => !disposed && surface.isConnected;
+  let attempt = 0,
+    startRequested = false,
+    loading = false,
+    preview,
+    resize,
+    slow;
+  function suspend() {
+    if (!preview && !loading && !startRequested) return;
+    attempt++;
+    surface.classList.remove('awaiting-frame');
+    clearTimeout(slow);
+    loading = false;
+    preview?.close();
+    preview = undefined;
+    resize?.disconnect();
+    startRequested = false;
+  }
+  function fallback() {
+    clearTimeout(slow);
+    preview?.close();
+    preview = undefined;
+    resize?.disconnect();
+    loading = false;
+    last = '';
+    surface.classList.add('mesh-fallback');
+    surface.classList.remove('awaiting-frame');
+    schedule();
+  }
+  async function prepare() {
+    if (startRequested || privateMode || !active()) return;
+    const current = ++attempt;
+    startRequested = true;
+    loading = true;
+    try {
+      if (!window.WebGL2RenderingContext || !window.DecompressionStream) throw Error('3D unavailable');
+      // Slow connections can still rotate with the image sheets while 3D loads.
+      slow = setTimeout(() => {
+        loading = false;
+        if (active()) schedule();
+      }, 650);
+      const [viewer, bytes] = await Promise.all([
+        window.PrintLab3D || import('./viewer.js'),
+        Promise.all(model.parts.map(shapeBytes)),
+      ]);
+      if (!active() || current !== attempt) return;
+      const next = await viewer.openPreview(model, bytes, canvas, compact, fallback);
+      if (!active() || current !== attempt) {
+        next.close();
+        return;
+      }
+      clearTimeout(slow);
+      preview = next;
+      loading = false;
+      resize = new ResizeObserver(schedule);
+      resize.observe(pose);
+      schedule();
+    } catch {
+      if (active() && current === attempt) fallback();
+    }
+  }
   async function render() {
     queued = undefined;
     if (!active()) return;
@@ -141,9 +250,36 @@ function camera(surface, id, state, stopPlaying) {
       }
     }
     canvas.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.zoom})`;
+    if (preview) {
+      last = '';
+      try {
+        version++;
+        pose.classList.toggle('straight', state.straight);
+        preview.draw(state);
+        surface.classList.remove('awaiting-frame', 'frame-missing', 'mesh-fallback');
+        surface.classList.add('view-ready');
+        surface.dataset.frame = 'three';
+        return;
+      } catch {
+        fallback();
+        return;
+      }
+    }
     let frame = sheetCell(state.yaw, state.pitch, !state.playing, surface.dataset.frame === 'cover-0');
+    // Retain the last visible image until the renderer can draw the requested pose.
+    // Do not also download a whole image sheet while geometry is in flight.
+    if (loading && frame[0] !== 'cover') {
+      if (surface.classList.contains('view-ready')) {
+        surface.classList.add('awaiting-frame');
+        return;
+      }
+      frame = ['cover', 0, 1, 1];
+    }
     const stamp = [frame[0], frame[1], state.colors, state.light, state.straight].join(':');
-    if (last === stamp) return;
+    if (last === stamp) {
+      if (surface.dataset.frame === frame[0] + '-' + frame[1]) surface.classList.remove('awaiting-frame');
+      return;
+    }
     last = stamp;
     const token = ++version;
     surface.classList.add('awaiting-frame');
@@ -182,11 +318,14 @@ function camera(surface, id, state, stopPlaying) {
   function dispose() {
     disposed = true;
     cancelAnimationFrame(queued);
+    clearTimeout(slow);
     version++;
     if (engine) engine.then((m) => m.close()).catch(() => {});
-    canvas.remove();
+    resize?.disconnect();
+    preview?.close();
+    if (pose.contains(canvas)) canvas.remove();
   }
-  return { schedule, dispose };
+  return { schedule, dispose, prepare, suspend };
 }
 
 const initialView = () => ({ ...opening, straight: false, zoom: 1, x: 0, y: 0, light: 0.18, playing: false });
@@ -320,15 +459,30 @@ function gestures(surface, state, draw, full, pause, reset) {
 
 // A click after a swipe opens the same side. Direct links still start at the gallery angle.
 let openedCard;
-export function bindSpins(container) {
+export function bindSpins(container, byId) {
   visible.disconnect();
+  for (const [s, view] of shown) {
+    if (!s.isConnected) {
+      view.dispose();
+      shown.delete(s);
+    }
+  }
   for (const s of document.querySelectorAll('[data-spin]')) visible.observe(s);
   for (const surface of container.querySelectorAll('[data-spin]')) {
     if (shown.has(surface)) continue;
     const state = initialView();
     setPaint(surface, state);
-    const view = camera(surface, surface.dataset.spin, state);
-    gestures(surface, state, view.schedule, false, () => {});
+    const view = camera(surface, byId.get(surface.dataset.spin), state);
+    gestures(
+      surface,
+      state,
+      () => {
+        view.prepare();
+        view.schedule();
+      },
+      false,
+      () => {},
+    );
     const link = surface.closest('a');
     link?.addEventListener('click', (event) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
@@ -336,10 +490,15 @@ export function bindSpins(container) {
         id: surface.dataset.spin,
         yaw: state.yaw,
         featured: surface.classList.contains('stage'),
+        canvas: $('canvas', surface),
       };
     });
     shown.set(surface, {
-      start: view.schedule,
+      start() {
+        if (!surface.classList.contains('view-ready')) view.schedule();
+      },
+      suspend: view.suspend,
+      dispose: view.dispose,
       paint(item) {
         setPaint(surface, state, item);
         view.schedule();
@@ -355,7 +514,9 @@ export function spinColor(surface, item) {
 export function modelInspector(surface, model) {
   const host = surface.closest('.model-panel');
   const state = initialView();
+  let previous;
   if (openedCard?.id === model.id) {
+    if (!window.openWorkshopMesh) previous = openedCard.canvas;
     state.yaw = openedCard.yaw;
     surface.classList.toggle('featured', openedCard.featured);
   }
@@ -397,7 +558,7 @@ export function modelInspector(surface, model) {
     draw();
     host.scrollIntoView({ block: 'nearest' });
   };
-  const view = camera(surface, model.id, state, pause);
+  const view = camera(surface, model, state, pause, previous);
   const auto = $('[data-auto]', host),
     slider = $('input', host);
   let last = 0,
@@ -482,6 +643,7 @@ export function modelInspector(surface, model) {
     freeOrbit(false);
     if (host.closest('.wide-model')) wide.click();
   });
+  view.prepare();
   draw();
   return {
     paint(item) {

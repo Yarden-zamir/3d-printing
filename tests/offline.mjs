@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { archive } from '../dist/archive/origins.js';
 
 const { models, prints } = JSON.parse(readFileSync('dist/archive/catalog.json'));
 const file = pathToFileURL('.local/Print-Lab.html').href;
-const browser = await chromium.launch({ executablePath: process.env.TEST_CHROMIUM || undefined });
+const browser = await chromium.launch({
+  args: ['--enable-unsafe-swiftshader'],
+  executablePath: process.env.TEST_CHROMIUM || undefined,
+});
 try {
-  const page = await browser.newPage({ offline: true, viewport: { width: 385, height: 842 } });
+  const page = await browser.newPage({
+    offline: true,
+    reducedMotion: 'reduce',
+    viewport: { width: 385, height: 842 },
+  });
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('request', (r) => {
@@ -37,25 +44,86 @@ try {
   assert.equal(await page.locator('#results .model').count(), models.length);
   await page.locator('#results .view-ready canvas').first().waitFor();
   assert.ok((await page.locator('#results canvas').count()) < models.length);
-  for (const model of models) {
+
+  // Hold 3D until the real cover is painted. Compare normalized pixels on the same canvas.
+  await page.evaluate((n) => {
+    const open = window.PrintLab3D.openPreview;
+    window.PrintLab3D = {
+      openPreview: async (...args) => {
+        await new Promise((resolve) => (window.resume3D = resolve));
+        return open(...args);
+      },
+    };
+    const grid = (window.grid = document.createElement('canvas'));
+    grid.width = 12 * 100;
+    grid.height = 140 * Math.ceil(n / 12);
+    window.capture = (i) => {
+      const canvas = document.querySelector('#zoom canvas');
+      const sample = document.createElement('canvas');
+      sample.width = sample.height = 100;
+      const ctx = sample.getContext('2d');
+      ctx.drawImage(canvas, 0, 0, 100, 100);
+      if (i !== undefined) {
+        const proof = grid.getContext('2d'),
+          x = (i % 12) * 100,
+          y = Math.floor(i / 12) * 140;
+        const w = Math.min(98, (135 * canvas.width) / canvas.height),
+          h = (w * canvas.height) / canvas.width;
+        proof.fillStyle = '#f6f3ec';
+        proof.fillRect(x, y, 100, 140);
+        proof.drawImage(canvas, x + (100 - w) / 2, y + (140 - h) / 2, w, h);
+      }
+      return ctx.getImageData(0, 0, 100, 100).data;
+    };
+  }, models.length);
+  const scores = [];
+  for (const [i, model] of models.entries()) {
     await go('model/' + model.id);
-    await page.locator(`#request-model[href="#requests/${model.id}"]`).waitFor({ state: 'attached' });
+    await page.locator('#request-model[href="#requests/' + model.id + '"]').waitFor({ state: 'attached' });
     await page.locator('#zoom[data-frame="cover-0"]').waitFor();
+    await page.waitForFunction(() => !!window.resume3D);
+    await page.evaluate(() => {
+      window.startCanvas = document.querySelector('#zoom canvas');
+      window.before = window.capture();
+      window.resume3D();
+      window.resume3D = null;
+    });
+    await page.locator('#zoom[data-frame="three"]').waitFor();
+    const score = await page.evaluate((i) => {
+      if (
+        document.querySelector('#zoom canvas') !== window.startCanvas ||
+        document.documentElement.scrollWidth > innerWidth + 1
+      )
+        throw Error('Viewer changed or overflowed');
+      const a = window.before,
+        b = window.capture(i);
+      let both = 0,
+        either = 0,
+        diff = 0;
+      for (let k = 0; k < b.length; k += 4) {
+        if (a[k + 3] > 128 || b[k + 3] > 128) either++;
+        if (a[k + 3] < 210 || b[k + 3] < 210) continue;
+        both++;
+        for (let j = 0; j < 3; j++) diff += Math.abs(a[k + j] - b[k + j]);
+      }
+      return { overlap: both / either, error: diff / (3 * both) };
+    }, i);
+    scores.push({ id: model.id, ...score });
     await page.locator('[data-view="180"]').click();
-    await page.locator('#zoom[data-frame="inspect-1"]').waitFor();
-    assert.ok(
-      await page.evaluate(() => {
-        const image = document.querySelector('#zoom canvas');
-        return (
-          image.width >= 600 &&
-          image.height >= 1000 &&
-          !document.querySelector('dialog[open]') &&
-          document.documentElement.scrollWidth <= innerWidth + 1
-        );
-      }),
-      model.id,
-    );
+    await page.locator('#zoom .straight').waitFor();
+    assert.ok(await page.evaluate(() => window.capture().some((v, j) => j % 4 === 3 && v > 200)), model.id);
   }
+  mkdirSync('test-results', { recursive: true });
+  writeFileSync(
+    'test-results/preview-grid.png',
+    Buffer.from(await page.evaluate(() => grid.toDataURL().split(',')[1]), 'base64'),
+  );
+  console.log(
+    'Lowest coverage and highest color difference',
+    scores.sort((a, b) => a.overlap - b.overlap)[0],
+    scores.sort((a, b) => b.error - a.error)[0],
+  );
+  for (const score of scores) assert.ok(score.overlap > 0.94 && score.error < 14, JSON.stringify(score));
   console.log(models.length, 'inline model pages passed at phone width.');
   for (const id of ['daybreak', 'makerworld-545133', 'unknown']) {
     await page.goto(file + '#requests/' + id);

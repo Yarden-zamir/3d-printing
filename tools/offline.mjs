@@ -3,6 +3,7 @@ import { readFileSync as read, writeFileSync as write, mkdirSync } from 'node:fs
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { viewerBundle } from './preview-build.mjs';
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const studio = process.argv.includes('--studio');
 const file = (key) => read(resolve('dist/archive', key), 'utf8');
@@ -61,9 +62,18 @@ ${['picker.js', 'orbit.js', 'choices.js', 'files.js', 'request-input.js'].map(bu
 ${app}`.replaceAll('</script', '<\\/script');
 const license = ['space-grotesk', 'dm-sans'].map((font) => file(font + '-LICENSE.txt')).join('\n');
 const policy =
-  "default-src 'none'; script-src 'unsafe-inline'" +
+  "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'" +
   (studio ? ' file:' : '') +
   "; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'";
+const shapes = [...new Set(JSON.parse(file('catalog.json')).models.flatMap((m) => m.parts))]
+  .map((hash) => {
+    if (!/^[0-9a-f]{64}$/.test(hash)) throw Error('Invalid shape');
+    const bytes = read('dist/archive/shapes/' + hash + '.bin');
+    if (createHash('sha256').update(bytes).digest('hex') !== hash) throw Error('Rebuild before exporting');
+    return `<script id="shape-${hash}" type="application/octet-stream">${bytes.toString('base64')}</script>`;
+  })
+  .join('\n');
+const embeddedViewer = (await viewerBundle(true)).replaceAll('</script', '<\\/script');
 const output = file('index.html')
   .replace(
     /<head>[\s\S]*?<\/head>/,
@@ -73,7 +83,8 @@ const output = file('index.html')
   .replaceAll('/mark.svg', dataURL('mark.svg'))
   .replace(
     '</body>',
-    () => `<!-- ${license.replaceAll('--', '–')} --><script type="module">${script}</script></body>`,
+    () =>
+      `<!-- ${license.replaceAll('--', '–')} -->${shapes}<script>${embeddedViewer}</script><script type="module">${script}</script></body>`,
   );
 mkdirSync('.local', { recursive: true });
 // Keep the contact sheets out of the JS heap. Each is decoded only when a visitor turns a model.

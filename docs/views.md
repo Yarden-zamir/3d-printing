@@ -6,17 +6,21 @@ Swipe sideways or scroll horizontally over a catalog image. Vertical swipes stil
 
 The featured model, catalog cards, filament sampler and detail page share one viewer. Opening a card preserves its angle. The six preset buttons straighten the part for inspection. **Reset** returns to the angled preview.
 
-The public viewer draws 64 horizontal angles, 144 tilted views and six inspection views from three WebP sheets. A fourth WebP holds a larger copy of the opening angle, 11.25° around and 5° down. The same canvas, lighting, framing and shadow stay in place during the first turn. Red and blue channels encode opposite lighting directions. Color and finish are approximations. Printable geometry and depth maps stay private.
+Cards near the viewport load a single WebP. Turning a card or opening a model loads Three.js and that model’s compressed geometry in parallel. The renderer uses the same canvas and starts at the cover angle of 11.25° around and 5° down. A card carries its current angle into the detail page. Color and finish are approximate.
 
-Cards near the viewport load the opening image first. Turning a model loads the corresponding sheet. The viewer caches two decoded images and pauses automatic spin off-screen. The offline export embeds all the images.
+All designs use the same WebGL2 renderer. The OnePlus and wave families each share a shell across designs. The browser verifies each part against its SHA-256 digest before caching it. If WebGL2, decompression or a download fails, three WebP sheets provide 64 horizontal angles, 144 tilted views and six inspection views. The read-only offline archive embeds both modes.
+
+**Visitors can extract preview geometry.** The release excludes source meshes, slicing projects, G-code and private uploads. Read [the source terms](../NOTICE.md) and check each license before adding a new design. Simplification and attribution do not confer redistribution rights.
 
 ## Regenerate after a geometry change
 
 Run from the workshop checkout with its private archive and study sources.
 
 1. Generate review copies with `uv run tools/orbit.py --replace daybreak`. The default folder is `.local/proofs`. Verify orientation, silhouette, front and inside, openings, button side and fine relief. Check credits before releasing any additional view.
-2. Copy the four reviewed WebPs into `media/orbit`. Run `node tools/vault.mjs approve-views daybreak`. When the original illustrations change, run `uv run tools/orbit.py --palette` after approving them. Review `.local/proofs/view-colors.json` and copy it to `data/view-colors.json`. Check the changed image digests, then run `npm run check`, `npm run test:offline` and `npm run test:site`.
-3. Keep the same model ID only when the shape has not changed. Check the [archive guide](archive.md) before publishing.
+2. Copy the four reviewed WebPs into `media/orbit`. Run `node tools/vault.mjs approve-views daybreak`. When the original illustrations change, run `uv run tools/orbit.py --palette` after approving them. Review `.local/proofs/view-colors.json` and copy it to `data/view-colors.json`. Check the changed image digests, then generate the 3D previews.
+3. Generate the private packs with `uv run tools/orbit.py --private-viewer` and run `node tools/prepare-previews.mjs`. This writes display parts and their digest list to `.local/preview-proofs`. Shared faces must match exactly. The simplifier uses a 0.04 mm target with locked boundaries and keeps separate relief faces intact. Meshopt and gzip compress the result. A display copy cannot establish print tolerances.
+4. Stage the affected parts in `media/previews` and their reviewed digests in `data/previews.json`. Check the entire family when a shell changes. Run `npm run check`, `npm run test:offline` and `npm run test:site` and inspect `test-results/preview-grid.png` against the designs. The offline test also compares every opening pose to its cover.
+5. Keep the same model ID only when the shape has not changed. Check the [archive guide](archive.md) before publishing.
 
 ## Private mesh viewer
 

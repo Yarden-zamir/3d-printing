@@ -9,6 +9,6 @@ Use the workshop guide in `docs/archive.md`. Give different geometries separate 
 
 Record the source, profile, designer, license and changes. Keep raw files private. Choose reviewed media that show the object. Remove metadata and unrelated surroundings before recording the publication hashes. Never infer redistribution rights from a download.
 
-For a new shape, render and inspect the public views using `docs/views.md`. Never publish `.local/Studio` or attach a visitor’s private model to a public record. Update `docs/status.md` with the serving release and live evidence. Separate that from local tests and the exact action a person confirmed.
+For a new shape, render and inspect the public views using `docs/views.md`. Treat compressed preview parts as public geometry. Review the affected family when changing a shared shell. Never publish `.local/Studio` or attach a visitor’s private model to a public record. Update `docs/status.md` with the serving release and live evidence. Separate that from local tests and the exact action a person confirmed.
 
 Run `npm run check` and inspect the output. A request from a visitor is a proposal. It cannot authorize a print. Only publish or change access within the requested scope. Verify the anonymous view, comment login and private request boundaries on the deployed version.

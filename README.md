@@ -12,7 +12,7 @@
 
 ## Work locally
 
-Use Node 24 or newer, the Kitshn CLI and uv. The site runs plain browser modules. Local integration tests use Playwright and temporary Kitshn data. They never call a printer.
+Use Node 24 or newer, the Kitshn CLI and uv. The site loads its self-hosted Three.js viewer on demand. Local integration tests use Playwright and temporary Kitshn data. They never call a printer.
 
 ```sh
 npm ci
@@ -27,4 +27,4 @@ The browser suite uses local ports 8911 and 8912. Set `TEST_CHROMIUM` to an exis
 
 ## Rights
 
-Our code and documentation use the [MIT license](LICENSE) except where a file or attribution specifies other terms. The photos, print recordings, model images and upstream designs have separate rights. See [credits](data/sources.json), [third-party notices](NOTICE.md) and the source pages before reuse. Public visibility grants no right to redistribute someone else’s models.
+Our code and documentation use the [MIT license](LICENSE) except where a file or attribution specifies other terms. The photos, print recordings, model images, display geometry and upstream designs have separate rights. See [credits](data/sources.json), [third-party notices](NOTICE.md) and the source pages before reuse. Public visibility grants no right to redistribute someone else’s models.

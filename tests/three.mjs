@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+
+export async function testThree(browser, base, output) {
+  const page = await browser.newPage({ viewport: { width: 1300, height: 930 }, reducedMotion: 'reduce' });
+  const errors = [],
+    requests = [];
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/status of 40[13]/.test(m.text())) errors.push(m.text().slice(0, 180));
+  });
+  page.on('request', (r) => requests.push(new URL(r.url()).pathname));
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      const context = get.call(this, type, ...args);
+      if (type === 'webgl2') window.gpu = context;
+      return context;
+    };
+  });
+  const go = async (id) => {
+    await page.evaluate((id) => (location.hash = 'model/' + id), id);
+    await page.locator('#request-model[href="#requests/' + id + '"]').waitFor({ state: 'attached' });
+  };
+  const ready = async (selector = '#zoom') => {
+    await page.locator(selector + ':is([data-frame="three"],.mesh-fallback)').waitFor();
+    assert.equal(await page.locator(selector).getAttribute('data-frame'), 'three', JSON.stringify(errors));
+  };
+  const turn = async (selector) =>
+    page
+      .locator(selector)
+      .evaluate((el) => el.dispatchEvent(new WheelEvent('wheel', { deltaX: -1, cancelable: true })));
+  const card = '[data-spin="daybreak"]';
+  const loads = () => requests.filter((p) => p.startsWith('/shapes/'));
+  try {
+    await page.goto(base + '/#models');
+    await page.locator(card + '[data-frame="cover-0"]').waitFor();
+    assert.deepEqual(loads(), []);
+    assert.ok(!requests.includes('/viewer.js'));
+    assert.equal(await page.locator('#results .model:not(:has(.license-tag))').count(), 0);
+    const start = await page.locator(card + ' canvas').elementHandle();
+    const pose = () =>
+      start.evaluate((el) => [
+        getComputedStyle(el.parentElement).transform,
+        getComputedStyle(el.parentElement).filter,
+      ]);
+    const initial = await pose();
+    let resume;
+    const gate = new Promise((r) => (resume = r));
+    await page.route(
+      '**/shapes/*.bin',
+      async (route) => {
+        await gate;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const pending = page.waitForRequest('**/shapes/*.bin');
+    await turn(card);
+    await pending;
+    assert.equal(await page.locator(card).getAttribute('data-frame'), 'cover-0');
+    resume();
+    await ready(card);
+    assert.deepEqual(await pose(), initial);
+    assert.ok(!requests.some((p) => p.endsWith('-spin.webp')));
+    await page.locator(card).click();
+    await ready();
+    assert.ok(await start.evaluate((el) => el === document.querySelector('#zoom canvas')));
+    assert.equal(loads().length, 1);
+    const change = async (action) => {
+      await page.evaluate(() => (window.prior = document.querySelector('#zoom canvas').toDataURL()));
+      await action();
+      await page.waitForFunction(() => document.querySelector('#zoom canvas').toDataURL() !== window.prior);
+    };
+    await change(() => turn('#zoom'));
+    await change(() => page.click('[data-spool="10601"]'));
+    await change(() => page.locator('.camera-tools input').press('End'));
+    await change(() => page.click('[data-view="180"]'));
+    await change(() => page.click('[data-home]'));
+    await page.click('.preview-credits summary');
+    assert.match(
+      await page.locator('.preview-credits').innerText(),
+      /MakerWorld Standard Digital File License/,
+    );
+    await page.screenshot({ path: join(output, 'three-desktop.png') });
+    const { models } = JSON.parse(readFileSync('.local/preview/archive/catalog.json'));
+    const pair = models.filter((m) => m.source === 'oneplus' && m.parts.length === 2).slice(0, 2);
+    for (const model of pair) {
+      await go(model.id);
+      await ready();
+      await page.click('.preview-credits summary');
+      assert.match(await page.locator('.preview-credits').innerText(), /Eggbag.*paul.cunnane/);
+      assert.equal(await page.locator('.preview-credits [href*="creativecommons.org"]').count(), 1);
+    }
+    assert.equal(loads().length, 4);
+    await page.reload();
+    await ready();
+    assert.equal(loads().length, 4);
+    // A late or corrupt preview must never destroy a usable fallback.
+    await page.route('**/shapes/*.bin', (r) => r.fulfill({ body: 'invalid' }), { times: 1 });
+    await go('superbloom');
+    await page.locator('#zoom.mesh-fallback.view-ready').waitFor();
+    await page.click('[data-view="180"]');
+    await page.locator('#zoom[data-frame="inspect-1"]').waitFor();
+    await go('daybreak');
+    await ready();
+    await page.evaluate(() => window.gpu.getExtension('WEBGL_lose_context').loseContext());
+    await page.locator('#zoom.mesh-fallback[data-frame="cover-0"]').waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+  const mobile = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 3,
+    reducedMotion: 'reduce',
+  });
+  mobile.setDefaultTimeout(10000);
+  try {
+    await mobile.goto(base + '/#model/assembly-line');
+    await mobile.locator('#zoom[data-frame="three"]').waitFor();
+    const session = await mobile.context().newCDPSession(mobile);
+    const touch = (type, points) =>
+      session.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+      });
+    await mobile.evaluate(() => (window.before = document.querySelector('#zoom canvas').toDataURL()));
+    await touch('touchStart', [[132, 311]]);
+    await touch('touchMove', [[194, 311]]);
+    await touch('touchEnd', []);
+    await mobile.waitForFunction(() => document.querySelector('#zoom canvas').toDataURL() !== window.before);
+    await mobile.tap('[data-free]');
+    await touch('touchStart', [
+      [130, 300],
+      [230, 300],
+    ]);
+    await touch('touchMove', [
+      [90, 300],
+      [270, 300],
+    ]);
+    await touch('touchEnd', []);
+    await mobile.waitForFunction(() =>
+      document.querySelector('#zoom canvas').style.transform.includes('scale(1.8'),
+    );
+    await mobile.tap('[data-home]');
+    await mobile.locator('#zoom:not(.free-orbit)').waitFor();
+    await mobile.screenshot({ path: join(output, 'three-phone.png'), scale: 'css' });
+    console.log(
+      'Three.js card, fine turns, credits, color, lighting, shared cache, fallback and phone gestures passed.',
+    );
+  } finally {
+    await mobile.close();
+  }
+}

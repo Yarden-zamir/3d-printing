@@ -12,6 +12,7 @@ import { resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate, topicsFor } from '../site/shared/core.js';
 import { checkFilaments } from '../site/archive/filaments.js';
+import { approvedParts, viewerBundle } from './preview-build.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const json = (name) => JSON.parse(read('data/' + name + '.json', 'utf8'));
@@ -94,6 +95,7 @@ for (const s of Object.values(sources))
   ]);
 const fileLimits = json('file-limits');
 safe(fileLimits, ['perFileBytes', 'perRequest', 'perPerson', 'siteBytes', 'formats']);
+const parts = await approvedParts(models, json('previews'));
 const data = JSON.stringify({ models, prints, sources, filaments, fileLimits });
 if (/\/Users\/|\.3mf\b|\.gcode|\.stl\b|@[\w-]+\.\w+|:\/\/localhost/i.test(data))
   throw Error('Private data in public manifest');
@@ -148,8 +150,11 @@ for (const file of [
 ])
   add(path + '/archive/' + file, 'site/archive/' + file);
 for (const f of assets) add(path + '/archive/' + f, 'media/' + f);
+mkdirSync(path + '/archive/shapes');
+for (const [digest, part] of parts) write(path + '/archive/shapes/' + digest + '.bin', part);
+write(path + '/archive/viewer.js', await viewerBundle());
 write(path + '/archive/catalog.json', data);
 write(path + '/comments/topics.json', JSON.stringify(topics));
 console.log(
-  `Built ${models.length} models, ${prints.length} print records, ${assets.size} reviewed media files and ${topics.length} comment topics.`,
+  `Built ${models.length} models, ${parts.size} preview parts, ${prints.length} print records, ${assets.size} reviewed media files and ${topics.length} comment topics.`,
 );

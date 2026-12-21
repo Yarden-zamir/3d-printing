@@ -1,3 +1,4 @@
+import { testThree } from './three.mjs';
 import { preparingTwice, offlineDuringCheck, changesWhileReading } from './session.mjs';
 import { materialPages, checkOwnerPath } from './material-pages.mjs';
 import { attachmentChecks, attachmentRecovery } from './attachments.mjs';
@@ -23,6 +24,7 @@ execFileSync(process.execPath, ['tools/build.mjs'], {
   stdio: 'inherit',
 });
 const types = {
+  '.bin': 'application/octet-stream',
   '.html': 'text/html',
   '.js': 'application/javascript',
   '.woff2': 'font/woff2',
@@ -327,13 +329,11 @@ async function browserChecks(browser, role) {
       await page.locator('[data-check]').waitFor();
       await page.fill('textarea', 'A separate new draft');
       await page.fill('[name=modelUrl]', 'unfinished');
-      await page
-        .locator('[type=file]')
-        .setInputFiles({
-          name: 'draft.stl',
-          mimeType: 'application/octet-stream',
-          buffer: Buffer.from('solid'),
-        });
+      await page.locator('[type=file]').setInputFiles({
+        name: 'draft.stl',
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.from('solid'),
+      });
       await page.click('[data-check]');
       await page.locator('[data-check]').waitFor({ state: 'detached' });
       assert.equal(sendCount, 1);
@@ -424,20 +424,24 @@ async function browserChecks(browser, role) {
 const run = async (role) => {
   const stop = [];
   try {
-    if (['filaments', 'passkey', 'files', 'file-recovery', 'downloads', 'orbit'].includes(role)) {
+    if (['filaments', 'passkey', 'files', 'file-recovery', 'downloads', 'orbit', 'three'].includes(role)) {
       stop.push(
         await start(
           'archive',
-          role === 'orbit'
+          ['three', 'orbit'].includes(role)
             ? 'anonymous'
             : ['filaments', 'files', 'file-recovery'].includes(role)
               ? 'use'
               : 'owner',
         ),
       );
-      const browser = await chromium.launch({ executablePath: process.env.TEST_CHROMIUM || undefined });
+      const browser = await chromium.launch({
+        executablePath: process.env.TEST_CHROMIUM || undefined,
+        args: role === 'three' ? ['--enable-unsafe-swiftshader'] : ['--disable-webgl'],
+      });
       try {
-        if (role === 'orbit') await testOrbit(browser, base('archive'), testOut);
+        if (role === 'three') await testThree(browser, base('archive'), testOut);
+        else if (role === 'orbit') await testOrbit(browser, base('archive'), testOut);
         else if (role === 'passkey') await checkOwnerPath(browser, base('archive'));
         else if (role === 'filaments') await materialPages(browser, base('archive'), testOut);
         else if (role === 'file-recovery') await attachmentRecovery(browser, base('archive'));
@@ -518,6 +522,7 @@ const roles =
         'file-recovery',
         'downloads',
         'orbit',
+        'three',
         'view',
         'owner',
         'paused',

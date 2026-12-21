@@ -100,6 +100,7 @@ export async function testOrbit(browser, base, output) {
       { times: 1 },
     );
     await firstTurn(page, first);
+    await page.locator(first+'.mesh-fallback').waitFor();
     await page.locator(first).hover();
     await page.mouse.wheel(120, 0);
     await page.waitForFunction((s) => document.querySelector(s).dataset.frame !== 'spin-3', first);

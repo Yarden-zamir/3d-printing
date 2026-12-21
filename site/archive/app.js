@@ -65,11 +65,22 @@ function art(m, loading = 'lazy') {
 function interactiveArt(m) {
   return `<span class="model-pose" data-tone="${m.tone}" role="img" aria-label="${esc(m.name)} · ${esc(m.variant)} render"></span>`;
 }
+function licenseLabel(source) {
+  return source.license.replace('MakerWorld Standard Digital File License', 'MakerWorld Standard');
+}
+function previewCredits(m) {
+  const source = sources[m.source];
+  return `<details class="preview-credits"><summary>${esc(licenseLabel(source))} · ${esc(source.by)}</summary>
+    ${credits(source, 'Design & license')}
+    <p>This preview uses simplified geometry for display. Use the original files for printing. ${source.url ? 'The source license applies to the original design.' : 'Ask Yarden before reusing this model.'}</p>
+    </details>`;
+}
 function tile(m) {
   return `<a class="model" href="#model/${m.id}">
     <div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}" data-spin="${m.id}" title="Swipe or scroll sideways to turn">${interactiveArt(m)}<span class="corner">${icon('link')}</span></div>
     <div class="caption"><h3>${esc(m.name)}${badge(m.status, true)}</h3>
-    <p>${esc(m.device)} <i>·</i> ${esc(['Inset', 'Raised', 'Fit tests', 'Study'].includes(m.series) ? m.variant : m.series)}</p></div>
+    <p>${esc(m.device)} <i>·</i> ${esc(['Inset', 'Raised', 'Fit tests', 'Study'].includes(m.series) ? m.variant : m.series)}</p>
+    <small class="license-tag" title="${esc(sources[m.source].license)}">${esc(licenseLabel(sources[m.source]))}</small></div>
   </a>`;
 }
 function hero() {
@@ -83,6 +94,7 @@ function hero() {
       <div class="specs"><span>${icon('clock', 17)} ${esc(p.duration)}</span><span>${icon('reel', 17)} ${esc(p.weight)} g est.</span><span>${icon('box', 17)} TPU for AMS</span></div>
       <div class="actions"><a class="btn film" href="#print/${p.id}/film">${icon('film', 16)}Watch timelapse</a>
       <a class="text-link" href="#print/${p.id}">Print details ${icon('arrow', 17)}</a></div>
+      <a class="hero-credit" href="#model/daybreak">${esc(sources[byId.get('daybreak').source].by)} · ${esc(licenseLabel(sources[byId.get('daybreak').source]))}</a>
     </div>
     <a class="stage" data-spin="daybreak" aria-label="Inspect the Daybreak model" href="#model/daybreak">
       <span class="disc"></span><span class="orbit"></span>
@@ -160,6 +172,7 @@ function filamentPage(ref) {
     <div class="bench">
       <section class="try-on"><div class="sample"></div>
       ${choiceMarkup('sample-model', 'Preview model', 'sample')}
+      <div id="sample-credit"></div>
       <p class="sub preview-note">A color study. The finish, transparency and color changes will vary.</p>
       </section>
       <section class="chooser"><div id="picker"></div>
@@ -179,7 +192,8 @@ function filamentPage(ref) {
       $('.sample').dataset.model = model.id;
       $('.sample').innerHTML =
         `<div class="swipe-sample" data-spin="${model.id}" tabindex="0" aria-label="Turn model with arrow keys">${interactiveArt(model)}</div>`;
-      bindSpins($('.sample'));
+      $('#sample-credit').innerHTML = previewCredits(model);
+      bindSpins($('.sample'), byId);
     }
     spinColor($('.swipe-sample'), item || materials.automatic);
     showFitNote(model, item);
@@ -201,7 +215,7 @@ function modelOptions(request) {
   const all = models.map((m) => ({
     id: m.id,
     name: m.name,
-    note: m.device + ' · ' + m.variant,
+    note: m.device + ' · ' + m.variant + ' · ' + licenseLabel(sources[m.source]),
     terms: m.series + ' ' + m.description,
     group: ['wave', 'oneplus', 'pixel'].includes(m.source) ? 'cases' : 'parts',
     status: m.status,
@@ -223,7 +237,7 @@ function modelOptions(request) {
     all.push({
       id: key,
       name: job.title,
-      note: sources[key].by,
+      note: sources[key].by + ' · ' + licenseLabel(sources[key]),
       terms: choice.label,
       status: state,
       badge: badge(state, true),
@@ -266,7 +280,7 @@ function list() {
     } else {
       results.innerHTML = `<div class="empty"><h3>No matching models</h3><button class="link" id="reset">Clear filters</button></div>`;
     }
-    bindSpins(results);
+    bindSpins(results, byId);
     if ($('#reset'))
       $('#reset').onclick = () => {
         filterState = { query: '', device: '', state: '', series: '' };
@@ -319,14 +333,13 @@ function credits(source, heading = 'Design source') {
     .filter(Boolean)
     .join(' ');
   return `<div class="source"><h3>${heading}</h3><strong>${external(source.url, source.title)}</strong>
-    <p>${esc(source.by)} · ${external(source.licenseUrl, source.license)}</p>${note ? `<p>${note}</p>` : ''}</div>`;
+    <p>${esc(source.by)} · ${external(source.licenseUrl || source.url, source.license)}</p>${note ? `<p>${note}</p>` : ''}</div>`;
 }
 function modelPage(m) {
   if (!m) return missing();
   title(m.name + ' · ' + m.variant);
   active = 'model-' + m.id;
-  const source = sources[m.source],
-    records = prints.filter((p) => m.id in p.outcomes);
+  const records = prints.filter((p) => m.id in p.outcomes);
   const related = models
     .filter((x) => x !== m && (x.name === m.name || x.series === m.series))
     .sort((a, b) => Number(b.name === m.name) - Number(a.name === m.name))
@@ -342,6 +355,7 @@ function modelPage(m) {
     </div>
     <div class="camera-tools"></div>
     <div class="caption-line"><p class="footnote preview-note">Preview colors are approximate</p>${permalink}</div>
+    ${previewCredits(m)}
   </div>
   <div class="copy"><div class="meta">${badge(m.status)} <span>${esc(m.series)}</span></div>
   <h1>${esc(m.name)}</h1><p class="lead">${esc(m.description)}</p>
@@ -353,7 +367,7 @@ function modelPage(m) {
   ])}
   <div class="model-picker" id="picker"></div>
   <div class="actions"><a class="btn" id="request-model" href="#requests/${m.id}">${icon('plus')}Request this model</a>${discussion()}</div>
-  ${credits(source)}</div></section>
+  </div></section>
   ${records.length ? `<section class="block"><div class="heading"><h2>Print history</h2></div><div class="logs">${records.map(logCard).join('')}</div></section>` : ''}
   ${related.length ? `<section class="block"><div class="heading"><h2>Related models</h2></div><div class="grid">${related.map(tile).join('')}</div></section>` : ''}`;
   activeViewer = modelInspector($('#zoom'), m);
@@ -775,7 +789,7 @@ function router() {
     default:
       missing();
   }
-  bindSpins(main);
+  bindSpins(main, byId);
   for (const link of document.querySelectorAll('nav a,.request')) {
     const key = link.hash.slice(1);
     if ([key, key.slice(0, -1)].includes(view)) link.setAttribute('aria-current', 'page');
