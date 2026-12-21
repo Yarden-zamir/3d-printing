@@ -6,11 +6,11 @@ On 21 December 2026 Yarden confirmed on a call that he opened Print Lab and coul
 
 ## Last verified live
 
-On 21 December 2026 at 20:11 UTC Print Lab served the [illustrated catalog and original model links](https://github.com/Yarden-zamir/3d-printing/commit/dca202a03ec34c3bcd4af7999205d2be20958bd3). The one-time archive approval was consumed. The comments service stayed on the [earlier release](https://github.com/Yarden-zamir/3d-printing/commit/3c8ac5e8e98b0a06eba26f8c65cbcc688b8c057a). All 556 public files matched the build.
+On 21 December 2026 at 23:50 UTC Print Lab served the [makers’ photos on the catalog cards](https://github.com/Yarden-zamir/3d-printing/commit/ec2953ed2b72d143f7eb406020f432b7811dd13f). The one-time archive approval was consumed. The comments service stayed on the [earlier release](https://github.com/Yarden-zamir/3d-printing/commit/3c8ac5e8e98b0a06eba26f8c65cbcc688b8c057a). The three new photos matched the build byte for byte. The other files were not compared again.
 
 | Site | Active release | Verified content |
 | --- | --- | --- |
-| [Print Lab](https://prints.yarden-zamir.com) | `20261221201006502-9db2851a0c204e6fb1fe63` | 543 files, 84 interactive models, three illustrated designs, 86 compressed preview parts, five print jobs, filament catalog |
+| [Print Lab](https://prints.yarden-zamir.com) | `20261221235017796-b8c5ee09b804405fa08d13` | 543 files, 84 interactive models, three designs with maker photos, 86 compressed preview parts, five print jobs, filament catalog |
 | [Comments](https://print-comments.yarden-zamir.com) | `20261221102938370-82660f34e4594dd5873e5b` | 13 files, 105 topics including filaments |
 
 Four jobs finished. The [canceled pair](https://prints.yarden-zamir.com/#print/upright-pair) remains in the history. [Daybreak](https://prints.yarden-zamir.com/#model/daybreak) shows its later success. [Superbloom](https://prints.yarden-zamir.com/#model/superbloom) still shows a failed attempt.
@@ -23,7 +23,7 @@ The earlier family-only rule could exclude outsiders at the provider. The exact 
 
 ## Live interaction checks
 
-At 390 and 1380 pixels wide, Chromium showed all 87 designs and four under **Printed**. The pictures for [Cat Phone Stand](https://prints.yarden-zamir.com/#print/cat-phone-stand), [Slim Pop Up Card Holder](https://prints.yarden-zamir.com/#print/pop-up-card-holder) and [Infinity Cube](https://prints.yarden-zamir.com/#print/infinity-cube) opened the corresponding print and guest request screens. All three are labeled illustrations. Each **Original model** URL matched the credited MakerWorld profile including its fragment. MakerWorld challenged automated visits, so the destination contents were not rechecked this time. The Daybreak **Base model** link matched its source. At 390 and 1300 pixels wide, the scroll turn spanned 16 degrees, reversed cleanly and respected reduced motion.
+At 390 and 1380 pixels wide, Chromium showed all 87 designs and four under **Printed**. The pictures for [Cat Phone Stand](https://prints.yarden-zamir.com/#print/cat-phone-stand), [Slim Pop Up Card Holder](https://prints.yarden-zamir.com/#print/pop-up-card-holder) and [Infinity Cube](https://prints.yarden-zamir.com/#print/infinity-cube) opened the corresponding print and guest request screens. Each card credits the maker’s photo. Each **Original model** URL matched the credited MakerWorld profile including its fragment. All three listings opened in the browser without signing in, showed the credited designer and offered the linked profile. The card holder record says 90.32 g for one all-parts plate, while MakerWorld lists 30 to 32 g for that plate in every version. The version we printed is unconfirmed. The Daybreak **Base model** link matched its source. At 390 and 1300 pixels wide, the scroll turn spanned 16 degrees, reversed cleanly and respected reduced motion.
 
 ## Earlier verification
 
@@ -35,6 +35,6 @@ The [preview geometry](views.md) is extractable. Permission to redistribute the 
 
 ## Local checks
 
-All 22 unit tests and the local browser suite passed. The [offline archive](views.md) rendered all 84 interactive models and decoded all three illustrated covers at phone width. The lowest silhouette overlap between a cover and its first 3D frame was 97.8%. All 86 parts regenerated identically. The private WebGL viewer passed checks on both phone types, a label and a guard.
+All 22 unit tests and the local browser suite passed. The [offline archive](views.md) rendered all 84 interactive models and decoded all three static covers at phone width. The lowest silhouette overlap between a cover and its first 3D frame was 97.8%. All 86 parts regenerated identically. The private WebGL viewer passed checks on both phone types, a label and a guard.
 
 The 512 MiB shared upload budget and 25 MiB per file are unchanged. An isolated Kitshn test used a reduced budget, accepted two uploads filling the last byte and refused one extra byte with HTTP 413. Local tests covered reduced motion, the unavailable sign-in state, delayed swipes, missing images, WebGL loss, invalid preview data and stale offline exports. Signed-in submissions, file recovery and the owner inbox were tested with local Kitshn identities and a simulated passkey. See the [attachment limits and cross-device caveats](archive.md#private-requests).
