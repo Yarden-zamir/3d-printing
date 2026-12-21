@@ -6,10 +6,19 @@ On 21 December 2026 Yarden confirmed on a call that he opened Print Lab and coul
 
 ## Last verified live
 
-On 21 December at 09:02 UTC the public [archive](https://prints.yarden-zamir.com) served release `20261221070600052-22b657deb3fb4c16a83171`. The [discussion service](https://print-comments.yarden-zamir.com) served `20261221070229180-eb9fee8c3316446a9d891a`. The catalog had 84 models, five jobs and 104 discussion topics. Four plates finished. The canceled pair remains in the history. Daybreak has a later success and Superbloom remains failed. Anonymous visitors could view both sites without write access.
+On 21 December 2026 at 10:31 UTC both Kitshn sites served the [reviewed inline explorer update](https://github.com/Yarden-zamir/3d-printing/commit/3c8ac5e8e98b0a06eba26f8c65cbcc688b8c057a). Both one-time approvals were consumed. All 382 public files matched the build.
 
-At 09:05 UTC Kitshn showed Print Lab in **Family and friends (public)** following the approved move. It kept its existing card grants. The discussion service stayed in its original room. No new permissions or memberships were granted.
+| Site | Active release | Verified content |
+| --- | --- | --- |
+| [Print Lab](https://prints.yarden-zamir.com) | `20261221102959205-fcac690dca9a4cbcb9982b` | 369 files, 84 models, five print jobs, filament catalog |
+| [Comments](https://print-comments.yarden-zamir.com) | `20261221102938370-82660f34e4594dd5873e5b` | 13 files, 105 topics including filaments |
 
-## Local work
+Four jobs finished. The [canceled pair](https://prints.yarden-zamir.com/#print/upright-pair) remains in the history. [Daybreak](https://prints.yarden-zamir.com/#model/daybreak) shows its later success. [Superbloom](https://prints.yarden-zamir.com/#model/superbloom) still shows a failed attempt.
 
-The inline model viewer, search pickers, filament choices, links and file attachments passed local tests. Local tests used a simulated owner sign-in and Kitshn test identities. The public release identified above did not contain these changes.
+Both sites allowed guest browsing and offered Kitshn sign-in. Anonymous queries for private requests, attachments and the owner inbox were denied. Print Lab remains in **Family and friends (public)**. The comments service remains in its original room. The releases changed no Wires or memberships.
+
+## Interaction checks
+
+A read-only Chromium test used the published responses at phone and desktop widths. Daybreak expanded in place, rotated and tilted. The first interaction loaded the requested views on demand. The red TPU selection carried through to the guest sign-in page. No live request, upload or comment was submitted.
+
+All 84 models opened inline offline in both the read-only archive and the private WebGL viewer. The public site uses 198 rendered angles per model. Original geometry stays private. The 17 unit tests and local browser suite passed. Signed-in submissions, file recovery and the owner inbox were tested with local Kitshn identities and a simulated passkey. See the [attachment limits and cross-device caveats](archive.md#private-requests).
