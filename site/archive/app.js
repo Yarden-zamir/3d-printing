@@ -82,14 +82,18 @@ function originalLink(source) {
 }
 function linkedPicture(m) {
   return m.image
-    ? `<img src="/${m.image}" alt="${esc(m.name)} ${m.illustrated ? 'illustration' : 'print'}" loading="lazy" decoding="async">`
+    ? `<img src="/${m.image}" alt="${esc(m.name)} ${m.makerPhoto ? 'photo by ' + esc(sources[m.id].by) : m.illustrated ? 'illustration' : 'print'}" loading="lazy" decoding="async">`
     : icon('box', 30);
+}
+function pictureLabel(m) {
+  const label = m.makerPhoto ? 'Photo by ' + sources[m.id].by : m.illustrated ? 'Illustration' : '';
+  return label && `<span class="picture-label">${esc(label)}</span>`;
 }
 function linkedCard(m) {
   const source = sources[m.id];
   return `<article class="model published-card">
     <a class="record-link" href="#print/${m.printId}" aria-label="View print · ${esc(m.name)}">
-      <div class="art">${linkedPicture(m)}${m.illustrated ? '<span class="picture-label">Illustration</span>' : ''}</div>
+      <div class="art">${linkedPicture(m)}${pictureLabel(m)}</div>
       <div class="caption"><h3>${esc(m.name)}${badge(m.status, true)}</h3>
         <p>By ${esc(source.by)}</p>
         <small class="license-tag" title="${esc(source.license)}">${esc(licenseLabel(source))}</small>

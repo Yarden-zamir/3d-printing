@@ -6,6 +6,6 @@ The modeling comparison references the pinned versions in [the study](experiment
 
 The self-hosted viewer includes [Three.js](https://github.com/mrdoob/three.js) and [meshoptimizer](https://github.com/zeux/meshoptimizer). Their MIT licenses are included in the viewer.
 
-The [three illustrations](art) for the early print records are original drawings. Their portrait versions in the catalog use the same artwork. The links on the cards and print records lead to the published models and their own licenses. No third-party photos or files accompany the links.
+The [three illustrations](art) for the early print records are original drawings. The links on the cards and print records lead to the published models and their own licenses. The catalog cards for these designs show one cropped photo each from the maker’s listing, credited on the card. The Infinity Cube listing is CC BY 4.0. The Cat Phone Stand and Slim Pop Up Card Holder listings use the MakerWorld Standard Digital File License and we have no separate permission for their photos. No third-party model files accompany the links.
 
 [Space Grotesk](site/fonts/space-grotesk-LICENSE.txt) and [DM Sans](site/fonts/dm-sans-LICENSE.txt) are served locally under the SIL Open Font License.

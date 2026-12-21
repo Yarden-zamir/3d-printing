@@ -13,10 +13,13 @@ export function linkedDesigns(prints, sources) {
     if (!jobs.length) continue;
     const status = statusFor(id, jobs);
     const job = jobs.find((p) => p.outcomes[id] === status);
-    if (source.illustration !== undefined && source.illustration !== 'models/' + id + '.webp')
-      throw Error('Invalid catalog illustration for ' + id);
+    for (const kind of ['photo', 'illustration']) {
+      if (source[kind] !== undefined && source[kind] !== 'models/' + id + '.webp')
+        throw Error('Invalid catalog ' + kind + ' for ' + id);
+    }
+    if (source.photo && source.illustration) throw Error('Choose one catalog picture for ' + id);
     const cover = job.media[0];
-    const image = source.illustration || cover?.poster || cover?.file;
+    const image = source.photo || source.illustration || cover?.poster || cover?.file;
     designs.push({
       id,
       name: job.title,
@@ -27,7 +30,9 @@ export function linkedDesigns(prints, sources) {
       variant: source.by,
       description: [source.title, url.hostname, job.summary, cover?.caption, job.material].join(' '),
       image,
-      illustrated: Boolean(source.illustration || cover?.id === 'illustration'),
+      // The maker's own photo shows the published design, never our print.
+      makerPhoto: Boolean(source.photo),
+      illustrated: !source.photo && Boolean(source.illustration || cover?.id === 'illustration'),
     });
   }
   return designs;

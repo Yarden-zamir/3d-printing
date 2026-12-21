@@ -266,6 +266,7 @@ async function browserChecks(browser, role) {
         const record = page.locator('#results .published-card').filter({ hasText: src.by });
         await record.locator('img').evaluate((img) => img.decode());
         assert.equal(await record.locator('.record-link').getAttribute('href'), '#print/' + job.id);
+        assert.equal(await record.locator('.picture-label').innerText(), 'Photo by ' + src.by);
         const link = record.locator('.original');
         assert.equal(await link.getAttribute('href'), src.url);
         assert.equal(await link.getAttribute('target'), '_blank');

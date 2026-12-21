@@ -83,7 +83,8 @@ test('linked designs use reviewed pictures and keep one record across repeated a
   for (const card of linked) {
     assert.ok(statSync('media/' + card.image).size > 1000);
     assert.ok(load('published')[card.image]);
-    assert.ok(card.illustrated);
+    assert.ok(card.makerPhoto);
+    assert.ok(!card.illustrated);
     assert.equal(card.status, 'printed');
     assert.ok(prints.find((p) => p.id === card.printId).outcomes[card.id]);
   }
@@ -96,10 +97,14 @@ test('linked designs use reviewed pictures and keep one record across repeated a
   };
   assert.deepEqual(linkedDesigns([failed, ...prints], sources), linked);
   const source = { ...sources[cat.id] };
-  delete source.illustration;
-  assert.equal(linkedDesigns(prints, { [cat.id]: source })[0].image, failed.media[0].file);
+  delete source.photo;
+  const fallback = linkedDesigns(prints, { [cat.id]: source })[0];
+  assert.equal(fallback.image, failed.media[0].file);
+  assert.ok(fallback.illustrated && !fallback.makerPhoto);
   for (const invalid of [
     { illustration: '../secret.webp' },
+    { photo: '../secret.webp' },
+    { photo: 'models/' + cat.id + '.webp', illustration: 'models/' + cat.id + '.webp' },
     { url: 'http://example.org/' },
     { url: 'https://me:password@example.org/' },
   ]) {

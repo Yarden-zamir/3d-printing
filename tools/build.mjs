@@ -97,6 +97,7 @@ for (const s of Object.values(sources))
     'standalone',
     'device',
     'illustration',
+    'photo',
   ]);
 const fileLimits = json('file-limits');
 safe(fileLimits, ['perFileBytes', 'perRequest', 'perPerson', 'siteBytes', 'formats']);
