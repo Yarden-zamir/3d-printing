@@ -724,10 +724,10 @@ a.file-summary:hover {
 /* A small turn follows the page without loading meshes just to scroll the grid. */
 @keyframes scroll-turn {
   from {
-    rotate: -5deg;
+    rotate: -8deg;
   }
   to {
-    rotate: 5deg;
+    rotate: 8deg;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
