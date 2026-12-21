@@ -12,6 +12,7 @@ import { resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate, topicsFor } from '../site/shared/core.js';
 import { checkFilaments } from '../site/archive/filaments.js';
+import { linkedDesigns } from './linked-designs.mjs';
 import { approvedParts, viewerBundle } from './preview-build.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
@@ -23,7 +24,9 @@ const sources = json('sources');
 const filaments = { ...json('filaments'), shades: json('filament-colors'), spools: json('spools') };
 checkFilaments(filaments);
 validate({ models, prints, sources });
+const linked = linkedDesigns(prints, sources);
 const assets = new Set([
+  ...linked.map((m) => m.image).filter(Boolean),
   ...models.map((m) => m.image),
   ...models.flatMap((m) =>
     ['cover', 'spin', 'orbit', 'inspect'].map((type) => 'orbit/' + m.id + '-' + type + '.webp'),
@@ -92,11 +95,13 @@ for (const s of Object.values(sources))
     'creditUrl',
     'creditTitle',
     'standalone',
+    'device',
+    'illustration',
   ]);
 const fileLimits = json('file-limits');
 safe(fileLimits, ['perFileBytes', 'perRequest', 'perPerson', 'siteBytes', 'formats']);
 const parts = await approvedParts(models, json('previews'));
-const data = JSON.stringify({ models, prints, sources, filaments, fileLimits });
+const data = JSON.stringify({ models, linked, prints, sources, filaments, fileLimits });
 if (/\/Users\/|\.3mf\b|\.gcode|\.stl\b|@[\w-]+\.\w+|:\/\/localhost/i.test(data))
   throw Error('Private data in public manifest');
 const topics = topicsFor(models, prints);
@@ -156,5 +161,5 @@ write(path + '/archive/viewer.js', await viewerBundle());
 write(path + '/archive/catalog.json', data);
 write(path + '/comments/topics.json', JSON.stringify(topics));
 console.log(
-  `Built ${models.length} models, ${parts.size} preview parts, ${prints.length} print records, ${assets.size} reviewed media files and ${topics.length} comment topics.`,
+  `Built ${models.length} 3D models, ${linked.length} linked designs, ${parts.size} preview parts, ${prints.length} print records, ${assets.size} reviewed media files and ${topics.length} comment topics.`,
 );

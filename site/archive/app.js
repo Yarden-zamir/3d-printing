@@ -32,7 +32,7 @@ const icon = (name, n = 18) =>
 const main = $('main'),
   drawer = $('#discussion'),
   light = $('#lightbox');
-let catalog, prints, models, sources, byId, topics, requestChoices, materials;
+let catalog, prints, models, cards, sources, byId, topics, requestChoices, materials;
 let activeViewer;
 let active = 'home',
   label = 'Overview',
@@ -76,7 +76,30 @@ function previewCredits(m) {
     <p>This preview uses simplified geometry for display. Use the original files for printing. ${source.url ? 'The source license applies to the original design.' : 'Ask Yarden before reusing this model.'}</p>
     </details>`;
 }
+function originalLink(source) {
+  const label = source.standalone ? 'Original model' : 'Base model';
+  return `<a class="text-link original" href="${esc(source.url)}" target="_blank" rel="noreferrer" aria-label="${label} · ${esc(source.title)}">${label} ${icon('link', 15)}</a>`;
+}
+function linkedPicture(m) {
+  return m.image
+    ? `<img src="/${m.image}" alt="${esc(m.name)} ${m.illustrated ? 'illustration' : 'print'}" loading="lazy" decoding="async">`
+    : icon('box', 30);
+}
+function linkedCard(m) {
+  const source = sources[m.id];
+  return `<article class="model published-card">
+    <a class="record-link" href="#print/${m.printId}" aria-label="View print · ${esc(m.name)}">
+      <div class="art">${linkedPicture(m)}${m.illustrated ? '<span class="picture-label">Illustration</span>' : ''}</div>
+      <div class="caption"><h3>${esc(m.name)}${badge(m.status, true)}</h3>
+        <p>By ${esc(source.by)}</p>
+        <small class="license-tag" title="${esc(source.license)}">${esc(licenseLabel(source))}</small>
+      </div>
+    </a>
+    ${originalLink(source)}
+  </article>`;
+}
 function tile(m) {
+  if (m.printId) return linkedCard(m);
   return `<a class="model" href="#model/${m.id}">
     <div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}" data-spin="${m.id}" title="Drag, swipe or scroll sideways to turn">${interactiveArt(m)}<span class="corner">${icon('link')}</span></div>
     <div class="caption"><h3>${esc(m.name)}${badge(m.status, true)}</h3>
@@ -105,40 +128,25 @@ function hero() {
   </section>`;
 }
 function logCard(p) {
+  const originals = Object.keys(p.outcomes).filter((key) => sources[key]?.standalone);
   const m = p.media[0],
     photo = m?.poster || m?.file;
   return `<article class="log">
     <a href="#print/${p.id}" class="photo${m?.id === 'illustration' ? ' illustration' : ''}" aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}</a>
     <div><div class="meta">${printResult(p)} ${fullDate(p.date)}</div>
     <h3><a href="#print/${p.id}">${esc(p.title)}</a></h3><p>${esc(p.summary)}</p>
-    <a class="text-link" href="#print/${p.id}">View print ${icon('arrow')}</a></div>
+    <div class="record-links"><a class="text-link" href="#print/${p.id}">View print ${icon('arrow')}</a>
+      ${originals.map((key) => originalLink(sources[key])).join('')}</div></div>
   </article>`;
 }
 function overview() {
   title('Overview');
   active = 'home';
-  const picks = [
-    'daybreak',
-    'superbloom',
-    'assembly-line',
-    'candlelight',
-    'switchback',
-    'two-to-one-d2',
-    'picker',
-    'fern',
-    'belt-drive',
-    'daisy-chain',
-    'stardust',
-    'hearth',
-  ];
-  const selection = picks
-    .map((k) => byId.get(k))
-    .filter(Boolean)
-    .slice(0, 10);
+  const selection = cards.slice(0, 10);
   main.innerHTML =
     hero() +
     `<section class="block home-catalog">
-    <div class="heading"><h2>Model catalog <sup>${models.length}</sup></h2><a class="text-link" href="#models">All models ${icon('arrow')}</a></div>
+    <div class="heading"><h2>Model catalog <sup>${cards.length}</sup></h2><a class="text-link" href="#models">All models ${icon('arrow')}</a></div>
     <div class="grid">${selection.map(tile).join('')}</div></section>
     <section class="block"><div class="heading"><h2>Print history <sup>${prints.length}</sup></h2><a href="#prints" class="text-link">All prints ${icon('arrow')}</a></div>
     <div class="logs">${prints.slice(0, 2).map(logCard).join('')}</div></section>
@@ -230,20 +238,17 @@ function modelOptions(request) {
     note: 'Describe it, link a design or attach a model',
     preview: icon('plus', 25),
   });
-  for (const [key, choice] of requestChoices) {
-    if (byId.has(key)) continue;
-    const job = findPrint(choice.path.split('/')[1]);
-    const state = statusFor(key, prints);
-    const file = job.media[0]?.poster || job.media[0]?.file;
+  for (const design of catalog.linked) {
+    const key = design.id;
     all.push({
       id: key,
-      name: job.title,
+      name: design.name,
       note: sources[key].by + ' · ' + licenseLabel(sources[key]),
-      terms: choice.label,
-      status: state,
-      badge: badge(state, true),
+      terms: design.description,
+      status: design.status,
+      badge: badge(design.status, true),
       group: 'parts',
-      preview: file ? `<img src="/${file}" loading="lazy" alt="">` : icon('box'),
+      preview: linkedPicture(design),
     });
   }
   return all;
@@ -252,7 +257,7 @@ function list() {
   title('Model catalog');
   active = 'models';
   const f = filterState;
-  main.innerHTML = `<section class="block page"><div class="heading"><h1>Model catalog <sup>${models.length}</sup></h1>${discussion()}</div>
+  main.innerHTML = `<section class="block page"><div class="heading"><h1>Model catalog <sup>${cards.length}</sup></h1>${discussion()}</div>
     <div class="filter">
       <label class="search">${icon('find', 20)}<input type="search" aria-label="Search models" placeholder="Search designs, devices, themes…" value="${esc(f.query)}"></label>
       ${choiceMarkup('device', 'Object type')}${choiceMarkup('series', 'Series')}
@@ -281,10 +286,10 @@ function list() {
     paintCards();
   };
   function update() {
-    const found = models.filter(
+    const found = cards.filter(
       (m) => matches(m, f.query, f.device, f.state) && (!f.series || m.series === f.series),
     );
-    $('#counter').textContent = found.length + ' of ' + models.length;
+    $('#counter').textContent = found.length + ' of ' + cards.length;
     const results = $('#results');
     if (found.length) {
       // Keep the canvas and current turn of cards that survive a search or filter change.
@@ -315,7 +320,7 @@ function list() {
     update();
   };
   for (const key of ['device', 'series']) {
-    const options = [...new Set(models.map((m) => m[key]))].sort().map((name) => ({ id: name, name }));
+    const options = [...new Set(cards.map((m) => m[key]))].sort().map((name) => ({ id: name, name }));
     options.unshift({ id: '', name: key === 'device' ? 'All types' : 'All series' });
     setupChoice(key, key === 'device' ? 'Object type' : 'Series', options, f[key]).onchange = (e) => {
       f[key] = e.target.value;
@@ -377,7 +382,7 @@ function modelPage(m, filament) {
       <button type="button" data-wide aria-pressed="false" aria-label="Expand on page" title="Expand on page">${icon('expand', 19)}</button>
     </div>
     <div class="camera-tools"></div>
-    <div class="caption-line"><p class="footnote preview-note">Preview colors are approximate</p>${permalink}</div>
+    <div class="caption-line"><p class="footnote preview-note">Preview colors are approximate</p><div class="record-links">${sources[m.source].url ? originalLink(sources[m.source]) : ''}${permalink}</div></div>
     ${previewCredits(m)}
   </div>
   <div class="copy"><div class="meta">${badge(m.status)} <span>${esc(m.series)}</span></div>
@@ -474,7 +479,7 @@ function printPage(p, id) {
       .map(
         ([key, outcome]) => `
       ${credits(sources[key], 'Published design' + (entries.length > 1 ? ' ' + badge(outcome) : ''))}
-      <a class="text-link repeat" href="#requests/${key}">${icon('plus')}Request this model</a>`,
+      <div class="published-actions">${originalLink(sources[key])}<a class="text-link repeat" href="#requests/${key}">${icon('plus')}Request this model</a></div>`,
       )
       .join('')}
     <div class="actions">${discussion('print-' + p.id, 'Discuss this print')}${permalink}</div>
@@ -548,7 +553,9 @@ async function requests(id, status = '', filament) {
       const model = byId.get(id);
       const thumb = model
         ? `<span class="art" data-spin="${model.id}">${interactiveArt(model)}</span>`
-        : icon('box', 28);
+        : chosen?.design
+          ? linkedPicture(chosen.design)
+          : icon('box', 28);
       const selection =
         chosen || spool
           ? `<div class="request-selection">
@@ -870,17 +877,16 @@ try {
   const order = (x) => (rank.includes(x.id) ? rank.indexOf(x.id) : rank.length);
   models = models.map((m) => ({ ...m, status: statusFor(m.id, prints) })).sort((a, b) => order(a) - order(b));
   byId = new Map(models.map((m) => [m.id, m]));
+  cards = [...models.slice(0, 3), ...catalog.linked, ...models.slice(3)];
   requestChoices = new Map(
     models.map((m) => [m.id, { path: 'model/' + m.id, label: [m.name, m.device, m.variant].join(' · ') }]),
   );
-  for (const p of prints) {
-    for (const key of Object.keys(p.outcomes)) {
-      if (!requestChoices.has(key) && sources[key]?.standalone)
-        requestChoices.set(key, {
-          path: 'print/' + p.id,
-          label: sources[key].title + ' · ' + sources[key].by,
-        });
-    }
+  for (const design of catalog.linked) {
+    requestChoices.set(design.id, {
+      path: 'print/' + design.printId,
+      label: design.name + ' · ' + design.variant,
+      design,
+    });
   }
   const key = new URLSearchParams(location.search).get('discuss');
   if (topics.includes(key)) resume(key);

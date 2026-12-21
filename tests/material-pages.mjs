@@ -22,7 +22,7 @@ export async function materialPages(browser, base, output) {
     await page.goto(base + '/#models');
     const card = '[data-spin="daybreak"]';
     await locate(card + ' canvas').waitFor();
-    const total = await locate('#results .model').count();
+    const total = await locate('#results [data-spin]').count();
     const choose = async (query) => {
       await click('[data-picker="catalog-filament"] .choice-button');
       await page.fill('.choice-search', query);

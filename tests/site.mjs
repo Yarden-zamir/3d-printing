@@ -25,6 +25,9 @@ const targets =
   JSON.parse(readFileSync('data/cases.json')).length + JSON.parse(readFileSync('data/studies.json')).length;
 const log = JSON.parse(readFileSync('data/prints.json'));
 const sources = JSON.parse(readFileSync('data/sources.json'));
+const linkedKeys = Object.keys(sources).filter(
+  (key) => sources[key].standalone && log.some((p) => key in p.outcomes),
+);
 const testOut = resolve('test-results');
 mkdirSync(testOut, { recursive: true });
 execFileSync(process.execPath, ['tools/build.mjs'], {
@@ -252,9 +255,33 @@ async function browserChecks(browser, role) {
       await page.setViewportSize({ width: 390, height: 850 });
       await page.locator('nav a[href="#models"]').click();
       await page.locator('.search').waitFor();
-      assert.equal(await page.locator('#results .model').count(), targets);
+      assert.equal(await page.locator('#results .model').count(), targets + linkedKeys.length);
+      assert.equal(await page.locator('#results [data-spin]').count(), targets);
+      assert.equal(await page.locator('#results .published-card canvas').count(), 0);
       await page.locator('[data-state="printed"]').click();
+      assert.equal(await page.locator('#results .model').count(), 1 + linkedKeys.length);
+      for (const key of linkedKeys) {
+        const src = sources[key];
+        const job = log.find((p) => p.outcomes[key] === 'printed');
+        const record = page.locator('#results .published-card').filter({ hasText: src.by });
+        await record.locator('img').evaluate((img) => img.decode());
+        assert.equal(await record.locator('.record-link').getAttribute('href'), '#print/' + job.id);
+        const link = record.locator('.original');
+        assert.equal(await link.getAttribute('href'), src.url);
+        assert.equal(await link.getAttribute('target'), '_blank');
+        assert.equal(await link.getAttribute('rel'), 'noreferrer');
+      }
+      await shot('printed-designs-mobile');
+      await page.setViewportSize({ width: 1380, height: 910 });
+      await shot('printed-designs');
+      await page.fill('.search input', 'cats');
       assert.equal(await page.locator('#results .model').count(), 1);
+      await page.locator('#results .record-link').click();
+      await page.locator('.print-detail .original').waitFor();
+      assert.equal(await page.locator('h1').innerText(), 'Cat Phone Stand');
+      await go('models');
+      await page.fill('.search input', '');
+      await page.setViewportSize({ width: 390, height: 850 });
       await page.locator('[data-state="failed"]').click();
       assert.equal(await page.locator('#results .model').count(), 1);
       assert.ok((await page.locator('#results').innerText()).includes('Superbloom'));
@@ -266,6 +293,7 @@ async function browserChecks(browser, role) {
       await page.locator('#results a[href="#model/daybreak"]').click();
       await page.locator('.model-full.view-ready').waitFor();
       assert.equal(await page.locator('.log').count(), 2);
+      assert.equal(await page.locator('.caption-line .original').getAttribute('href'), sources.pixel.url);
       await shot('case-mobile');
       await page.locator('[data-wide]').click();
       await page.locator('.wide-model #zoom').waitFor();
@@ -291,6 +319,7 @@ async function browserChecks(browser, role) {
       assert.equal(await page.locator('.log').count(), log.length);
       await shot('history-mobile');
       await page.setViewportSize({ width: 1380, height: 1240 });
+      assert.equal(await page.locator('.logs .original').count(), linkedKeys.length);
       await shot('history-desktop');
       for (const job of log) {
         const key = Object.keys(job.outcomes).find((k) => sources[k]?.standalone);
@@ -300,6 +329,7 @@ async function browserChecks(browser, role) {
         assert.equal(await page.locator('h1').innerText(), job.title);
         assert.equal(await page.locator('.source strong a').getAttribute('href'), sources[key].url);
         assert.ok((await page.locator('.source').innerText()).includes(sources[key].by));
+        assert.equal(await page.locator('.print-detail .original').getAttribute('href'), sources[key].url);
         assert.equal(await page.locator('.plate-list a').count(), 0);
         assert.equal(await page.locator('.repeat').getAttribute('href'), '#requests/' + key);
         if (job.media.length) {

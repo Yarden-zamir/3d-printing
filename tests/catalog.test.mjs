@@ -1,3 +1,4 @@
+import { linkedDesigns } from '../tools/linked-designs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
@@ -75,6 +76,35 @@ test('published designs keep their own credits, history and discussions outside 
   const copy = structuredClone(data);
   copy.prints.find((p) => p.id === cube.id).media = [];
   validate(copy);
+});
+test('linked designs use reviewed pictures and keep one record across repeated attempts', () => {
+  const linked = linkedDesigns(prints, sources);
+  assert.equal(linked.length, Object.values(sources).filter((s) => s.standalone).length);
+  for (const card of linked) {
+    assert.ok(statSync('media/' + card.image).size > 1000);
+    assert.ok(load('published')[card.image]);
+    assert.ok(card.illustrated);
+    assert.equal(card.status, 'printed');
+    assert.ok(prints.find((p) => p.id === card.printId).outcomes[card.id]);
+  }
+  const cat = linked.find((m) => m.printId === 'cat-phone-stand');
+  assert.ok(matches(cat, 'cats Liora', 'Phone stand', 'printed'));
+  const failed = {
+    ...prints.find((p) => p.id === cat.printId),
+    id: 'later',
+    outcomes: { [cat.id]: 'failed' },
+  };
+  assert.deepEqual(linkedDesigns([failed, ...prints], sources), linked);
+  const source = { ...sources[cat.id] };
+  delete source.illustration;
+  assert.equal(linkedDesigns(prints, { [cat.id]: source })[0].image, failed.media[0].file);
+  for (const invalid of [
+    { illustration: '../secret.webp' },
+    { url: 'http://example.org/' },
+    { url: 'https://me:password@example.org/' },
+  ]) {
+    assert.throws(() => linkedDesigns(prints, { [cat.id]: { ...source, ...invalid } }));
+  }
 });
 test('unknown outcomes, duplicate IDs, non-HTTPS sources and private paths prevent a release', () => {
   for (const change of [

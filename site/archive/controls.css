@@ -828,3 +828,61 @@ a.file-summary:hover {
     justify-content: center;
   }
 }
+
+/* The picture opens the local print record. The separate link opens the maker's profile. */
+.published-card .record-link {
+  display: block;
+  text-decoration: none;
+}
+.published-card .art {
+  cursor: pointer;
+}
+.published-card .art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.request-selection > img {
+  object-fit: cover;
+  width: 58px;
+  height: 72px;
+  flex-shrink: 0;
+  border-radius: 12px;
+}
+.picture-label {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  padding: 4px 9px;
+  border-radius: 12px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: #fffc;
+}
+.record-link:hover h3,
+.record-link:focus-visible h3 {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.caption-line .original,
+.published-card .original {
+  font-size: 0.85rem;
+  min-height: 34px;
+  margin-left: 2px;
+  width: fit-content;
+}
+.record-links,
+.published-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.published-actions {
+  gap: 12px 20px;
+  margin: 16px 0 22px;
+}
+.published-actions .repeat {
+  margin: 0;
+}

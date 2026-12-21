@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { archive } from '../dist/archive/origins.js';
 
-const { models, prints } = JSON.parse(readFileSync('dist/archive/catalog.json'));
+const { models, prints, linked, sources } = JSON.parse(readFileSync('dist/archive/catalog.json'));
 const file = pathToFileURL('.local/Print-Lab.html').href;
 const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader'],
@@ -41,7 +41,12 @@ try {
   }
   await go('models');
   await page.locator('#results').waitFor();
-  assert.equal(await page.locator('#results .model').count(), models.length);
+  assert.equal(await page.locator('#results .model').count(), models.length + linked.length);
+  for (const design of linked) {
+    const card = page.locator('#results .published-card').filter({ hasText: design.name });
+    assert.equal(await card.locator('.original').getAttribute('href'), sources[design.id].url);
+    await card.locator('img').evaluate((img) => img.decode());
+  }
   await page.locator('#results .view-ready canvas').first().waitFor();
   assert.ok((await page.locator('#results canvas').count()) < models.length);
 
