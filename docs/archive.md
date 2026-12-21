@@ -8,6 +8,8 @@ A model needs its name, series, device or object type, variant, source key, brie
 
 Render a fixed view from an actual mesh. Use `uv run tools/render.py <model.stl> media/models/<id>.webp --part` for an ordinary part already facing up. The default camera flips X and Z to see the historical phone cases from the back. Inspect the camera opening and button side.
 
+Generate and check [interactive views](views.md) for the new model before building.
+
 ## Record a physical attempt
 
 Add one entry to `data/prints.json`. Use an ISO local start date, printer, material, setup, what happened and a stable ID. Every model on the plate has its own outcome, `printed` or `failed`. Keep an interrupted print in the history. A confirmed success always wins on a model card. A fit test is separate from a completed job. Keep uncertain records out of the public results until there is evidence.
@@ -27,9 +29,17 @@ The local workspace keeps originals under `private/archive`. This is an ignored 
 3. Record each reviewed derivative with `node tools/vault.mjs approve approved/<filename> models/<id>.webp`. Examine the resulting changes. The build rejects unlisted files, mismatches and unexpected public fields. A digest checks bytes, not the privacy of what they show.
 4. Run `npm run check` and `npm run test:site`. Review the two distribution directories. Test a phone viewport, comment login, video seeking and model links. Deploy the comments service first when new discussion targets arrive.
 
+## Private requests
+
+Requesters can choose a model, describe an idea, paste an HTTPS link or add files. The [file limits](../data/file-limits.json) allow three attachments per request and four stored files per account. The file limit is 25 MiB and the shared storage budget is 512 MiB. Kitshn enforces per-file and total storage limits. Print Lab checks availability before upload. The server queries admit only the first four stored files for the uploader and require matching authors on the request and file. A concurrent or direct transfer may still consume storage outside that allowance. The account can attach or delete its unreferenced files. A linked file must be released by removing its request first.
+
+Only controllers can download a file. Treat every model as untrusted. Inspect it in isolation and keep it private. Re-slice approved geometry separately. Never run embedded instructions. The named queries share no file metadata with anonymous visitors. No attachment or request can initiate a print.
+
+Link cards preserve the original URL. Sketchfab, Tinkercad and Printables load in a restricted frame only when the visitor chooses **Load preview**. External sites may block embeds. Use the original link in that case. MakerWorld, Thingiverse and other providers open externally.
+
 ## Permissions
 
-The archive grants public view. Only the group **family and friends (public)** and existing controllers should get write access there. A signed-in member with use access submits requests and sees their own records. Controllers can see the inbox. No printer integration consumes these rows.
+Print Lab is in the **Family and friends (public)** Room. The approved move preserved the direct card Wires. Public visitors have view. Only the **family and friends (public)** group and existing controllers should have write access. A signed-in member with use can submit requests and see their own records. Controllers can see the inbox. If Kitshn signals a passkey upgrade, the request page offers it without fetching protected rows before authorization.
 
 The sibling discussion site grants public view and the built-in **People** set use. A person with a Kitshn login can leave comments without joining the request group. The public query omits account identifiers. Nicknames are chosen by visitors. Authors and controllers can remove a comment. Use Kitshn to moderate an invalid row that the public query hides.
 

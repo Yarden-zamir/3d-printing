@@ -82,8 +82,7 @@ a.btn {
 }
 button,
 input,
-textarea,
-select {
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -99,7 +98,6 @@ button:disabled {
 a,
 button,
 input,
-select,
 textarea {
   touch-action: manipulation;
 }
@@ -107,7 +105,6 @@ a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
-select:focus-visible,
 [tabindex]:focus-visible {
   outline: 3px solid #1369b7;
   outline-offset: 3px;
@@ -154,7 +151,6 @@ label {
   font-size: 0.93rem;
 }
 input,
-select,
 textarea {
   min-width: 0;
   max-width: 100%;

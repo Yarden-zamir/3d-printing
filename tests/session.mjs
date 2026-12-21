@@ -40,6 +40,8 @@ export async function changesWhileReading(page) {
     });
   };
   await page.route('**/_kitshn/me', user);
+  // This fixture simulates a controller on a use-only test site, including its private file query.
+  await page.route('**/_kitshn/query/inbox_files', (r) => r.fulfill({ json: { rows: [] } }), { times: 1 });
   await page.route('**/_kitshn/data/requests?**', stale, { times: 1 });
   await page.locator('.request').click();
   await Promise.race([

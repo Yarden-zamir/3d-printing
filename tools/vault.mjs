@@ -21,6 +21,20 @@ if (mode === 'approve') {
     console.log('Recorded publication hash', f);
   }
   writeFileSync('data/published.json', JSON.stringify(manifest, null, 2) + '\n');
+} else if (mode === 'approve-views') {
+  if (!targets.length) throw Error('List each reviewed model ID.');
+  const manifest = load('data/turntables.json');
+  const models = [...load('data/cases.json'), ...load('data/studies.json')];
+  for (const id of targets) {
+    if (!models.some((m) => m.id === id) || !/^[a-z0-9-]+$/.test(id)) throw Error('Unknown model ' + id);
+    for (const kind of ['spin', 'orbit', 'inspect']) {
+      const name = 'orbit/' + id + '-' + kind + '.webp';
+      const path = resolve('media', name);
+      if (realpathSync(path) !== path || !statSync(path).isFile()) throw Error('Unsafe sheet ' + path);
+      manifest[name] = digest(path);
+    }
+  }
+  writeFileSync('data/turntables.json', JSON.stringify(manifest, null, 2) + '\n');
 } else if (mode === 'verify' || mode === 'locate') {
   const source = realpathSync(process.env.PRINT_ARCHIVE || 'private/archive');
   const entries = load('data/private-files.json');
@@ -38,4 +52,4 @@ if (mode === 'approve') {
     if (mode === 'locate') console.log(key, join(source, entry.project), 'object', entry.objectId);
   }
   console.log('Verified', wanted.length, 'cases from', seen.size, 'files.');
-} else throw Error('Use verify, locate <case ID>, or approve <reviewed media path>.');
+} else throw Error('Use verify, locate <case ID>, approve <media path> or approve-views <model ID>.');

@@ -11,18 +11,24 @@ import { createHash } from 'node:crypto';
 import { resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate, topicsFor } from '../site/shared/core.js';
+import { checkFilaments } from '../site/archive/filaments.js';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const json = (name) => JSON.parse(read('data/' + name + '.json', 'utf8'));
 const models = [...json('cases'), ...json('studies')];
 const prints = json('prints').sort((a, b) => b.date.localeCompare(a.date));
 const sources = json('sources');
+const filaments = { ...json('filaments'), shades: json('filament-colors'), spools: json('spools') };
+checkFilaments(filaments);
 validate({ models, prints, sources });
 const assets = new Set([
   ...models.map((m) => m.image),
+  ...models.flatMap((m) =>
+    ['spin', 'orbit', 'inspect'].map((type) => 'orbit/' + m.id + '-' + type + '.webp'),
+  ),
   ...prints.flatMap((p) => p.media.flatMap((x) => [x.file, x.poster].filter(Boolean))),
 ]);
-const manifest = json('published');
+const manifest = { ...json('published'), ...json('turntables') };
 if (Object.keys(manifest).length !== assets.size) throw Error('Publication list and media count differ');
 for (const f of assets) {
   const file = resolve('media', f);
@@ -72,8 +78,20 @@ for (const p of prints) {
   for (const x of p.media) safe(x, ['id', 'file', 'poster', 'caption']);
 }
 for (const s of Object.values(sources))
-  safe(s, ['title', 'by', 'url', 'license', 'licenseUrl', 'change', 'creditUrl', 'creditTitle', 'standalone']);
-const data = JSON.stringify({ models, prints, sources });
+  safe(s, [
+    'title',
+    'by',
+    'url',
+    'license',
+    'licenseUrl',
+    'change',
+    'creditUrl',
+    'creditTitle',
+    'standalone',
+  ]);
+const fileLimits = json('file-limits');
+safe(fileLimits, ['perFileBytes', 'perRequest', 'perPerson', 'siteBytes', 'formats']);
+const data = JSON.stringify({ models, prints, sources, filaments, fileLimits });
 if (/\/Users\/|\.3mf\b|\.gcode|\.stl\b|@[\w-]+\.\w+|:\/\/localhost/i.test(data))
   throw Error('Private data in public manifest');
 const topics = topicsFor(models, prints);
@@ -115,6 +133,17 @@ for (const app of folders) {
       read(base + 'index.html', 'utf8').replaceAll('https://print-comments.yarden-zamir.com', hosts[1]),
     );
 }
+for (const file of [
+  'filaments.js',
+  'picker.js',
+  'picker.css',
+  'orbit.js',
+  'controls.css',
+  'choices.js',
+  'files.js',
+  'request-input.js',
+])
+  add(path + '/archive/' + file, 'site/archive/' + file);
 for (const f of assets) add(path + '/archive/' + f, 'media/' + f);
 write(path + '/archive/catalog.json', data);
 write(path + '/comments/topics.json', JSON.stringify(topics));

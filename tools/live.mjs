@@ -36,7 +36,7 @@ async function check(name) {
         assert.equal(response.headers.get('x-kitshn-release'), release);
     }
   }
-  await Promise.all([compare(), compare(), compare()]);
+  await Promise.all(Array.from({ length: 5 }, compare));
   const who = await (await get('/_kitshn/me')).json();
   assert.equal(who.signedIn, false);
   assert.equal(who.canView, true);
@@ -54,6 +54,11 @@ async function check(name) {
   });
   if (name === 'archive') {
     assert.ok([401, 403].includes(read.status), 'Unexpected request history access');
+    for (const query of ['my_uploads', 'my_files', 'inbox_files', 'request_access', 'inbox_access']) {
+      const answer = await get('/_kitshn/query/' + query);
+      assert.ok([401, 403].includes(answer.status), 'Unexpected public access to ' + query);
+    }
+    assert.ok(who.recovery.actions.includes('upload'), 'Upload support missing');
     assert.ok(
       [401, 403].includes((await get('/_kitshn/data/requests')).status),
       'Unexpected request collection access',

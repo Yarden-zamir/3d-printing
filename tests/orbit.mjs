@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
+
+const drag = async (page, selector, pixels, dy) => {
+  const bounds = await page.locator(selector).boundingBox();
+  const x = bounds.x + bounds.width * 0.35,
+    y = bounds.y + bounds.height * 0.5;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + pixels, y + dy, { steps: 7 });
+  await page.mouse.up();
+};
+
+export async function testOrbit(browser, base, output) {
+  const page = await browser.newPage({ viewport: { width: 1300, height: 940 } });
+  const errors = [],
+    loaded = [];
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('request', (r) => {
+    if (r.url().includes('/orbit/')) loaded.push(r.url());
+  });
+  const first = '[data-spin="daybreak"]';
+  const waitFrame = (sel) =>
+    page
+      .locator(sel + '[data-frame]')
+      .first()
+      .waitFor();
+  const shot = (tag) => page.screenshot({ path: join(output, 'orbit-' + tag + '.png') });
+  try {
+    await page.goto(base + '/#models');
+    await page.locator(first).waitFor();
+    assert.equal(await page.locator('select').count(), 0);
+    assert.equal(loaded.length, 0);
+    const animation = () => page.locator(first + ' img').evaluate((el) => getComputedStyle(el).animationName);
+    assert.equal(await animation(), 'breathe');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await animation(), 'none');
+    await page.locator(first).hover();
+    await page.mouse.wheel(120, 0);
+    await waitFrame(first);
+    assert.equal(loaded.length, 1);
+    const before = await page.locator(first).getAttribute('data-frame');
+    await drag(page, first, 90, 0);
+    await page.waitForFunction(([s, f]) => document.querySelector(s)?.dataset.frame !== f, [first, before]);
+    assert.ok(page.url().endsWith('#models'), 'A swipe must not open the model');
+    await shot('turned-card');
+    await page.locator('[data-picker=device] button').click();
+    await page.locator('.choice-search').fill('Pixel 9a');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-picker=series] button').click();
+    await page.locator('.choice-search').fill('Raised');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#device').inputValue(), 'Pixel 9a');
+    assert.equal(await page.locator('#series').inputValue(), 'Raised');
+    await page.locator(first).click();
+    await page.locator('#zoom').waitFor();
+    await drag(page, '#zoom', 115, 0);
+    await waitFrame('#zoom');
+    assert.equal(await page.locator('#lightbox[open]').count(), 0);
+    await page.locator('#zoom').click();
+    const surface = page.locator('.orbit-surface');
+    await waitFrame('.orbit-surface');
+    await page.locator('[data-view="0"]').click();
+    await page.locator('.orbit-surface[data-frame="inspect-0"]').waitFor();
+    await shot('artwork');
+    await drag(page, '.orbit-surface', 95, 115);
+    await page.locator('.orbit-surface[data-frame^="orbit-"]').waitFor();
+    await shot('angle');
+    await page.locator('[data-view="180"]').click();
+    await page.locator('.orbit-surface[data-frame="inspect-1"]').waitFor();
+    await page.locator('[data-scale="1.25"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector('.orbit-surface canvas').style.transform.includes('1.25'),
+    );
+    const photo = () => surface.locator('canvas').evaluate((e) => e.toDataURL().slice(0, 65000));
+    const left = await photo();
+    await page.locator('.adjustments input').fill('90');
+    await page.waitForFunction(
+      (prev) => document.querySelector('.orbit-surface canvas').toDataURL().slice(0, 65000) !== prev,
+      left,
+    );
+    await page.locator('[data-home]').click();
+    await page.locator('[data-auto]').click();
+    await page.locator('.orbit-surface[data-frame^="spin-"]').waitFor();
+    await page.locator('[data-auto]').click();
+    await page.keyboard.press('Escape');
+    await page.locator('#lightbox[open]').waitFor({ state: 'detached' });
+    assert.deepEqual(errors, []);
+    console.log(
+      'Catalog motion, reduced motion, drag, wheel, camera, lights, spin, zoom and filters passed.',
+    );
+  } finally {
+    await page.close();
+  }
+
+  const mobile = await browser.newPage({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+  });
+  mobile.setDefaultTimeout(12000);
+  mobile.on('pageerror', (err) => errors.push(err.message));
+  const touch = await mobile.context().newCDPSession(mobile);
+  const gesture = (type, points) =>
+    touch.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+    });
+  try {
+    await mobile.goto(base + '/#models');
+    await mobile.locator(first).waitFor();
+    const box = await mobile.locator(first).boundingBox();
+    const x = Math.floor(box.x + 25),
+      y = Math.floor(box.y + box.height / 2);
+    await gesture('touchStart', [[x, y]]);
+    for (let i = 1; i <= 6; i++) await gesture('touchMove', [[x + i * 17, y]]);
+    await gesture('touchEnd', []);
+    await mobile.locator(first + '[data-frame]').waitFor();
+    assert.ok(mobile.url().endsWith('#models'));
+    await gesture('touchStart', [[x, y]]);
+    for (let i = 1; i <= 6; i++) await gesture('touchMove', [[x, y - i * 17]]);
+    await gesture('touchEnd', []);
+    await mobile.waitForFunction(() => scrollY > 12);
+    await mobile.goto(base + '/#model/daybreak');
+    await mobile.locator('[data-free]').tap();
+    await mobile.locator('.orbit-surface[data-frame]').waitFor();
+    await gesture('touchStart', [
+      [130, 335],
+      [235, 335],
+    ]);
+    await gesture('touchMove', [
+      [85, 330],
+      [280, 330],
+    ]);
+    await gesture('touchEnd', []);
+    await mobile.waitForFunction(() =>
+      document.querySelector('.orbit-surface canvas').style.transform.includes('scale(1.8'),
+    );
+    await mobile.locator('[data-home]').tap();
+    await mobile.locator('[data-view="90"]').tap();
+    await mobile.locator('.orbit-surface[data-frame="inspect-2"]').waitFor();
+    await mobile.screenshot({ path: join(output, 'orbit-touch.png'), scale: 'css' });
+    await mobile.locator('[data-free]').tap();
+    assert.equal(await mobile.locator('dialog[open]').count(), 0);
+    assert.deepEqual(errors, []);
+    console.log('Emulated phone swipe, vertical page scroll, tap, two-finger pinch and preset views passed.');
+  } finally {
+    await mobile.close();
+  }
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const browser = await chromium.launch({
+    executablePath: process.env.TEST_CHROMIUM || undefined,
+    args: ['--enable-unsafe-swiftshader'],
+  });
+  try {
+    const page = await browser.newPage({ offline: true, viewport: { width: 1160, height: 880 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('request', (r) => {
+      if (/^https?:/.test(r.url())) errors.push(r.url().slice(0, 50));
+    });
+    await page.goto(pathToFileURL('.local/Studio/index.html').href + '#model/daybreak');
+    await page.locator('#zoom[data-frame="mesh"]').waitFor({ timeout: 17000 });
+    await page.locator('#zoom').click();
+    await page.locator('.orbit-surface[data-frame="mesh"]').waitFor();
+    await drag(page, '.orbit-surface', 127, 69);
+    await page.screenshot({ path: 'test-results/private-view.png' });
+    await page.keyboard.press('Escape');
+    for (const name of ['assembly-line', 'two-to-one-d2', 'pocket-guard-v']) {
+      await page.evaluate((s) => (location.hash = 'model/' + s), name);
+      await page.locator('#zoom[data-frame="mesh"]').waitFor({ timeout: 12000 });
+      await page.locator('[data-spool="10601"]').click();
+    }
+    assert.deepEqual(errors, []);
+    console.log('Local mesh rendering works for both phone types, a label and a guard with networking off.');
+  } finally {
+    await browser.close();
+  }
+}

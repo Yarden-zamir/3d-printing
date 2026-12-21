@@ -116,6 +116,7 @@ export function topicsFor(models, prints) {
     'home',
     'models',
     'prints',
+    'filaments',
     ...models.map((m) => 'model-' + m.id),
     ...prints.flatMap((p) => ['print-' + p.id, ...p.media.map((m) => 'media-' + p.id + '-' + m.id)]),
   ];

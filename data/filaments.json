@@ -1,0 +1,671 @@
+{
+  "checked": "2026-12-21",
+  "studio": "02.09.02.65",
+  "common": [
+    "PLA",
+    "PETG",
+    "TPU",
+    "PLA+",
+    "PLA Silk",
+    "ABS",
+    "ASA",
+    "PA",
+    "PC",
+    "TPU for AMS",
+    "TPE",
+    "PET",
+    "BVOH",
+    "EVA",
+    "HIPS",
+    "PA-CF",
+    "PCTG",
+    "PE",
+    "PE-CF",
+    "PETG HF",
+    "PETG-CF",
+    "PHA",
+    "PLA High Speed",
+    "PLA-CF",
+    "PP",
+    "PP-CF",
+    "PP-GF",
+    "PPA-CF",
+    "PPA-GF",
+    "PPS",
+    "PPS-CF",
+    "PVA",
+    "TPU(2.85mm)"
+  ],
+  "families": [
+    {
+      "id": "GFA11",
+      "name": "PLA Aero",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA Aero",
+          "https://us.store.bambulab.com/products/pla-aero"
+        ]
+      ]
+    },
+    {
+      "id": "GFA00",
+      "name": "PLA Basic",
+      "group": "PLA",
+      "aliases": [
+        "PLA Basic Gradient"
+      ],
+      "products": [
+        [
+          "PLA Basic",
+          "https://us.store.bambulab.com/products/pla-basic-filament"
+        ],
+        [
+          "PLA Basic Gradient",
+          "https://us.store.bambulab.com/products/pla-basic-gradient"
+        ]
+      ]
+    },
+    {
+      "id": "GFA13",
+      "name": "PLA Dynamic",
+      "group": "PLA",
+      "issue": "grade"
+    },
+    {
+      "id": "GFA15",
+      "name": "PLA Galaxy",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA Galaxy",
+          "https://us.store.bambulab.com/products/pla-galaxy"
+        ]
+      ]
+    },
+    {
+      "id": "GFA12",
+      "name": "PLA Glow",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA Glow",
+          "https://us.store.bambulab.com/products/pla-glow"
+        ]
+      ],
+      "issue": "review"
+    },
+    {
+      "id": "GFA18",
+      "name": "PLA Lite",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA Lite",
+          "https://mx.store.bambulab.com/products/pla-lite?skr=yes"
+        ]
+      ]
+    },
+    {
+      "id": "GFA07",
+      "name": "PLA Marble",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA Marble",
+          "https://us.store.bambulab.com/products/pla-marble"
+        ]
+      ]
+    },
+    {
+      "id": "GFA01",
+      "name": "PLA Matte",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA Matte",
+          "https://us.store.bambulab.com/products/pla-matte"
+        ]
+      ]
+    },
+    {
+      "id": "GFA02",
+      "name": "PLA Metal",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA Metal",
+          "https://us.store.bambulab.com/products/pla-metal"
+        ]
+      ]
+    },
+    {
+      "id": "GFA20",
+      "name": "PLA Palette",
+      "group": "PLA",
+      "aliases": [
+        "PLA Palette CMYKW"
+      ],
+      "products": [
+        [
+          "PLA Palette",
+          "https://us.store.bambulab.com/products/pla-palette"
+        ]
+      ]
+    },
+    {
+      "id": "GFA19",
+      "name": "PLA Pure",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA Pure",
+          "https://us.store.bambulab.com/products/pla-pure"
+        ]
+      ]
+    },
+    {
+      "id": "GFA05",
+      "name": "PLA Silk",
+      "group": "PLA",
+      "aliases": [
+        "PLA Silk Multi-Color",
+        "PLA Silk Multi Color",
+        "PLA Silk Dual Color",
+        "PLA Silk Dual-Color",
+        "PLA Silk Gradient"
+      ],
+      "products": [
+        [
+          "PLA Silk Multi-Color",
+          "https://us.store.bambulab.com/products/pla-silk-multi-color"
+        ]
+      ],
+      "issue": "grade"
+    },
+    {
+      "id": "GFA06",
+      "name": "PLA Silk+",
+      "group": "PLA",
+      "aliases": [
+        "PLA Silk Plus",
+        "PLA Silk Upgrade"
+      ],
+      "products": [
+        [
+          "PLA Silk+",
+          "https://us.store.bambulab.com/products/pla-silk-upgrade"
+        ]
+      ]
+    },
+    {
+      "id": "GFA08",
+      "name": "PLA Sparkle",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA Sparkle",
+          "https://us.store.bambulab.com/products/pla-sparkle"
+        ]
+      ]
+    },
+    {
+      "id": "GFA09",
+      "name": "PLA Tough",
+      "group": "PLA",
+      "issue": "grade"
+    },
+    {
+      "id": "GFA10",
+      "name": "PLA Tough+",
+      "group": "PLA",
+      "aliases": [
+        "PLA Tough Plus",
+        "PLA Tough Upgrade"
+      ],
+      "products": [
+        [
+          "PLA Tough+",
+          "https://us.store.bambulab.com/products/pla-tough-upgrade"
+        ]
+      ]
+    },
+    {
+      "id": "GFA17",
+      "name": "PLA Translucent",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA Translucent",
+          "https://us.store.bambulab.com/products/pla-translucent"
+        ]
+      ]
+    },
+    {
+      "id": "GFA16",
+      "name": "PLA Wood",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA Wood",
+          "https://us.store.bambulab.com/products/pla-wood"
+        ]
+      ]
+    },
+    {
+      "id": "GFA50",
+      "name": "PLA-CF",
+      "group": "PLA",
+      "products": [
+        [
+          "PLA-CF",
+          "https://us.store.bambulab.com/products/pla-cf"
+        ]
+      ],
+      "issue": "review"
+    },
+    {
+      "id": "GFG00",
+      "name": "PETG Basic",
+      "group": "PETG",
+      "products": [
+        [
+          "PETG Basic",
+          "https://us.store.bambulab.com/products/petg-basic"
+        ]
+      ]
+    },
+    {
+      "id": "GFG02",
+      "name": "PETG HF",
+      "group": "PETG",
+      "aliases": [
+        "PETG High Flow"
+      ],
+      "products": [
+        [
+          "PETG HF",
+          "https://uk.store.bambulab.com/products/petg-hf-1?skr=yes"
+        ]
+      ],
+      "issue": "legacy"
+    },
+    {
+      "id": "GFG03",
+      "name": "PETG Matte",
+      "group": "PETG",
+      "products": [
+        [
+          "PETG Matte",
+          "https://us.store.bambulab.com/products/petg-matte"
+        ]
+      ]
+    },
+    {
+      "id": "GFG01",
+      "name": "PETG Translucent",
+      "group": "PETG",
+      "products": [
+        [
+          "PETG Translucent",
+          "https://us.store.bambulab.com/products/petg-translucent"
+        ]
+      ]
+    },
+    {
+      "id": "GFG50",
+      "name": "PETG-CF",
+      "group": "PETG",
+      "products": [
+        [
+          "PETG-CF",
+          "https://us.store.bambulab.com/products/petg-cf"
+        ]
+      ],
+      "issue": "review"
+    },
+    {
+      "id": "GFB00",
+      "name": "ABS",
+      "group": "ABS",
+      "products": [
+        [
+          "ABS",
+          "https://us.store.bambulab.com/products/abs-filament"
+        ]
+      ]
+    },
+    {
+      "id": "GFB50",
+      "name": "ABS-GF",
+      "group": "ABS",
+      "products": [
+        [
+          "ABS-GF",
+          "https://us.store.bambulab.com/products/abs-gf"
+        ]
+      ],
+      "issue": "review"
+    },
+    {
+      "id": "GFB01",
+      "name": "ASA",
+      "group": "ASA",
+      "products": [
+        [
+          "ASA",
+          "https://us.store.bambulab.com/products/asa-filament"
+        ]
+      ]
+    },
+    {
+      "id": "GFB02",
+      "name": "ASA Aero",
+      "group": "ASA",
+      "aliases": [
+        "ASA-Aero"
+      ],
+      "products": [
+        [
+          "ASA Aero",
+          "https://us.store.bambulab.com/products/asa-aero"
+        ]
+      ]
+    },
+    {
+      "id": "GFB51",
+      "name": "ASA-CF",
+      "group": "ASA",
+      "products": [
+        [
+          "ASA-CF",
+          "https://us.store.bambulab.com/products/asa-cf"
+        ]
+      ],
+      "issue": "external"
+    },
+    {
+      "id": "GFC00",
+      "name": "PC",
+      "group": "PC",
+      "products": [
+        [
+          "PC",
+          "https://us.store.bambulab.com/products/pc-filament"
+        ]
+      ]
+    },
+    {
+      "id": "GFC01",
+      "name": "PC FR",
+      "group": "PC",
+      "aliases": [
+        "PC-FR",
+        "PC flame retardant"
+      ],
+      "products": [
+        [
+          "PC FR",
+          "https://us.store.bambulab.com/products/pc-fr"
+        ]
+      ]
+    },
+    {
+      "id": "GFN03",
+      "name": "PA-CF",
+      "group": "Engineering",
+      "issue": "legacy"
+    },
+    {
+      "id": "GFN05",
+      "name": "PA6-CF",
+      "group": "Engineering",
+      "aliases": [
+        "PA6 CF",
+        "Nylon 6 CF"
+      ],
+      "products": [
+        [
+          "PA6-CF",
+          "https://us.store.bambulab.com/products/pa6-cf"
+        ]
+      ],
+      "issue": "external"
+    },
+    {
+      "id": "GFN08",
+      "name": "PA6-GF",
+      "group": "Engineering",
+      "aliases": [
+        "PA6 GF",
+        "Nylon 6 GF"
+      ],
+      "products": [
+        [
+          "PA6-GF",
+          "https://us.store.bambulab.com/products/pa6-gf"
+        ]
+      ],
+      "issue": "review"
+    },
+    {
+      "id": "GFN04",
+      "name": "PAHT-CF",
+      "group": "Engineering",
+      "aliases": [
+        "PAHT CF"
+      ],
+      "products": [
+        [
+          "PAHT-CF",
+          "https://us.store.bambulab.com/products/paht-cf"
+        ]
+      ],
+      "issue": "review"
+    },
+    {
+      "id": "GFT01",
+      "name": "PET-CF",
+      "group": "Engineering",
+      "products": [
+        [
+          "PET-CF",
+          "https://us.store.bambulab.com/products/pet-cf"
+        ]
+      ],
+      "issue": "external"
+    },
+    {
+      "id": "GFN06",
+      "name": "PPA-CF",
+      "group": "Engineering",
+      "products": [
+        [
+          "PPA-CF",
+          "https://us.store.bambulab.com/products/ppa-cf"
+        ]
+      ],
+      "issue": "external"
+    },
+    {
+      "id": "GFT02",
+      "name": "PPS-CF",
+      "group": "Engineering",
+      "products": [
+        [
+          "PPS-CF",
+          "https://us.store.bambulab.com/products/pps-cf"
+        ]
+      ],
+      "issue": "hardware"
+    },
+    {
+      "id": "GFU06",
+      "name": "TPU 75A (2.85 mm)",
+      "group": "TPU",
+      "aliases": [
+        "TPU 75A",
+        "TPU 75A(2.85mm)",
+        "TPU 75A (2.85mm)"
+      ],
+      "products": [
+        [
+          "TPU 75A (2.85mm)",
+          "https://us.store.bambulab.com/products/tpu-75a-2-85mm"
+        ]
+      ],
+      "issue": "hardware"
+    },
+    {
+      "id": "GFU04",
+      "name": "TPU 85A",
+      "group": "TPU",
+      "products": [
+        [
+          "TPU 85A",
+          "https://us.store.bambulab.com/products/tpu-85a-tpu-90a"
+        ]
+      ],
+      "issue": "hardware"
+    },
+    {
+      "id": "GFU03",
+      "name": "TPU 90A",
+      "group": "TPU",
+      "products": [
+        [
+          "TPU 90A",
+          "https://us.store.bambulab.com/products/tpu-85a-tpu-90a"
+        ]
+      ],
+      "issue": "external"
+    },
+    {
+      "id": "GFU01",
+      "name": "TPU 95A",
+      "group": "TPU",
+      "issue": "external"
+    },
+    {
+      "id": "GFU00",
+      "name": "TPU 95A HF",
+      "group": "TPU",
+      "aliases": [
+        "TPU 95A High Flow",
+        "TPU-HF 95A"
+      ],
+      "products": [
+        [
+          "TPU 95A HF",
+          "https://us.store.bambulab.com/products/tpu-95a-hf"
+        ]
+      ],
+      "issue": "external"
+    },
+    {
+      "id": "GFU02",
+      "name": "TPU for AMS",
+      "group": "TPU",
+      "aliases": [
+        "TPU-AMS",
+        "TPU AMS",
+        "TPU 68D",
+        "TPU for AMS 68D"
+      ],
+      "products": [
+        [
+          "TPU for AMS",
+          "https://us.store.bambulab.com/products/tpu-for-ams"
+        ]
+      ]
+    },
+    {
+      "id": "GFS04",
+      "name": "PVA",
+      "group": "Support",
+      "aliases": [
+        "Water-soluble support",
+        "Water soluble support"
+      ],
+      "products": [
+        [
+          "PVA",
+          "https://us.store.bambulab.com/products/pva"
+        ]
+      ],
+      "issue": "support"
+    },
+    {
+      "id": "GFS01",
+      "name": "Support G",
+      "group": "Support",
+      "issue": "support"
+    },
+    {
+      "id": "GFS00",
+      "name": "Support W",
+      "group": "Support",
+      "issue": "support"
+    },
+    {
+      "id": "GFS06",
+      "name": "Support for ABS",
+      "group": "Support",
+      "aliases": [
+        "Support ABS"
+      ],
+      "products": [
+        [
+          "Support for ABS",
+          "https://us.store.bambulab.com/products/support-for-abs"
+        ]
+      ],
+      "issue": "support"
+    },
+    {
+      "id": "GFS03",
+      "name": "Support for PA/PET",
+      "group": "Support",
+      "aliases": [
+        "Support PA/PET",
+        "Support for PA PET",
+        "Support for PA-PET"
+      ],
+      "issue": "support"
+    },
+    {
+      "id": "GFS02",
+      "name": "Support for PLA",
+      "group": "Support",
+      "aliases": [
+        "Support for PLA (New Version)",
+        "Support for PLA (New Edition)",
+        "Support PLA"
+      ],
+      "products": [
+        [
+          "Support for PLA (New Version)",
+          "https://us.store.bambulab.com/products/support-for-pla-new"
+        ]
+      ],
+      "issue": "support"
+    },
+    {
+      "id": "GFS05",
+      "name": "Support for PLA/PETG",
+      "group": "Support",
+      "aliases": [
+        "Support PLA/PETG",
+        "Support for PLA-PETG",
+        "Support for PLA PETG"
+      ],
+      "products": [
+        [
+          "Support for PLA/PETG",
+          "https://us.store.bambulab.com/products/support-for-pla-petg"
+        ]
+      ],
+      "issue": "support"
+    }
+  ]
+}

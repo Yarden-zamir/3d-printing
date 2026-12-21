@@ -18,7 +18,10 @@ try {
   await page.goto(file + '#prints');
   await page.locator('.log').first().waitFor();
   assert.equal(await page.locator('.log').count(), prints.length);
-  const go = (path) => page.evaluate((hash) => { location.hash = hash; }, path);
+  const go = (path) =>
+    page.evaluate((hash) => {
+      location.hash = hash;
+    }, path);
   for (const job of prints) {
     for (const item of job.media) {
       await go('print/' + job.id + '/' + item.id);

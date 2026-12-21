@@ -1,0 +1,7 @@
+{
+  "perFileBytes": 26214400,
+  "perRequest": 3,
+  "perPerson": 4,
+  "siteBytes": 536870912,
+  "formats": ["stl", "3mf", "step", "stp", "obj", "ply", "glb"]
+}

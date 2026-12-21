@@ -1,4 +1,7 @@
 import { preparingTwice, offlineDuringCheck, changesWhileReading } from './session.mjs';
+import { materialPages, checkOwnerPath } from './material-pages.mjs';
+import { attachmentChecks } from './attachments.mjs';
+import { testOrbit } from './orbit.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
@@ -99,6 +102,15 @@ async function verify(app, role) {
       params: isA ? {} : { topic: form.topic, before: Number.MAX_SAFE_INTEGER, tie: 'z' },
     });
   const created = await api(app, 'POST', dest, form);
+  if (isA && role !== 'paused' && role !== 'expired') {
+    for (const scope of ['request_access', 'inbox_access']) {
+      const check = await api(app, 'POST', 'query/' + scope, { params: {} });
+      if (role === 'owner' || (scope === 'request_access' && role === 'use')) {
+        assert.equal(check.code, 200);
+        assert.deepEqual(check.body.rows, [{ allowed: 1 }]);
+      } else assert.ok([401, 403].includes(check.code));
+    }
+  }
   const good = ['use', 'owner'].includes(role);
   const reason = JSON.stringify([app, role, created]);
   if (good) {
@@ -199,9 +211,10 @@ async function browserChecks(browser, role) {
       await page.locator('.model-full').waitFor();
       assert.equal(await page.locator('.log').count(), 2);
       await shot('case-mobile');
-      await page.locator('#zoom').click();
-      await page.locator('#lightbox[open]').waitFor();
-      await page.keyboard.press('Escape');
+      await page.locator('[data-wide]').click();
+      await page.locator('.wide-model #zoom').waitFor();
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      await page.locator('[data-wide]').click();
       await go('print/daybreak-solo/film');
       await page.locator('video').waitFor();
       await page.waitForFunction(() => document.querySelector('video')?.readyState >= 2);
@@ -253,6 +266,7 @@ async function browserChecks(browser, role) {
         assert.equal(await page.locator('[name=model]').inputValue(), 'makerworld-545133');
       } else {
         await page.getByText('Access needed', { exact: true }).waitFor();
+        assert.equal(await page.getByText('Continue with passkey').count(), 0);
         assert.equal(await page.locator('form').count(), 0);
       }
     }
@@ -398,6 +412,24 @@ async function browserChecks(browser, role) {
 const run = async (role) => {
   const stop = [];
   try {
+    if (['filaments', 'passkey', 'files', 'downloads', 'orbit'].includes(role)) {
+      stop.push(
+        await start(
+          'archive',
+          role === 'orbit' ? 'anonymous' : ['filaments', 'files'].includes(role) ? 'use' : 'owner',
+        ),
+      );
+      const browser = await chromium.launch({ executablePath: process.env.TEST_CHROMIUM || undefined });
+      try {
+        if (role === 'orbit') await testOrbit(browser, base('archive'), testOut);
+        else if (role === 'passkey') await checkOwnerPath(browser, base('archive'));
+        else if (role === 'filaments') await materialPages(browser, base('archive'), testOut);
+        else await attachmentChecks(browser, base('archive'), testOut, role === 'downloads');
+      } finally {
+        await browser.close();
+      }
+      return;
+    }
     if (role === 'switch') {
       stop.push(await start('archive', 'use'));
       const browser = await chromium.launch({ executablePath: process.env.TEST_CHROMIUM || undefined });
@@ -458,5 +490,19 @@ const run = async (role) => {
 const roles =
   process.argv.length > 2
     ? process.argv.slice(2)
-    : ['anonymous', 'use', 'mixed', 'switch', 'view', 'owner', 'paused', 'expired'];
+    : [
+        'anonymous',
+        'use',
+        'mixed',
+        'switch',
+        'filaments',
+        'passkey',
+        'files',
+        'downloads',
+        'orbit',
+        'view',
+        'owner',
+        'paused',
+        'expired',
+      ];
 for (const role of roles) await run(role);

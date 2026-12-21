@@ -34,12 +34,12 @@ async function fingerprint(data) {
 }
 
 // Private drafts stay in memory. Persist only the recoverable handle and an exact-input check.
-export function wireForm(form, kit, me, name, topic, fields, reload) {
+export function wireForm(form, kit, me, name, topic, fields, reload, stage) {
   const store = `receipt.${name}.${topic}.${me.leafId}.${me.principalId}`;
   const rows = kit.collection(name);
   const button = $('[type=submit]', form);
   const hint = $('[role=status]', form);
-  const editors = [...form.querySelectorAll('input,select,textarea')];
+  const editors = [...form.querySelectorAll('input,textarea,fieldset,.choice-button')];
   let busy = false;
   const actions = document.createElement('div');
   actions.className = 'recovery';
@@ -79,9 +79,11 @@ export function wireForm(form, kit, me, name, topic, fields, reload) {
   }
   async function send(mode) {
     if (busy) return;
-    const payload = fields(new FormData(form));
+    let payload = fields(new FormData(form));
     if (!payload && mode !== 'check') {
-      hint.textContent = 'Please fill in the required fields.';
+      hint.textContent = name === 'requests'
+        ? 'Describe your idea, choose a model, add a link or attach a file.'
+        : 'Please fill in the required fields.';
       return;
     }
     lock(true);
@@ -109,6 +111,9 @@ export function wireForm(form, kit, me, name, topic, fields, reload) {
         }
       } else {
         if (mode !== 'new') return;
+        if (stage) payload = await stage(payload, hint);
+        if (!form.isConnected || saved() !== previous) return;
+        hint.textContent = 'Saving…';
         record = { action: await rows.prepareAdd(), hash: await fingerprint(payload) };
         // Another form may have replaced this one during preparation.
         if (!form.isConnected || saved() !== previous) return;
@@ -133,7 +138,7 @@ export function wireForm(form, kit, me, name, topic, fields, reload) {
       )
         clear(receipt);
       if (saved()) pending('The result is still unknown. Check it or retry the original message.');
-      else hint.textContent = notice(e);
+      else hint.textContent = e.uploadMessage || notice(e);
     } finally {
       lock(false);
     }

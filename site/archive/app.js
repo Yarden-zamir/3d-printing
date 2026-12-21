@@ -1,6 +1,12 @@
 import { result, statusFor, fullDate, elapsed, matches, topicsFor } from './core.js';
 import { session, $, esc, stamp, wireForm, removeButton, notice, sameWriter } from './forms.js';
 import { archive, comments } from './origins.js';
+import { indexFilaments, filamentFields } from './filaments.js';
+import { filamentPicker, previewColor, shelfMarkup } from './picker.js';
+import { bindSpins, modelInspector, spinColor } from './orbit.js';
+import { choiceMarkup, setupChoice, closeChoices } from './choices.js';
+import { parseModelLink, renderModelLink } from './request-input.js';
+import { attachFiles, attachmentMarkup, attachedList } from './files.js';
 
 const offline = location.protocol === 'file:';
 
@@ -26,7 +32,8 @@ const icon = (name, n = 18) =>
 const main = $('main'),
   drawer = $('#discussion'),
   light = $('#lightbox');
-let catalog, prints, models, sources, byId, topics, requestChoices;
+let catalog, prints, models, sources, byId, topics, requestChoices, materials;
+let activeViewer;
 let active = 'home',
   label = 'Overview',
   revision = 0,
@@ -57,7 +64,7 @@ function art(m, loading = 'lazy') {
 }
 function tile(m, i) {
   return `<a class="model" href="#model/${m.id}">
-    <div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}">${art(m, i < 6 ? 'eager' : 'lazy')}<span class="corner">${icon('link')}</span></div>
+    <div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}" data-spin="${m.id}" title="Swipe or scroll sideways to turn">${art(m, i < 6 ? 'eager' : 'lazy')}<span class="corner">${icon('link')}</span></div>
     <div class="caption"><h3>${esc(m.name)}${badge(m.status, true)}</h3>
     <p>${esc(m.device)} <i>·</i> ${esc(['Inset', 'Raised', 'Fit tests', 'Study'].includes(m.series) ? m.variant : m.series)}</p></div>
   </a>`;
@@ -74,7 +81,7 @@ function hero() {
       <div class="actions"><a class="btn film" href="#print/${p.id}/film">${icon('film', 16)}Watch timelapse</a>
       <a class="text-link" href="#print/${p.id}">Print details ${icon('arrow', 17)}</a></div>
     </div>
-    <a class="stage" aria-label="Inspect the Daybreak model" href="#model/daybreak">
+    <a class="stage" data-spin="daybreak" aria-label="Inspect the Daybreak model" href="#model/daybreak">
       <span class="disc"></span><span class="orbit"></span>
       <img src="/models/daybreak.webp" fetchpriority="high" alt="Red Daybreak Pixel 9a case with a raised, wavy sunburst">
       <span class="annotation">PIXEL 9A &nbsp; / &nbsp; 01</span>
@@ -118,12 +125,113 @@ function overview() {
     <div class="heading"><h2>Model catalog <sup>${models.length}</sup></h2><a class="text-link" href="#models">All models ${icon('arrow')}</a></div>
     <div class="grid">${selection.map(tile).join('')}</div></section>
     <section class="block"><div class="heading"><h2>Print history <sup>${prints.length}</sup></h2><a href="#prints" class="text-link">All prints ${icon('arrow')}</a></div>
-    <div class="logs">${prints.slice(0, 2).map(logCard).join('')}</div></section>${discussion()}`;
+    <div class="logs">${prints.slice(0, 2).map(logCard).join('')}</div></section>
+    <section class="block"><div class="heading"><h2>In the workshop</h2><a class="text-link" href="#filaments">All filaments ${icon('arrow')}</a></div>
+    ${shelfMarkup(materials)}</section>${discussion()}`;
+  for (const card of main.querySelectorAll('.stock-card'))
+    card.onclick = () => (location.hash = 'filaments/' + card.dataset.spool);
 }
-function options(values, value = '') {
-  return values
-    .map((v) => `<option ${v === value ? 'selected' : ''} value="${esc(v)}">${esc(v)}</option>`)
-    .join('');
+function requestLink(id, choice) {
+  return '#requests/' + (id || 'idea') + (choice.id === 'auto' ? '' : '/' + choice.id);
+}
+function showFitNote(model, item) {
+  const note = $('#picker .fit-note');
+  const isCase = ['wave', 'pixel', 'oneplus'].includes(model?.source);
+  note.hidden = !isCase || !item?.group || ['TPU', 'Support'].includes(item.group);
+  note.textContent =
+    'This case was designed for flexible TPU. Another material may change the fit or make it hard to install.';
+}
+function recolor(img, item) {
+  previewColor(img, item).catch(() => {
+    const note = $('.preview-note');
+    if (note && img?.isConnected)
+      note.textContent = 'Color preview unavailable. The original render is shown.';
+  });
+}
+function filamentPage(ref) {
+  title('Filaments');
+  active = 'filaments';
+  const snapshot = catalog.filaments;
+  main.innerHTML = `<section class="block page filament-page">
+    <div class="heading"><h1>Filaments</h1>${discussion()}</div>
+    <p class="lead">Try a color on any model. These are the spools in Yarden’s workshop.</p>
+    ${shelfMarkup(materials)}
+    <div class="bench">
+      <section class="try-on"><div class="sample"></div>
+      ${choiceMarkup('sample-model', 'Preview model', 'sample')}
+      <p class="sub preview-note">A color study. The finish, transparency and color changes will vary.</p>
+      </section>
+      <section class="chooser"><div id="picker"></div>
+      <div class="actions"><a class="btn" id="sample-request" href="#requests">${icon('plus')}Request this model</a>
+      <a class="text-link" id="other-request" href="#requests">A new idea ${icon('arrow')}</a></div>
+      </section>
+    </div>
+    <p class="sub material-source">${snapshot.families.length} Bambu Lab families · ${Object.values(snapshot.shades).flat().length} color codes · Studio ${esc(snapshot.studio)} · ${fullDate(snapshot.checked)}.
+    Some grades are regional or discontinued. Check the ${external('https://wiki.bambulab.com/en/general/filament-guide-material-table', 'material guide')} before buying.</p>
+    </section>`;
+  const select = setupChoice('sample-model', 'Preview model', modelOptions(false), models[0].id, true);
+  let selected;
+  const render = (item) => {
+    selected = item;
+    const model = byId.get(select.value);
+    if ($('.sample').dataset.model !== model.id) {
+      $('.sample').dataset.model = model.id;
+      $('.sample').innerHTML =
+        `<div class="swipe-sample" data-spin="${model.id}" tabindex="0" aria-label="Turn model with arrow keys">${art(model, 'eager')}</div>`;
+      bindSpins($('.sample'));
+    }
+    recolor($('.sample img'), item);
+    spinColor($('.swipe-sample'), item);
+    showFitNote(model, item);
+    for (const button of main.querySelectorAll('.stock-card'))
+      button.setAttribute('aria-pressed', String(item.id === button.dataset.spool));
+    $('#sample-request').href = requestLink(model.id, item);
+    $('#other-request').href = requestLink('', item);
+  };
+  select.onchange = () => render(selected);
+  const picker = filamentPicker($('#picker'), materials, {
+    page: true,
+    initial: materials.choices.has(ref) ? ref : materials.stock[0]?.id,
+    change: render,
+  });
+  for (const button of main.querySelectorAll('.stock-card'))
+    button.onclick = () => picker.chooseStock(button.dataset.spool);
+}
+function modelOptions(request) {
+  const all = models.map((m) => ({
+    id: m.id,
+    name: m.name,
+    note: m.device + ' · ' + m.variant,
+    terms: m.series + ' ' + m.description,
+    group: ['wave', 'oneplus', 'pixel'].includes(m.source) ? 'cases' : 'parts',
+    status: m.status,
+    badge: badge(m.status, true),
+    preview: art(m),
+  }));
+  if (!request) return all;
+  all.unshift({
+    id: '',
+    name: 'A new idea',
+    note: 'Describe it, link a design or attach a model',
+    preview: icon('plus', 25),
+  });
+  for (const [key, choice] of requestChoices) {
+    if (byId.has(key)) continue;
+    const job = findPrint(choice.path.split('/')[1]);
+    const state = statusFor(key, prints);
+    const file = job.media[0]?.poster || job.media[0]?.file;
+    all.push({
+      id: key,
+      name: job.title,
+      note: sources[key].by,
+      terms: choice.label,
+      status: state,
+      badge: badge(state, true),
+      group: 'parts',
+      preview: file ? `<img src="/${file}" loading="lazy" alt="">` : icon('box'),
+    });
+  }
+  return all;
 }
 function list() {
   title('Model catalog');
@@ -132,8 +240,7 @@ function list() {
   main.innerHTML = `<section class="block page"><div class="heading"><h1>Model catalog <sup>${models.length}</sup></h1>${discussion()}</div>
     <div class="filter">
       <label class="search">${icon('find', 20)}<input type="search" aria-label="Search models" placeholder="Search designs, devices, themes…" value="${esc(f.query)}"></label>
-      <select id="device" aria-label="Object type"><option value="">All types</option>${options([...new Set(models.map((m) => m.device))], f.device)}</select>
-      <select id="series" aria-label="Series"><option value="">All series</option>${options([...new Set(models.map((m) => m.series))].sort(), f.series)}</select>
+      ${choiceMarkup('device', 'Object type')}${choiceMarkup('series', 'Series')}
     </div>
     <div class="states"><div class="pills">${['', 'printed', 'failed', 'unprinted'].map((v) => `<button data-state="${v}" aria-pressed="${v === f.state}">${v ? badge(v) : 'All'}</button>`).join('')}</div><small id="counter" aria-live="polite"></small></div>
     <div class="grid" id="results"></div></section>`;
@@ -145,6 +252,7 @@ function list() {
     $('#results').innerHTML =
       found.map(tile).join('') ||
       `<div class="empty"><h3>No matching models</h3><button class="link" id="reset">Clear filters</button></div>`;
+    bindSpins($('#results'));
     if ($('#reset'))
       $('#reset').onclick = () => {
         filterState = { query: '', device: '', state: '', series: '' };
@@ -155,11 +263,14 @@ function list() {
     f.query = e.target.value;
     update();
   };
-  for (const key of ['device', 'series'])
-    $('#' + key).onchange = (e) => {
+  for (const key of ['device', 'series']) {
+    const options = [...new Set(models.map((m) => m[key]))].sort().map((name) => ({ id: name, name }));
+    options.unshift({ id: '', name: key === 'device' ? 'All types' : 'All series' });
+    setupChoice(key, key === 'device' ? 'Object type' : 'Series', options, f[key]).onchange = (e) => {
       f[key] = e.target.value;
       update();
     };
+  }
   for (const btn of document.querySelectorAll('[data-state]'))
     btn.onclick = () => {
       $('.pills [aria-pressed=true]').setAttribute('aria-pressed', 'false');
@@ -187,8 +298,12 @@ function external(url, copy) {
     : esc(copy);
 }
 function credits(source, heading = 'Design source') {
-  const note = [source.change && esc(source.change), source.creditUrl && external(source.creditUrl, source.creditTitle)]
-    .filter(Boolean).join(' ');
+  const note = [
+    source.change && esc(source.change),
+    source.creditUrl && external(source.creditUrl, source.creditTitle),
+  ]
+    .filter(Boolean)
+    .join(' ');
   return `<div class="source"><h3>${heading}</h3><strong>${external(source.url, source.title)}</strong>
     <p>${esc(source.by)} · ${external(source.licenseUrl, source.license)}</p>${note ? `<p>${note}</p>` : ''}</div>`;
 }
@@ -205,21 +320,38 @@ function modelPage(m) {
   main.innerHTML =
     back('models', 'Model catalog') +
     `<section class="detail">
-  <div><button class="model-full" id="zoom" aria-label="Enlarge the render">${art(m, 'eager')}<span>${icon('expand', 21)}</span></button>
-  <div class="caption-line"><p class="footnote">Render · Preview colors are illustrative</p>${permalink}</div></div>
+  <div class="model-panel">
+    <div class="viewer-box">
+      <div class="model-full orbit-surface" tabindex="0" id="zoom" role="group" aria-label="Interactive model. Arrow keys to rotate, plus or minus to zoom, zero to reset.">${art(m, 'eager')}</div>
+      <button type="button" data-free aria-pressed="false">Free orbit</button>
+      <button type="button" data-wide aria-pressed="false" aria-label="Expand on page" title="Expand on page">${icon('expand', 19)}</button>
+    </div>
+    <div class="camera-tools"></div>
+    <div class="caption-line"><p class="footnote preview-note">Preview colors are approximate</p>${permalink}</div>
+  </div>
   <div class="copy"><div class="meta">${badge(m.status)} <span>${esc(m.series)}</span></div>
   <h1>${esc(m.name)}</h1><p class="lead">${esc(m.description)}</p>
   ${terms([
     ['Object', m.device],
     ['Variant', m.variant],
     ['Dimensions', m.mm.join(' × ') + ' mm'],
-    ['Slice estimate', m.estimate ? elapsed(m.estimate.minutes) + ' · ' + m.estimate.grams + ' g' : null],
+    ['Original slice', m.estimate ? elapsed(m.estimate.minutes) + ' · ' + m.estimate.grams + ' g' : null],
   ])}
-  <div class="actions"><a class="btn" href="#requests/${m.id}">${icon('plus')}Request this model</a>${discussion()}</div>
+  <div class="model-picker" id="picker"></div>
+  <div class="actions"><a class="btn" id="request-model" href="#requests/${m.id}">${icon('plus')}Request this model</a>${discussion()}</div>
   ${credits(source)}</div></section>
   ${records.length ? `<section class="block"><div class="heading"><h2>Print history</h2></div><div class="logs">${records.map(logCard).join('')}</div></section>` : ''}
   ${related.length ? `<section class="block"><div class="heading"><h2>Related models</h2></div><div class="grid">${related.map(tile).join('')}</div></section>` : ''}`;
-  $('#zoom').onclick = () => zoom(m.image, m.name + ' render');
+  const image = $('#zoom img');
+  activeViewer = modelInspector($('#zoom'), m);
+  filamentPicker($('#picker'), materials, {
+    change: (item) => {
+      recolor(image, item);
+      activeViewer.paint(item);
+      showFitNote(m, item);
+      $('#request-model').href = requestLink(m.id, item);
+    },
+  });
 }
 function zoom(url, alt) {
   $('div', light).innerHTML = `<img src="/${url}" alt="${esc(alt)}">`;
@@ -278,27 +410,53 @@ function printPage(p, id) {
       ['Elapsed', p.duration],
       ['Studio estimate', p.weight ? p.weight + ' g of filament' : ''],
     ])}
-    ${local.length ? `<h3>On this plate</h3><div class="plate-list">${local
-      .map(([key, outcome]) => {
-        const m = byId.get(key);
-        return `<a href="#model/${m.id}">${art(m)}<b>${esc(m.name)}</b>${badge(outcome)} ${icon('arrow')}</a>`;
-      })
-      .join('')}</div>` : ''}
-    ${published.map(([key, outcome]) => `
+    ${
+      local.length
+        ? `<h3>On this plate</h3><div class="plate-list">${local
+            .map(([key, outcome]) => {
+              const m = byId.get(key);
+              return `<a href="#model/${m.id}">${art(m)}<b>${esc(m.name)}</b>${badge(outcome)} ${icon('arrow')}</a>`;
+            })
+            .join('')}</div>`
+        : ''
+    }
+    ${published
+      .map(
+        ([key, outcome]) => `
       ${credits(sources[key], 'Published design' + (entries.length > 1 ? ' ' + badge(outcome) : ''))}
-      <a class="text-link repeat" href="#requests/${key}">${icon('plus')}Request this model</a>`).join('')}
+      <a class="text-link repeat" href="#requests/${key}">${icon('plus')}Request this model</a>`,
+      )
+      .join('')}
     <div class="actions">${discussion('print-' + p.id, 'Discuss this print')}${permalink}</div>
     </div></section>`;
   if ($('.image-open')) $('.image-open').onclick = () => zoom(media.file, media.caption);
   if ($('video')) loadFilm(media.file, explicit);
 }
 let recheckAccess;
-async function requests(id, status = '') {
+async function canUpgrade(kit, me) {
+  if (!me.signedIn || me.canControl || me.passkey) return false;
+  try {
+    await kit.query(me.canUse ? 'inbox_access' : 'request_access', {});
+    return false;
+  } catch (e) {
+    if (e.status === 403) return false;
+    if (e.status === 401 && e.code === 'passkey') return true;
+    throw e;
+  }
+}
+function passkeyLogin() {
+  location.assign('/_kitshn/login/passkey?next=' + encodeURIComponent('/' + location.hash));
+}
+async function requests(id, status = '', filament) {
   recheckAccess = null;
   title('Print requests');
   active = null;
   if (offline) {
-    const path = requestChoices.has(id) ? 'requests/' + id : 'requests';
+    const path = materials.choices.has(filament)
+      ? requestLink(requestChoices.has(id) ? id : '', materials.choices.get(filament)).slice(1)
+      : requestChoices.has(id)
+        ? 'requests/' + id
+        : 'requests';
     main.innerHTML = `<section class="page request-page"><h1>Print requests</h1>
       <p class="lead">This offline copy is read-only. Sign in with Kitshn on the live site to request a print.</p>
       <div class="actions">${external(archive + '/#' + path, 'Open Print Lab online')}
@@ -316,7 +474,7 @@ async function requests(id, status = '') {
     if (document.hidden) {
       revision++;
       box.hidden = true;
-    } else requests(id);
+    } else requests(id, '', filament);
   };
   if (document.hidden) {
     box.hidden = true;
@@ -330,15 +488,33 @@ async function requests(id, status = '') {
     const kit = await session();
     const me = await kit.me();
     if (ticket !== revision) return;
+    const challenge = await canUpgrade(kit, me);
+    if (ticket !== revision || document.hidden) return;
     if (!me.signedIn || !me.canUse) {
-      box.innerHTML = `<div class="box"><h2>${me.signedIn ? 'Access needed' : 'Sign in to request a print'}</h2>
-       <p>This space is for family and friends with Kitshn use access. Everyone can explore the catalog.</p>
-       <div class="actions"><button class="btn" id="sign">${me.signedIn ? 'Sign out' : 'Sign in with Kitshn'} ${icon('arrow')}</button>
-       <a class="text-link" href="#models">Explore models ${icon('arrow')}</a></div></div>`;
-      $('#sign').onclick = () => (me.signedIn ? kit.logout() : kit.login());
+      box.innerHTML = `<div class="box"><h2>${challenge ? 'Finish signing in' : me.signedIn ? 'Access needed' : 'Sign in to request a print'}</h2>
+       <p>${
+         challenge
+           ? 'Kitshn needs your passkey to open print requests. Your selection will be here when you return.'
+           : me.signedIn
+             ? 'Ask Yarden to add this Kitshn account to family and friends. If he already has, check access again.'
+             : 'Family and friends can send private requests. Everyone can browse models and filaments.'
+       }</p>
+       <div class="actions"><button class="btn" id="sign">${challenge ? 'Continue with passkey' : me.signedIn ? 'Check access again' : 'Sign in with Kitshn'} ${icon('arrow')}</button>
+       ${me.signedIn ? '<button class="link" id="out">Sign out</button>' : `<a class="text-link" href="#models">Explore models ${icon('arrow')}</a>`}</div></div>`;
+      $('#sign').onclick = () => {
+        if (challenge) passkeyLogin();
+        else if (me.signedIn) router();
+        else kit.login();
+      };
+      if (me.signedIn) $('#out').onclick = () => kit.logout();
       return;
     }
     const rows = kit.collection('requests');
+    const [personalFiles, attachments] = await Promise.all([
+      kit.query('my_uploads', {}),
+      kit.query(me.canControl ? 'inbox_files' : 'my_files', {}),
+    ]);
+    if (ticket !== revision || document.hidden) return;
     const entries = me.canControl
       ? (await rows.list({ limit: 100 })).rows.map((r) => ({
           ...r.data,
@@ -355,13 +531,35 @@ async function requests(id, status = '') {
         '<p>Access changed. Reload to continue.</p><button class="link" id="retry">Reload</button>';
       return;
     }
-    box.innerHTML = `<form class="box">
-      <label>Model<select name="model"><option value="">A new idea</option>${[...requestChoices].map(([key, choice]) => `<option value="${key}" ${key === id ? 'selected' : ''}>${esc(choice.label)}</option>`).join('')}</select></label>
-      <label>What do you have in mind?<textarea name="details" required maxlength="1000" placeholder="Tell me about the size, color or use. A model link helps, too."></textarea></label>
+    box.innerHTML = `${challenge ? '<button class="text-link" id="inbox-login">Open the owner inbox with a passkey</button>' : ''}<form class="box">
+      ${choiceMarkup('requested-model', 'Model', 'model')}
+      <div class="request-source"><label>Model link <span><small>Optional</small></span>
+        <input type="url" name="modelUrl" maxlength="1200" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://makerworld.com/…">
+      </label><div id="url-preview"></div></div>
+      ${attachmentMarkup(catalog.fileLimits)}
+      <fieldset id="picker" aria-label="Choose filament"></fieldset>
+      <label>What do you have in mind?<textarea name="details" maxlength="1000" placeholder="Describe your idea or add notes about size, fit or use."></textarea></label>
       <div class="sub">Only you and the archive’s managers can read your request.</div><p role="status">${esc(status)}</p>
       <div class="actions"><button class="btn" type="submit">Send request ${icon('arrow')}</button><button class="link" id="out" type="button">Sign out</button></div></form>
       <h2>${me.canControl ? 'Recent requests' : 'Your requests'}</h2><section id="requests"></section>`;
     $('#out').onclick = () => kit.logout();
+    if (challenge) $('#inbox-login').onclick = passkeyLogin;
+    const modelField = setupChoice('requested-model', 'Model', modelOptions(true), id, true);
+    const filePicker = attachFiles($('form', box), catalog.fileLimits, kit, me, personalFiles.rows);
+    const urlField = $('input[name=modelUrl]', box);
+    urlField.oninput = () => {
+      const link = parseModelLink(urlField.value);
+      urlField.setCustomValidity(
+        urlField.value && !link ? 'Enter a public HTTPS link without login details.' : '',
+      );
+      renderModelLink($('#url-preview', box), link);
+    };
+    const picker = filamentPicker($('#picker'), materials, {
+      initial: filament,
+      request: true,
+      change: (item) => showFitNote(byId.get(modelField.value), item),
+    });
+    modelField.onchange = () => showFitNote(byId.get(modelField.value), picker.current());
     const refresh = (msg) => {
       if (revision === ticket && box.isConnected) requests('', msg);
     };
@@ -398,16 +596,48 @@ async function requests(id, status = '') {
       (data) => {
         const details = data.get('details').trim(),
           model = data.get('model');
-        if (details && (!model || requestChoices.has(model))) return { model, details };
+        const material = filamentFields(picker.current());
+        const url = data.get('modelUrl')?.trim();
+        const source = parseModelLink(url);
+        if (url && !source) return;
+        const files = filePicker.refs();
+        if ((details || model || source || files.file1) && material && (!model || requestChoices.has(model)))
+          return { model, details, ...material, ...(source ? { modelUrl: source.href } : {}), ...files };
       },
       refresh,
+      filePicker.stage,
     );
     for (const row of entries) {
       const article = document.createElement('article'),
         choice = requestChoices.get(row.model);
       article.className = 'post';
       article.innerHTML = `<b>${choice ? `<a href="#${choice.path}">${esc(choice.label)}</a>` : row.model ? 'Unknown model' : 'New idea'}</b>
-      <time>${stamp(row.at)}${me.canControl ? ' · Member ' + esc(row.by) : ''}</time><p>${esc(row.details)}</p>`;
+      <time>${stamp(row.at)}${me.canControl ? ' · Member ' + esc(row.by) : ''}</time>
+      ${
+        row.filament
+          ? `<div class="saved-filament">${icon('reel', 16)} ${esc(row.filament)}${
+              row.supply === 'supply'
+                ? ' · Requester to supply after confirmation'
+                : row.supply === 'review'
+                  ? ' · Check before buying'
+                  : ''
+            }</div>`
+          : ''
+      }
+      ${row.details ? `<p>${esc(row.details)}</p>` : ''}`;
+      const link = parseModelLink(row.modelUrl);
+      if (link) {
+        const card = document.createElement('div');
+        renderModelLink(card, link);
+        article.append(card);
+      }
+      article.insertAdjacentHTML(
+        'beforeend',
+        attachedList(
+          attachments.rows.filter((a) => a.requestId === row.id),
+          me.canControl,
+        ),
+      );
       if (me.canControl) {
         const btn = document.createElement('button');
         btn.className = 'remove';
@@ -496,6 +726,9 @@ main.addEventListener('click', async (e) => {
 });
 function router() {
   revision++;
+  closeChoices(false);
+  activeViewer?.dispose();
+  activeViewer = null;
   recheckAccess = null;
   if (movie) {
     URL.revokeObjectURL(movie);
@@ -514,6 +747,9 @@ function router() {
     case 'prints':
       historyPage();
       break;
+    case 'filaments':
+      filamentPage(id);
+      break;
     case 'model':
       modelPage(byId.get(id));
       break;
@@ -521,11 +757,12 @@ function router() {
       printPage(findPrint(id), media);
       break;
     case 'requests':
-      requests(id);
+      requests(id, '', media);
       break;
     default:
       missing();
   }
+  bindSpins(main);
   for (const link of document.querySelectorAll('nav a,.request')) {
     const key = link.hash.slice(1);
     if ([key, key.slice(0, -1)].includes(view)) link.setAttribute('aria-current', 'page');
@@ -546,6 +783,7 @@ function resume(key) {
 try {
   catalog = await fetch('/catalog.json').then((r) => r.json());
   ({ prints, sources, models } = catalog);
+  materials = indexFilaments(catalog.filaments);
   topics = topicsFor(models, prints);
   const rank = [
     'daybreak',
@@ -560,14 +798,16 @@ try {
   const order = (x) => (rank.includes(x.id) ? rank.indexOf(x.id) : rank.length);
   models = models.map((m) => ({ ...m, status: statusFor(m.id, prints) })).sort((a, b) => order(a) - order(b));
   byId = new Map(models.map((m) => [m.id, m]));
-  requestChoices = new Map(models.map((m) => [
-    m.id,
-    { path: 'model/' + m.id, label: [m.name, m.device, m.variant].join(' · ') },
-  ]));
+  requestChoices = new Map(
+    models.map((m) => [m.id, { path: 'model/' + m.id, label: [m.name, m.device, m.variant].join(' · ') }]),
+  );
   for (const p of prints) {
     for (const key of Object.keys(p.outcomes)) {
       if (!requestChoices.has(key) && sources[key]?.standalone)
-        requestChoices.set(key, { path: 'print/' + p.id, label: sources[key].title + ' · ' + sources[key].by });
+        requestChoices.set(key, {
+          path: 'print/' + p.id,
+          label: sources[key].title + ' · ' + sources[key].by,
+        });
     }
   }
   const key = new URLSearchParams(location.search).get('discuss');

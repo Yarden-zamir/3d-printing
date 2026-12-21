@@ -4,6 +4,7 @@ import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
+const studio = process.argv.includes('--studio');
 const file = (key) => read(resolve('dist/archive', key), 'utf8');
 const mime = {
   '.mp4': 'video/mp4',
@@ -32,6 +33,8 @@ const fontCSS = file('base.css').replace(
 const styles =
   fontCSS +
   file('style.css') +
+  file('picker.css') +
+  file('controls.css') +
   `
   #discuss,.request,[data-topic],[data-copy],a[href^="#requests"]{display:none!important}
   .tools::after{content:'Offline copy';font-weight:550;color:var(--muted);font-size:14px}
@@ -48,15 +51,20 @@ if (
   !app.includes('fetch(localAssets[file])')
 )
   throw Error('Update the offline mapping before packaging');
-const script = `const localAssets=${JSON.stringify(images)};
+const script = `${studio ? read('tools/studio-viewer.js', 'utf8') : ''}
+const localAssets=${JSON.stringify(images)};
 const snapshot=${file('catalog.json')};
 ${file('core.js')}
 ${file('forms.js')}
 ${file('origins.js')}
+${file('filaments.js')}
+${['picker.js', 'orbit.js', 'choices.js', 'files.js', 'request-input.js'].map((name) => file(name).replace(/^import .+;$/gm, '')).join('\n')}
 ${app}`.replaceAll('</script', '<\\/script');
 const license = ['space-grotesk', 'dm-sans'].map((font) => file(font + '-LICENSE.txt')).join('\n');
 const policy =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'";
+  "default-src 'none'; script-src 'unsafe-inline'" +
+  (studio ? ' file:' : '') +
+  "; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'";
 const output = file('index.html')
   .replace(
     /<head>[\s\S]*?<\/head>/,
@@ -69,5 +77,29 @@ const output = file('index.html')
     () => `<!-- ${license.replaceAll('--', '–')} --><script type="module">${script}</script></body>`,
   );
 mkdirSync('.local', { recursive: true });
-write('.local/Print-Lab.html', output);
-console.log(resolve('.local/Print-Lab.html'));
+// Keep the contact sheets out of the JS heap. Each is decoded only when a visitor turns a model.
+const tables = JSON.parse(read('data/turntables.json'));
+const gallery = Object.entries(tables)
+  .map(([name, digest]) => {
+    if (!/^orbit\/[a-z0-9-]+\.webp$/.test(name)) throw Error('Unexpected sheet');
+    const bytes = read('dist/archive/' + name);
+    if (createHash('sha256').update(bytes).digest('hex') !== digest) throw Error('Rebuild before exporting');
+    return `<script id="sheet-${name.slice(6, -5)}" type="application/octet-stream">${bytes.toString('base64')}</script>`;
+  })
+  .join('\n');
+const filename = studio ? '.local/Studio/index.html' : '.local/Print-Lab.html';
+if (studio) {
+  for (const m of JSON.parse(file('catalog.json')).models) {
+    if (
+      !read('.local/Studio/models/' + m.id + '.js', 'utf8').startsWith('window.workshopMesh("' + m.id + '",')
+    )
+      throw Error('Missing private model ' + m.id);
+  }
+}
+write(
+  filename,
+  output
+    .replace('</body>', () => gallery + '</body>')
+    .replace('Offline copy', studio ? 'Private 3D' : 'Offline copy'),
+);
+console.log(resolve(filename));

@@ -535,10 +535,6 @@ main > .comments {
   padding-left: 47px;
   font-weight: 400;
 }
-.filter select {
-  width: 188px;
-  cursor: pointer;
-}
 .states {
   margin: 23px 0 25px;
 }
@@ -774,9 +770,6 @@ dd {
 .box p + .actions {
   margin-top: 24px;
 }
-#access select {
-  width: 100%;
-}
 #access .actions {
   justify-content: space-between;
 }
@@ -957,9 +950,6 @@ iframe {
   .hero .text-link {
     font-size: 0.87rem;
   }
-  .filter select {
-    width: 165px;
-  }
   .print-detail,
   .detail {
     grid-template-columns: 1fr 1.04fr;
@@ -1089,9 +1079,6 @@ iframe {
   .filter {
     flex-wrap: wrap;
     gap: 9px;
-  }
-  .filter select {
-    width: calc(50% - 5px);
   }
   .search {
     flex-basis: 100%;
