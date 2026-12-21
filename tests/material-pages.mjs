@@ -44,6 +44,10 @@ export async function materialPages(browser, base, output) {
     await click('.swatches.named button[aria-label^="Bright Green"]');
     assert.match(await locate('.choice-line').textContent(), /Bright Green/);
     assert.match(await locate('.supply-note').textContent(), /buy him/);
+    await page.fill('.filament-search', 'PLA Basic Gradient Blue');
+    await page.keyboard.press('Enter');
+    assert.match(await locate('.choice-line').textContent(), /Gradient · Blueberry Bubblegum/);
+    assert.match(await locate('.supply-note').textContent(), /buy him/);
     await page.fill('.filament-search', '10903');
     await click('[data-line="GFA00"]');
     assert.match(await locate('.choice-line').textContent(), /Gradient · Pink Citrus/);

@@ -34,7 +34,7 @@ async function fingerprint(data) {
 }
 
 // Private drafts stay in memory. Persist only the recoverable handle and an exact-input check.
-export function wireForm(form, kit, me, name, topic, fields, reload, files) {
+export function wireForm(form, kit, me, name, topic, fields, reload, files, hasSelection) {
   const store = `receipt.${name}.${topic}.${me.leafId}.${me.principalId}`;
   const rows = kit.collection(name);
   const button = $('[type=submit]', form);
@@ -97,6 +97,7 @@ export function wireForm(form, kit, me, name, topic, fields, reload, files) {
     let payload = fields(data);
     const empty =
       !edited &&
+      !hasSelection?.() &&
       ![...data.values()].some((v) => (typeof v === 'string' ? v : v.size)) &&
       !files?.refs().file1;
     if (!payload && mode !== 'check') {

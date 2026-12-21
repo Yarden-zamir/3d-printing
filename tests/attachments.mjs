@@ -151,6 +151,24 @@ export async function attachmentRecovery(browser, base) {
   });
   try {
     await page.goto(base + '/#requests');
+    // Follow a filament-only link while the preceding request still has a receipt.
+    await page.locator('textarea').fill('Prior request');
+    await page.route(
+      '**/_kitshn/recovery/create/requests',
+      async (route) => {
+        const result = await route.fetch();
+        assert.equal(result.status(), 201);
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await button.click();
+    await page.locator('[data-check]:enabled').waitFor();
+    await page.goto(base + '/#requests/idea/53200');
+    await hint('new draft is still here');
+    assert.match(await page.locator('.choice-line').innerText(), /TPU for AMS · Red/);
+    assert.equal(submissions, 1);
+    submissions = 0;
     await page.locator('textarea').fill('Keep my draft');
     await files.setInputFiles({ ...tiny(1), name: 'x'.repeat(125) + '.stl' });
     await page.locator('.file-error').filter({ hasText: '128 characters' }).waitFor();

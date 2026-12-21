@@ -181,6 +181,14 @@ export async function testOrbit(browser, base, output) {
     await mobile.screenshot({ path: join(output, 'orbit-touch.png'), scale: 'css' });
     await mobile.locator('[data-free]').tap();
     assert.equal(await mobile.locator('dialog[open]').count(), 0);
+    await mobile.setViewportSize({ width: 740, height: 380 });
+    const normal = await mobile.locator('#zoom').boundingBox();
+    await mobile.locator('[data-wide]').tap();
+    const wider = await mobile.locator('#zoom').boundingBox();
+    assert.ok(wider.height > normal.height && wider.height < 380);
+    assert.equal(await mobile.locator('dialog[open]').count(), 0);
+    await mobile.locator('[data-wide]').tap();
+    assert.equal((await mobile.locator('#zoom').boundingBox()).height, normal.height);
     assert.deepEqual(errors, []);
     console.log('Emulated phone swipe, vertical page scroll, tap, two-finger pinch and preset views passed.');
   } finally {

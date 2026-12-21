@@ -611,6 +611,7 @@ async function requests(id, status = '', filament) {
       },
       refresh,
       filePicker,
+      () => picker.current() !== materials.automatic,
     );
     for (const row of entries) {
       const article = document.createElement('article'),

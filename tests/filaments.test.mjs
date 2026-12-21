@@ -6,6 +6,7 @@ import {
   customMaterial,
   filamentFields,
   findLines,
+  matchingShades,
   pickVariant,
   supplyFor,
   supplyMessage,
@@ -40,7 +41,9 @@ test('every Studio color and public product name resolves to a Bambu family', ()
     ['PLA Silk Multi-Color', 'PLA Silk Multi-Color'],
   ]) {
     const match = findLines(inventory, 'bambu', q)[0];
-    assert.equal(pickVariant(match, q).name, expected);
+    const shades = matchingShades(match, q);
+    assert.ok(shades.length > 1 && shades.every((s) => s.name === expected));
+    assert.equal(pickVariant(match, q), null);
   }
 });
 test('a partial color matches a specific shade or waits for a selection', () => {
@@ -50,6 +53,9 @@ test('a partial color matches a specific shade or waits for a selection', () => 
   assert.equal(pickVariant(line, 'PLA Basic green'), null);
   assert.equal(pickVariant(line, 'PLA Basic Bambu Green').color, 'Bambu Green');
   assert.equal(pickVariant(line, 'PLA Basic Blue').id, '10601');
+  assert.equal(pickVariant(line, 'PLA Basic Gra'), null);
+  assert.equal(pickVariant(line, 'PLA Basic Gradient Blue').id, '10905');
+  assert.equal(findLines(inventory, 'bambu', 'PLA Basic Gradient Cobalt').length, 0);
   for (const name of [
     'Bambu Lab PETG HF · White',
     'Bambu Lab PETG HF White',

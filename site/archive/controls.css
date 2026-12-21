@@ -136,7 +136,7 @@
   position: relative;
 }
 .model-full.orbit-surface {
-  height: clamp(340px, min(49vw, 59dvh), 680px);
+  height: min(59dvh, clamp(340px, 49vw, 680px));
   touch-action: pan-y pinch-zoom;
   border: 1px solid #deddd6;
 }
@@ -193,6 +193,11 @@
 .touch-instructions {
   display: none;
 }
+@media (max-height: 640px) {
+  .model-panel {
+    position: static;
+  }
+}
 @media (pointer: coarse), (max-width: 770px) {
   .viewer-box [data-free],
   .touch-instructions {
@@ -205,7 +210,7 @@
     position: static;
   }
   .model-full.orbit-surface {
-    height: clamp(270px, 88vw, 415px);
+    height: min(57dvh, clamp(270px, 88vw, 415px));
   }
   .detail.wide-model .orbit-surface {
     height: min(70dvh, 155vw);

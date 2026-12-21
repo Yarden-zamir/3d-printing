@@ -96,30 +96,33 @@ export function indexFilaments(data) {
     lines.push({ id, name, group, bucket: 'common', variants: [...new Set(variants)] });
   }
   for (const f of lines) {
+    // Product labels such as Gradient describe only specific variants of a Studio family.
+    const labels = [...(f.aliases || []), ...(f.products || []).map(([label]) => label)];
+    const effect = (label) => /gradient|(?:multi|dual)[ -]color/i.test(label);
+    const effects = labels.filter(effect).join(' ');
     f.familyTerms = norm(
       [
         f.brand,
         f.name,
         f.group,
         f.id,
-        ...(f.aliases || []),
-        ...(f.products || []).map(([label]) => label),
+        ...labels.filter((label) => !effect(label)),
         /-CF$/.test(f.name) ? 'carbon fiber fibre' : '',
         /-GF$/.test(f.name) ? 'glass fiber fibre' : '',
         /^PA/.test(f.name) ? 'nylon' : '',
         f.issue,
-        ...f.variants.flatMap((v) => [v.brand, v.name]),
       ].join(' '),
     );
-    f.terms = f.familyTerms + ' ' + norm(f.variants.flatMap((v) => [v.color, v.id]).join(' '));
+    f.shadeTerms = f.variants.map((v) =>
+      norm([v.brand, v.name, v.color, v.id, v.paints.length > 1 ? effects : ''].join(' ')),
+    );
   }
   return { choices, labels, lines, stock, automatic, custom };
 }
 
 export function findLines(index, bucket, query) {
-  const words = norm(query).split(' ').filter(Boolean);
   return index.lines.filter(
-    (line) => (!bucket || line.bucket === bucket) && words.every((word) => line.terms.includes(word)),
+    (line) => (!bucket || line.bucket === bucket) && matchingShades(line, query).length,
   );
 }
 
@@ -128,10 +131,7 @@ export function matchingShades(line, query) {
     .split(' ')
     .filter((w) => w && !line.familyTerms.includes(w));
   if (!words.length) return line.variants;
-  return line.variants.filter((v) => {
-    const color = norm([v.color, v.id].join(' '));
-    return words.every((word) => color.includes(word));
-  });
+  return line.variants.filter((_, i) => words.every((word) => line.shadeTerms[i].includes(word)));
 }
 
 export function pickVariant(line, query) {
@@ -145,10 +145,6 @@ export function pickVariant(line, query) {
   if (byColor[0]) return byColor[0];
   // A search such as "PLA Basic green" needs an explicit shade, even with another color in stock.
   if (matches !== line.variants) return null;
-  if (/gradient|multi color|dual color/.test(term)) {
-    const effect = line.variants.find((v) => v.paints.length > 1);
-    if (effect) return effect;
-  }
   return line.variants.find((v) => v.stock) || line.variants[0];
 }
 
