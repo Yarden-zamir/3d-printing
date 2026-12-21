@@ -59,6 +59,33 @@ function stockCard(s) {
 export function shelfMarkup(index) {
   return `<div class="shelf">${index.stock.map(stockCard).join('')}</div>`;
 }
+// Only choices with a swatch can recolor a preview. Keep exact stock matches first.
+export function previewFilaments(index) {
+  const options = [
+    {
+      id: 'auto',
+      name: 'Original colors',
+      note: 'Reset all previews',
+      preview: mark(
+        index.stock.map((s) => s.paints[0]),
+        22,
+      ),
+    },
+  ];
+  const shades = new Set([...index.stock, ...index.choices.values()]);
+  for (const item of shades) {
+    if (!item.paints.length) continue;
+    const code = /^\d{5}$/.test(item.id) ? item.id : '';
+    options.push({
+      id: item.id,
+      name: item.name + ' · ' + item.color,
+      note: [item.stock ? 'On hand' : '', item.brand || 'Common', code].filter(Boolean).join(' · '),
+      terms: item.group,
+      preview: mark(item.paints, 22),
+    });
+  }
+  return options;
+}
 // One picker for the public catalog, a model page and the signed-in request form.
 // A free-text name is entered only inside the private request form.
 export function filamentPicker(root, index, { initial, page = false, request = false, change }) {

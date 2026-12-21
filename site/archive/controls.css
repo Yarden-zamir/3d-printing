@@ -720,3 +720,111 @@ a.file-summary:hover {
 .detail:has(.model-panel) .copy {
   align-self: start;
 }
+
+/* A small turn follows the page without loading meshes just to scroll the grid. */
+@keyframes scroll-turn {
+  from {
+    rotate: -5deg;
+  }
+  to {
+    rotate: 5deg;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .art[data-spin] {
+      view-timeline-name: --card-turn;
+    }
+    .art[data-spin] .orbit-frame {
+      animation: scroll-turn linear both;
+      animation-timeline: --card-turn;
+    }
+  }
+}
+
+.filter [data-picker='catalog-filament'] {
+  width: clamp(222px, 22vw, 310px);
+}
+.filter [data-picker='catalog-filament'] .choice-panel {
+  width: min(375px, 90vw);
+}
+.filter .choice-button .option-copy small {
+  display: none;
+}
+.filter .choice-button .option-copy b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filter .choice-button svg,
+.filter .paint {
+  flex-shrink: 0;
+}
+@media (max-width: 970px) {
+  .filter {
+    flex-wrap: wrap;
+  }
+  .filter .search {
+    flex-basis: 100%;
+  }
+  .filter .choice-field {
+    flex: 1;
+  }
+  .filter [data-picker='catalog-filament'] {
+    flex: 1.5;
+  }
+  .filter [data-picker='device'] .choice-panel {
+    right: auto;
+    left: 0;
+  }
+}
+@media (max-width: 660px) {
+  .filter [data-picker='catalog-filament'] {
+    flex: 0 0 100%;
+  }
+  .filter [data-picker='catalog-filament'] .choice-panel {
+    width: 100%;
+  }
+}
+.request-login h2 {
+  margin: 0 0 10px;
+}
+.request-login p {
+  line-height: 1.55;
+}
+.request-selection {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.request-selection .art {
+  flex-shrink: 0;
+  background: var(--paper);
+  width: 58px;
+  height: 72px;
+  border-radius: 12px;
+}
+.request-selection p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 580px) {
+  .request-page:has(.request-login) .lead {
+    display: none;
+  }
+  .request-login {
+    margin-top: 16px;
+  }
+  .request-login .btn {
+    width: 100%;
+  }
+  #access .request-login .actions {
+    justify-content: center;
+  }
+}

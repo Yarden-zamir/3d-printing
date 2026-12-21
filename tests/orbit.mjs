@@ -82,7 +82,22 @@ export async function testOrbit(browser, base, output) {
     const animation = () =>
       page.locator(first + ' .model-pose').evaluate((el) => getComputedStyle(el).animationName);
     assert.equal(await animation(), 'breathe');
+    const roll = () => page.locator(first + ' canvas').evaluate((el) => getComputedStyle(el).rotate);
+    const openingRoll = await roll();
+    await page.mouse.wheel(0, 225);
+    await page.waitForFunction(
+      ([selector, angle]) =>
+        scrollY > 150 &&
+        Math.abs(
+          parseFloat(getComputedStyle(document.querySelector(selector + ' canvas')).rotate) -
+            parseFloat(angle),
+        ) > 1,
+      [first, openingRoll],
+    );
+    assert.equal(loaded.length, 0);
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await roll(), 'none');
     assert.equal(await animation(), 'none');
     // Hold the first sheet until the next frame. The opening image must stay visible throughout.
     await page.route(
@@ -100,7 +115,7 @@ export async function testOrbit(browser, base, output) {
       { times: 1 },
     );
     await firstTurn(page, first);
-    await page.locator(first+'.mesh-fallback').waitFor();
+    await page.locator(first + '.mesh-fallback').waitFor();
     await page.locator(first).hover();
     await page.mouse.wheel(120, 0);
     await page.waitForFunction((s) => document.querySelector(s).dataset.frame !== 'spin-3', first);

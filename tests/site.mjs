@@ -6,8 +6,16 @@ import { testOrbit } from './orbit.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, existsSync } from 'node:fs';
-import { join, resolve, extname, sep } from 'node:path';
+import {
+  mkdirSync,
+  readFileSync,
+  existsSync,
+  mkdtempSync,
+  copyFileSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs';
+import { join, resolve, extname, sep, dirname } from 'node:path';
 import { once } from 'node:events';
 import { chromium } from 'playwright';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -35,7 +43,7 @@ const types = {
   '.jpg': 'image/jpeg',
   '.json': 'application/json',
 };
-async function start(app, identity) {
+async function start(app, identity, cwd) {
   const root = resolve('.local/preview', app);
   const upstream = createServer((req, res) => {
     const path = new URL(req.url, 'http://test').pathname;
@@ -59,7 +67,7 @@ async function start(app, identity) {
       '--upstream',
       'http://127.0.0.1:' + upstream.address().port,
     ],
-    { env: { ...process.env, KITSHN_TRY_AS: identity }, stdio: ['ignore', 'pipe', 'pipe'] },
+    { cwd, env: { ...process.env, KITSHN_TRY_AS: identity }, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   let log = '';
   child.stdout.on('data', (s) => (log += s));
@@ -80,6 +88,51 @@ async function start(app, identity) {
   }
   await stop();
   throw Error('Local Kitshn did not start. ' + log.slice(-1000));
+}
+// Check the actual recipe against the local Kitshn runtime without filling a 512 MiB store.
+async function checkUploadBudget() {
+  const dir = mkdtempSync(resolve('.local/quota-'));
+  let close;
+  try {
+    for (const file of [
+      'kitshn.recipe.ts',
+      'tools/attachment-queries.js',
+      'site/shared/core.js',
+      'data/cases.json',
+      'data/studies.json',
+      'data/prints.json',
+    ]) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      copyFileSync(file, join(dir, file));
+    }
+    const limits = JSON.parse(readFileSync('data/file-limits.json'));
+    writeFileSync(
+      join(dir, 'data/file-limits.json'),
+      JSON.stringify({ ...limits, perFileBytes: 10, siteBytes: 16 }),
+    );
+    close = await start('archive', 'use', dir);
+    const origin = base('archive');
+    const upload = (bytes) =>
+      fetch(origin + '/_kitshn/uploads', {
+        method: 'POST',
+        headers: {
+          origin,
+          'x-kitshn-filename': 'sample.stl',
+          'x-kitshn-requested': '1',
+          'content-type': 'application/octet-stream',
+        },
+        body: Buffer.alloc(bytes),
+      });
+    assert.ok((await upload(10)).ok);
+    assert.ok((await upload(6)).ok);
+    const over = await upload(1);
+    assert.equal(over.status, 413);
+    assert.equal((await over.json()).error.code, 'too-large');
+    console.log('The shared upload cap accepts its exact limit and refuses the next byte.');
+  } finally {
+    await close?.();
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 async function api(app, method, path, data, noToken = false) {
   const url = base(app);
@@ -388,7 +441,27 @@ async function browserChecks(browser, role) {
     } else {
       await page.locator('#sign').waitFor();
       assert.equal(await page.locator('form').count(), 0);
-      await shot('guest-requests');
+      await go('requests/daybreak/10601');
+      await page.locator('.request-selection').waitFor();
+      assert.match(await page.locator('.request-selection').innerText(), /Daybreak[\s\S]*PLA Basic · Blue/);
+      assert.doesNotMatch(await page.locator('#access').innerText(), /family and friends/i);
+      await page.locator('.request-selection .view-ready').waitFor();
+      await shot(role + '-guest-requests');
+      if (role === 'anonymous') {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await shot('guest-small');
+        await page.route('**/_kitshn/me', async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({
+            response,
+            json: { ...(await response.json()), signedIn: false, canUse: true },
+          });
+        });
+        await page.reload();
+        await page.getByText('Sign-in unavailable', { exact: true }).waitFor();
+        assert.equal(await page.getByText('Sign in with Kitshn', { exact: false }).count(), 0);
+        assert.equal(await page.locator('form').count(), 0);
+      }
     }
     assert.deepEqual(
       errors.filter(
@@ -422,6 +495,7 @@ async function browserChecks(browser, role) {
   }
 }
 const run = async (role) => {
+  if (role === 'quota') return checkUploadBudget();
   const stop = [];
   try {
     if (['filaments', 'passkey', 'files', 'file-recovery', 'downloads', 'orbit', 'three'].includes(role)) {
@@ -520,6 +594,7 @@ const roles =
         'passkey',
         'files',
         'file-recovery',
+        'quota',
         'downloads',
         'orbit',
         'three',

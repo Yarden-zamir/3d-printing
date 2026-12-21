@@ -2,7 +2,7 @@ import { result, statusFor, fullDate, elapsed, matches, topicsFor } from './core
 import { session, $, esc, stamp, wireForm, removeButton, notice, sameWriter } from './forms.js';
 import { archive, comments } from './origins.js';
 import { indexFilaments, filamentFields } from './filaments.js';
-import { filamentPicker, shelfMarkup } from './picker.js';
+import { filamentPicker, shelfMarkup, previewFilaments } from './picker.js';
 import { bindSpins, modelInspector, spinColor } from './orbit.js';
 import { choiceMarkup, setupChoice, closeChoices } from './choices.js';
 import { parseModelLink, renderModelLink } from './request-input.js';
@@ -38,6 +38,7 @@ let active = 'home',
   label = 'Overview',
   revision = 0,
   movie = null,
+  catalogPaint = 'auto',
   filterState = { query: '', device: '', state: '', series: '' };
 const title = (text) => {
   label = text;
@@ -255,9 +256,30 @@ function list() {
     <div class="filter">
       <label class="search">${icon('find', 20)}<input type="search" aria-label="Search models" placeholder="Search designs, devices, themes…" value="${esc(f.query)}"></label>
       ${choiceMarkup('device', 'Object type')}${choiceMarkup('series', 'Series')}
+      ${choiceMarkup('catalog-filament', 'Preview filament')}
     </div>
     <div class="states"><div class="pills">${['', 'printed', 'failed', 'unprinted'].map((v) => `<button data-state="${v}" aria-pressed="${v === f.state}">${v ? badge(v) : 'All'}</button>`).join('')}</div><small id="counter" aria-live="polite"></small></div>
     <div class="grid" id="results"></div></section>`;
+  const paint = setupChoice(
+    'catalog-filament',
+    'Preview filament',
+    previewFilaments(materials),
+    catalogPaint,
+  );
+  function paintCards() {
+    const item = materials.choices.get(catalogPaint);
+    for (const surface of main.querySelectorAll('#results [data-spin]')) {
+      if (surface.dataset.paint === catalogPaint) continue;
+      surface.dataset.paint = catalogPaint;
+      const suffix = catalogPaint === 'auto' ? '' : '/' + catalogPaint;
+      surface.closest('a').href = '#model/' + surface.dataset.spin + suffix;
+      spinColor(surface, item);
+    }
+  }
+  paint.onchange = () => {
+    catalogPaint = paint.value;
+    paintCards();
+  };
   function update() {
     const found = models.filter(
       (m) => matches(m, f.query, f.device, f.state) && (!f.series || m.series === f.series),
@@ -281,6 +303,7 @@ function list() {
       results.innerHTML = `<div class="empty"><h3>No matching models</h3><button class="link" id="reset">Clear filters</button></div>`;
     }
     bindSpins(results, byId);
+    paintCards();
     if ($('#reset'))
       $('#reset').onclick = () => {
         filterState = { query: '', device: '', state: '', series: '' };
@@ -335,7 +358,7 @@ function credits(source, heading = 'Design source') {
   return `<div class="source"><h3>${heading}</h3><strong>${external(source.url, source.title)}</strong>
     <p>${esc(source.by)} · ${external(source.licenseUrl || source.url, source.license)}</p>${note ? `<p>${note}</p>` : ''}</div>`;
 }
-function modelPage(m) {
+function modelPage(m, filament) {
   if (!m) return missing();
   title(m.name + ' · ' + m.variant);
   active = 'model-' + m.id;
@@ -372,6 +395,7 @@ function modelPage(m) {
   ${related.length ? `<section class="block"><div class="heading"><h2>Related models</h2></div><div class="grid">${related.map(tile).join('')}</div></section>` : ''}`;
   activeViewer = modelInspector($('#zoom'), m);
   filamentPicker($('#picker'), materials, {
+    initial: materials.choices.get(filament)?.paints.length ? filament : undefined,
     change: (item) => {
       activeViewer.paint(item || materials.automatic);
       showFitNote(m, item);
@@ -490,8 +514,8 @@ async function requests(id, status = '', filament) {
     return;
   }
   const ticket = ++revision;
-  main.innerHTML = `<section class="page request-page"><p class="kicker">Family and friends</p><h1>Print requests</h1>
-   <p class="lead">Suggest a model or describe something new. Yarden reviews each request before printing.</p>
+  main.innerHTML = `<section class="page request-page"><p class="kicker">Open to all Kitshn members</p><h1>Print requests</h1>
+   <p class="lead">Choose a model, share a link or describe your idea. Yarden reviews each request before printing.</p>
    <div id="access"><p role="status">Checking access…</p></div></section>`;
   const box = $('#access');
   // Invalidate an unfinished history request before a hidden tab can change identity.
@@ -517,19 +541,40 @@ async function requests(id, status = '', filament) {
     const challenge = await canUpgrade(kit, me);
     if (ticket !== revision || document.hidden) return;
     if (!me.signedIn || !me.canUse) {
-      box.innerHTML = `<div class="box"><h2>${challenge ? 'Finish signing in' : me.signedIn ? 'Access needed' : 'Sign in to request a print'}</h2>
+      // When everyone holds use, Kitshn has no sign-in app and /login returns here unsigned.
+      const unavailable = !me.signedIn && me.canUse;
+      const chosen = requestChoices.get(id);
+      const spool = materials.choices.get(filament);
+      const model = byId.get(id);
+      const thumb = model
+        ? `<span class="art" data-spin="${model.id}">${interactiveArt(model)}</span>`
+        : icon('box', 28);
+      const selection =
+        chosen || spool
+          ? `<div class="request-selection">
+        ${thumb}
+        <div><b>${esc(chosen?.label || 'A new idea')}</b>${spool ? '<p>' + esc(spool.label) + '</p>' : ''}</div>
+      </div>`
+          : '';
+      box.innerHTML = `<div class="box request-login">${selection}<h2>${unavailable ? 'Sign-in unavailable' : challenge ? 'Finish signing in' : me.signedIn ? 'Access needed' : 'Sign in to continue'}</h2>
        <p>${
-         challenge
-           ? 'Kitshn needs your passkey to open print requests. Your selection will be here when you return.'
-           : me.signedIn
-             ? 'Ask Yarden to add this Kitshn account to family and friends. If he already has, check access again.'
-             : 'Family and friends can send private requests. Everyone can browse models and filaments.'
+         unavailable
+           ? 'Print Lab cannot sign you in right now. Check again later to send a private request.'
+           : challenge
+             ? 'Kitshn needs your passkey to open print requests. Your selection will be here when you return.'
+             : me.signedIn
+               ? 'You are signed in, but Kitshn has not enabled requests for this account. Check again or sign out to use another account.'
+               : 'Use your Kitshn email at Cloudflare Access. You’ll return here to finish your request.'
        }</p>
-       <div class="actions"><button class="btn" id="sign">${challenge ? 'Continue with passkey' : me.signedIn ? 'Check access again' : 'Sign in with Kitshn'} ${icon('arrow')}</button>
+       <div class="actions"><button class="btn" id="sign">${challenge ? 'Continue with passkey' : me.signedIn || unavailable ? 'Check access again' : 'Sign in with Kitshn'} ${icon('arrow')}</button>
        ${me.signedIn ? '<button class="link" id="out">Sign out</button>' : `<a class="text-link" href="#models">Explore models ${icon('arrow')}</a>`}</div></div>`;
+      if (model) {
+        bindSpins(box, byId);
+        spinColor($('[data-spin]', box), spool);
+      }
       $('#sign').onclick = () => {
         if (challenge) passkeyLogin();
-        else if (me.signedIn) router();
+        else if (me.signedIn || unavailable) router();
         else kit.login();
       };
       if (me.signedIn) $('#out').onclick = () => kit.logout();
@@ -778,7 +823,7 @@ function router() {
       filamentPage(id);
       break;
     case 'model':
-      modelPage(byId.get(id));
+      modelPage(byId.get(id), media);
       break;
     case 'print':
       printPage(findPrint(id), media);

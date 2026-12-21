@@ -1,6 +1,6 @@
 # Interactive previews
 
-Drag, swipe or scroll sideways over a preview to rotate it. Click or tap the preview to open the model at that angle. Vertical swipes still scroll the page. Opening a model shows six views, spin, lighting, zoom and reset directly on the page. The expand button widens the viewer in place. Use **Free orbit** on touchscreens to tilt, pinch and pan. A keyboard user can focus the model and use arrows, plus, minus and zero. The subtle idle movement follows reduced-motion preferences.
+Drag, swipe or scroll sideways over a preview to rotate it. Click or tap the preview to open the model at that angle. Vertical swipes still scroll the page. Opening a model shows six views, spin, lighting, zoom and reset directly on the page. The expand button widens the viewer in place. Use **Free orbit** on touchscreens to tilt, pinch and pan. A keyboard user can focus the model and use arrows, plus, minus and zero. As cards cross the viewport, they turn gently with the scroll on browsers that support scroll timelines. Reduced motion disables both this effect and the idle movement. Scrolling alone never downloads a 3D model.
 
 ## What goes online
 

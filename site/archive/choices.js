@@ -27,12 +27,13 @@ document.addEventListener('pointerdown', (e) => {
 });
 export function setupChoice(id, title, items, selected, visual = false) {
   const field = document.getElementById(id);
+  const filament = id === 'catalog-filament';
   const button = field.nextElementSibling;
-  const label = (item) => `${item.preview || ''}<span class="option-copy">
-    <b>${esc(item.name)}</b>${item.note ? `<small>${esc(item.note)}</small>` : ''}</span>`;
+  const label = (item, trigger = false) => `${item.preview || ''}<span class="option-copy">
+    <b>${esc(trigger && filament && item.id === 'auto' ? 'Preview filament' : item.name)}</b>${item.note ? `<small>${esc(item.note)}</small>` : ''}</span>`;
   function choose(item) {
     field.value = item.id;
-    $('span', button).innerHTML = label(item);
+    $('span', button).innerHTML = label(item, true);
     button.setAttribute('aria-label', title + ' · ' + item.name + (item.note ? ' · ' + item.note : ''));
   }
   choose(items.find((item) => item.id === selected) || items[0]);
@@ -48,7 +49,7 @@ export function setupChoice(id, title, items, selected, visual = false) {
     panel.setAttribute('aria-labelledby', 'pick-heading');
     panel.innerHTML = `<div class="pick-title"><h2 id="pick-heading">${visual ? 'Find a model' : esc(title)}</h2>
       <button type="button" class="round" aria-label="Close picker">×</button></div>
-      <input type="search" class="choice-search" placeholder="${visual ? 'Search name, device or series' : 'Filter options'}" aria-label="Search ${esc(title)}"
+      <input type="search" class="choice-search" placeholder="${visual ? 'Search name, device or series' : filament ? 'Search material, color or code' : 'Filter options'}" aria-label="Search ${esc(title)}"
         role="combobox" aria-autocomplete="list" autocomplete="off" aria-expanded="true" aria-controls="pick-results">
       ${visual ? '<div class="pick-sections" aria-label="Model group" role="group"><button type="button" data-scope="">All</button><button type="button" data-scope="cases">Cases</button><button type="button" data-scope="parts">Parts</button><button type="button" data-scope="printed">Printed</button></div>' : ''}
       <div class="choice-results" id="pick-results" role="listbox" aria-label="${esc(title)}"></div>
@@ -88,7 +89,7 @@ export function setupChoice(id, title, items, selected, visual = false) {
         b.setAttribute('aria-pressed', String(scope === b.dataset.scope));
       $('[role=status]', panel).textContent = results.length + ' of ' + items.length;
       list.scrollTop = 0;
-      focusAt(initial ? results.findIndex((item) => item.id === field.value) : 0, true);
+      focusAt(initial && !filament ? results.findIndex((item) => item.id === field.value) : 0, true);
     }
     function commit(index) {
       if (!results[index] || !button.isConnected || field.disabled) return;

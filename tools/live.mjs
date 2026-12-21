@@ -41,10 +41,11 @@ async function check(name) {
   assert.equal(who.signedIn, false);
   assert.equal(who.canView, true);
   assert.equal(who.canUse, false);
-  const login = await get('/_kitshn/login?next=%2F');
+  const next = name === 'comments' ? '/' : '/#requests/daybreak/10601';
+  const login = await get('/_kitshn/login?next=' + encodeURIComponent(next));
   assert.ok([301, 302, 303, 307, 308].includes(login.status));
   const location = new URL(login.headers.get('location'), host);
-  assert.ok(location.pathname !== '/' || location.origin !== host, 'Login handoff missing');
+  assert.notEqual(location.href, new URL(next, host).href, 'Login loops back to the signed-out page');
   const path = name === 'comments' ? 'conversation' : 'mine';
   const params = name === 'comments' ? { topic: 'home', before: Number.MAX_SAFE_INTEGER, tie: 'z' } : {};
   const read = await get('/_kitshn/query/' + path, {

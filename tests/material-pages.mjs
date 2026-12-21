@@ -19,6 +19,41 @@ export async function materialPages(browser, base, output) {
     await page.screenshot({ path: join(output, 'filaments-' + tag + '.png'), fullPage: true });
   };
   try {
+    await page.goto(base + '/#models');
+    const card = '[data-spin="daybreak"]';
+    await locate(card + ' canvas').waitFor();
+    const total = await locate('#results .model').count();
+    const choose = async (query) => {
+      await click('[data-picker="catalog-filament"] .choice-button');
+      await page.fill('.choice-search', query);
+      await page.locator('.choice-search').press('Enter');
+    };
+    await choose('10601');
+    assert.equal(await locate('#results .model[href$="/10601"]').count(), total);
+    assert.ok((await locate('#results canvas').count()) < total);
+    const blue = (selector) =>
+      page.waitForFunction((sel) => {
+        const c = document.querySelector(sel + ' canvas');
+        if (!c) return false;
+        const [r, , b] = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
+        return b > r + 40;
+      }, selector);
+    await blue(card);
+    await page.fill('.search input', 'assembly line');
+    await blue('[data-spin="assembly-line"]');
+    await page.fill('.search input', '');
+    await blue(card);
+    await click(card);
+    await blue('#zoom');
+    assert.equal(await locate('#request-model').getAttribute('href'), '#requests/daybreak/10601');
+    await click('#request-model');
+    await locate('form').waitFor();
+    assert.match(await locate('.choice-line').textContent(), /PLA Basic · Blue/);
+    await click('nav [href="#models"]');
+    assert.equal(await locate('#catalog-filament').inputValue(), '10601');
+    await choose('original colors');
+    assert.equal(await locate('#results .model[href$="/10601"]').count(), 0);
+    assert.equal(await locate('#catalog-filament').inputValue(), 'auto');
     await page.goto(base + '/#filaments');
     await locate('.sample .view-ready canvas').waitFor();
     assert.equal(await locate('.stock-card').count(), 3);

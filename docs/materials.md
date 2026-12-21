@@ -10,6 +10,8 @@ A named grade and color match stock exactly. Generic PLA, PETG or TPU can sugges
 
 ## Catalog
 
+In the [model catalog](https://prints.yarden-zamir.com/#models), **Preview filament** recolors every card. On-hand spools appear first. Search for a color, material or code. Opening a model carries that choice through to the request form. **Original colors** restores the individual previews. Only filaments with a known color appear in this picker.
+
 Search by material, shade or color code. A partial shade like “PLA Basic cobalt” finds Cobalt Blue. If multiple shades fit, choose one by name. On the request form, typing an exact catalog label under **By name** shows the same availability and compatibility advice.
 
 The 21 December 2026 snapshot covers 51 Bambu Studio families, 342 color codes, 45 retail labels and 33 common or generic options. The [family data](../data/filaments.json) retain exact Bambu product links and aliases. The nine regional storefronts checked were US, EU, UK, Australia, Canada, Asia, Mexico, Japan and Korea. Some grades are legacy or region-specific. For other materials choose **By name** on the private form.

@@ -32,6 +32,7 @@ export async function attachmentChecks(browser, base, output, owner) {
   try {
     await page.goto(base + '/#requests');
     await details.waitFor();
+    assert.match(await locate('.attachments').innerText(),/512 MiB across all requests/);
     assert.equal(await locate('select').count(), 0);
     await locate('[data-picker="requested-model"] button').click();
     assert.equal(await locate('form .choice-panel').count(), 1);

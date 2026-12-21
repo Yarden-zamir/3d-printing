@@ -78,5 +78,6 @@ test('model attachment formats and exact limits', () => {
   for (const size of [0, limits.perFileBytes + 1]) assert.ok(fileProblem({ name: 'ok.stl', size }, limits));
   assert.equal(limits.perRequest, 3);
   assert.equal(limits.perPerson, 4);
+  assert.equal(limits.siteBytes, 512 * 1024 * 1024);
   assert.equal(limits.perFileBytes, 25 * 1024 * 1024);
 });

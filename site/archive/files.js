@@ -23,7 +23,7 @@ export function attachmentMarkup(limits) {
     <small class="file-count"></small>
     <p class="file-error" aria-live="polite"></p>
     <div class="loose-files"></div>
-    <small>Only Print Lab managers can download stored files. Files upload when you send the request.</small>
+    <small>Files upload when you send the request. Only Print Lab managers can download them. Print Lab stores up to ${limits.siteBytes / mb} MiB across all requests.</small>
   </fieldset>`;
 }
 

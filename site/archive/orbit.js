@@ -509,22 +509,27 @@ export function bindSpins(container, byId) {
     if (link) link.draggable = false;
     link?.addEventListener('click', (event) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const canvas = $('canvas', surface);
       openedCard = {
         id: surface.dataset.spin,
         yaw: state.yaw,
         featured: surface.classList.contains('stage'),
-        canvas: $('canvas', surface),
+        canvas,
+        roll: canvas && getComputedStyle(canvas).rotate,
       };
     });
+    let repaint = false;
     shown.set(surface, {
       start() {
-        if (!surface.classList.contains('view-ready')) view.schedule();
+        if (repaint || !surface.classList.contains('view-ready')) view.schedule();
+        repaint = false;
       },
       suspend: view.suspend,
       dispose: view.dispose,
       paint(item) {
         setPaint(surface, state, item);
-        view.schedule();
+        repaint = !surface.classList.contains('in-view');
+        if (!repaint) view.schedule();
       },
     });
   }
@@ -540,6 +545,12 @@ export function modelInspector(surface, model) {
   let previous;
   if (openedCard?.id === model.id) {
     if (!window.openWorkshopMesh) previous = openedCard.canvas;
+    if (previous && openedCard.roll && openedCard.roll !== 'none') {
+      previous.animate([{ rotate: openedCard.roll }, { rotate: '0deg' }], {
+        duration: 220,
+        easing: 'ease-out',
+      });
+    }
     state.yaw = openedCard.yaw;
     surface.classList.toggle('featured', openedCard.featured);
   }

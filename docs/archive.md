@@ -41,11 +41,11 @@ Link cards preserve the original URL. Sketchfab, Tinkercad and Printables load i
 
 ## Permissions
 
-Print Lab is in the **Family and friends (public)** Room. The approved move preserved the direct card Wires. Public visitors have view. Only the **family and friends (public)** group and existing controllers should have write access. A signed-in member with use can submit requests and see their own records. Controllers can see the inbox. If Kitshn signals a passkey upgrade, the request page offers it without fetching protected rows before authorization.
+Print Lab is in the **Family and friends (public)** Room. The **Everyone** grant allows public viewing. The direct **People** grant gives current and future Kitshn people use on Print Lab only. They can submit private requests and see their own records. No group membership is required beyond a registered Kitshn person identity. Controllers can see the inbox. If Kitshn signals a passkey upgrade, the request page offers it without fetching protected rows before authorization.
 
-The sibling discussion site grants public view and the built-in **People** set use. A person with a Kitshn login can leave comments without joining the request group. The public query omits account identifiers. Nicknames are chosen by visitors. Authors and controllers can remove a comment. Use Kitshn to moderate an invalid row that the public query hides.
+The sibling discussion site also grants public view and the built-in **People** set use for comments. The public query omits account identifiers. Nicknames are chosen by visitors. Authors and controllers can remove a comment. Use Kitshn to moderate an invalid row that the public query hides.
 
-Sign-in on each host uses Kitshn. Keep both sites on the same registrable domain. They have separate storage and clients accept only the expected origin. Never use public write access to simplify login.
+Sign-in on each host uses Kitshn. Keep both sites on the same registrable domain. They have separate storage and clients accept only the expected origin. Giving **Everyone** use disables Kitshn login, including the owner sign-in. Keep **Everyone** at view so the sign-in link reaches Cloudflare Access.
 
 Both approved card IDs are bound in `kitshn.recipe.ts`. Run `kitshn deploy --app comments --wait-for-approval 1800`, then `kitshn deploy --app archive --wait-for-approval 1800` with the reviewed tree. Confirm the server, site ownership, effective Wires and published paths before a change. A one-time card approval does not cover an upload or a public grant. Check the serving release and verify anonymous access after each deployment. Do not use an ambiguous response as permission to publish again.
 
