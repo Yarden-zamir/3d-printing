@@ -112,6 +112,43 @@ export async function testThree(browser, base, output) {
   } finally {
     await page.close();
   }
+
+  const slow = await browser.newPage({ viewport: { width: 1300, height: 930 }, reducedMotion: 'reduce' });
+  slow.setDefaultTimeout(10000);
+  try {
+    let resume;
+    const gate = new Promise((r) => (resume = r));
+    await slow.route('**/shapes/*.bin', async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await slow.goto(base + '/#models');
+    await slow.locator(card + '[data-frame="cover-0"]').waitFor();
+    const box = await slow.locator(card).boundingBox();
+    const x = box.x + box.width * 0.3,
+      y = box.y + box.height * 0.5;
+    await slow.locator(card).evaluate((el) => {
+      window.steps = [];
+      new MutationObserver(() => window.steps.push(el.dataset.frame)).observe(el, {
+        attributes: true,
+        attributeFilter: ['data-frame'],
+      });
+    });
+    await slow.mouse.move(x, y);
+    const pending = slow.waitForRequest('**/shapes/*.bin');
+    await slow.mouse.down();
+    await pending;
+    await slow.mouse.move(x + 90, y, { steps: 4 });
+    await slow.mouse.up();
+    await slow.waitForFunction(() => window.steps.filter((x) => x.startsWith('spin-')).length >= 3);
+    const frames = await slow.evaluate(() => window.steps);
+    assert.ok(Number(frames[0].split('-')[1]) <= 5, frames.join(','));
+    assert.ok(slow.url().endsWith('#models'));
+    resume();
+    await slow.locator(card + '[data-frame="three"]').waitFor();
+  } finally {
+    await slow.close();
+  }
   const mobile = await browser.newPage({
     viewport: { width: 390, height: 844 },
     hasTouch: true,

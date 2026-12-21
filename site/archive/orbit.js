@@ -171,6 +171,14 @@ function camera(surface, model, state, stopPlaying, previous) {
     preview,
     resize,
     slow;
+  let displayedYaw = state.yaw,
+    catchingUp = false;
+  // After waiting for bytes, advance only when a frame was actually drawn.
+  function painted(yaw) {
+    displayedYaw = yaw;
+    if (catchingUp && yaw !== state.yaw) schedule();
+    else catchingUp = false;
+  }
   function suspend() {
     if (!preview && !loading && !startRequested) return;
     attempt++;
@@ -204,7 +212,7 @@ function camera(surface, model, state, stopPlaying, previous) {
       slow = setTimeout(() => {
         loading = false;
         if (active()) schedule();
-      }, 650);
+      }, 220);
       const [viewer, bytes] = await Promise.all([
         window.PrintLab3D || import('./viewer.js'),
         Promise.all(model.parts.map(shapeBytes)),
@@ -250,12 +258,17 @@ function camera(surface, model, state, stopPlaying, previous) {
       }
     }
     canvas.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.zoom})`;
+    const gap = state.yaw - displayedYaw;
+    if (loading && Math.abs(gap) > 12) catchingUp = true;
+    if (state.straight) catchingUp = false;
+    const yaw = catchingUp && Math.abs(gap) > 12 ? displayedYaw + Math.sign(gap) * 12 : state.yaw;
     if (preview) {
       last = '';
       try {
         version++;
         pose.classList.toggle('straight', state.straight);
-        preview.draw(state);
+        preview.draw({ ...state, yaw });
+        painted(yaw);
         surface.classList.remove('awaiting-frame', 'frame-missing', 'mesh-fallback');
         surface.classList.add('view-ready');
         surface.dataset.frame = 'three';
@@ -265,7 +278,7 @@ function camera(surface, model, state, stopPlaying, previous) {
         return;
       }
     }
-    let frame = sheetCell(state.yaw, state.pitch, !state.playing, surface.dataset.frame === 'cover-0');
+    let frame = sheetCell(yaw, state.pitch, !state.playing, surface.dataset.frame === 'cover-0');
     // Retain the last visible image until the renderer can draw the requested pose.
     // Do not also download a whole image sheet while geometry is in flight.
     if (loading && frame[0] !== 'cover') {
@@ -277,7 +290,10 @@ function camera(surface, model, state, stopPlaying, previous) {
     }
     const stamp = [frame[0], frame[1], state.colors, state.light, state.straight].join(':');
     if (last === stamp) {
-      if (surface.dataset.frame === frame[0] + '-' + frame[1]) surface.classList.remove('awaiting-frame');
+      if (surface.dataset.frame === frame[0] + '-' + frame[1]) {
+        catchingUp = false;
+        surface.classList.remove('awaiting-frame');
+      }
       return;
     }
     last = stamp;
@@ -296,6 +312,7 @@ function camera(surface, model, state, stopPlaying, previous) {
       }
       if (!active() || version !== token) return;
       paintFrame(canvas, sheet, frame, state, compact);
+      if (frame[0] !== 'cover' || !loading) painted(yaw);
       pose.classList.toggle('straight', state.straight);
       surface.dataset.frame = frame[0] + '-' + frame[1];
       surface.classList.add('view-ready');
@@ -473,6 +490,10 @@ export function bindSpins(container, byId) {
     const state = initialView();
     setPaint(surface, state);
     const view = camera(surface, byId.get(surface.dataset.spin), state);
+    // Warm up on press. Touch waits for horizontal intent to keep page scrolling cheap.
+    surface.addEventListener('pointerdown', (event) => {
+      if (event.button === 0 && event.pointerType !== 'touch') view.prepare();
+    });
     gestures(
       surface,
       state,

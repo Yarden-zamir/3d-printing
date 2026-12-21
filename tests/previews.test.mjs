@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { approvedParts } from '../tools/preview-build.mjs';
+import { approvedParts, verifyExport } from '../tools/preview-build.mjs';
 import { decodePart } from '../site/geometry/codec.js';
 
 const read = (name) => JSON.parse(readFileSync('data/' + name + '.json'));
@@ -41,4 +41,14 @@ test('reject unrelated formats, excessive counts, nonfinite positions and indice
   };
   assert.throws(() => decodePart(data, decoder), /position/);
   assert.throws(() => decodePart(data, { ...decoder, decodeVertexBuffer: () => {} }), /index/);
+});
+
+test('an offline export refuses a stale catalog after a preview changes', async () => {
+  const models = [...read('cases'), ...read('studies')],
+    manifest = read('previews');
+  await approvedParts(models, manifest);
+  const stale = structuredClone(models);
+  stale[0].parts = ['0'.repeat(64)];
+  await assert.rejects(verifyExport(stale, models, manifest), /Rebuild/);
+  await assert.rejects(verifyExport(models.slice(1), models, manifest), /Rebuild/);
 });

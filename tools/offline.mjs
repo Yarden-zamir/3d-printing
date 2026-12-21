@@ -3,7 +3,7 @@ import { readFileSync as read, writeFileSync as write, mkdirSync } from 'node:fs
 import { resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { viewerBundle } from './preview-build.mjs';
+import { viewerBundle, verifyExport } from './preview-build.mjs';
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const studio = process.argv.includes('--studio');
 const file = (key) => read(resolve('dist/archive', key), 'utf8');
@@ -65,7 +65,12 @@ const policy =
   "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'" +
   (studio ? ' file:' : '') +
   "; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'";
-const shapes = [...new Set(JSON.parse(file('catalog.json')).models.flatMap((m) => m.parts))]
+const approved = await verifyExport(
+  JSON.parse(file('catalog.json')).models,
+  ['cases', 'studies'].flatMap((name) => JSON.parse(read('data/' + name + '.json'))),
+  JSON.parse(read('data/previews.json')),
+);
+const shapes = [...approved.keys()]
   .map((hash) => {
     if (!/^[0-9a-f]{64}$/.test(hash)) throw Error('Invalid shape');
     const bytes = read('dist/archive/shapes/' + hash + '.bin');

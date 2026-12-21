@@ -53,3 +53,11 @@ export async function approvedParts(models, manifest) {
   if (expected.size !== Object.keys(manifest).length) throw Error('Unexpected preview approval');
   return parts;
 }
+
+export async function verifyExport(catalog, models, manifest) {
+  const parts = await approvedParts(models, manifest);
+  const mapping = (rows) => rows.map(({ id, source, parts }) => [id, source, parts]);
+  if (JSON.stringify(mapping(catalog)) !== JSON.stringify(mapping(models)))
+    throw Error('Rebuild before exporting previews');
+  return parts;
+}

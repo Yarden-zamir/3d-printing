@@ -22,7 +22,7 @@ Use Bambu Studio → Print History to check the result of each plate. Record its
 
 ## Publish only selected copies
 
-The local workspace keeps originals under `private/archive`. This is an ignored link to storage beside the checkout. Neither the repository nor the site contains an editable copy of the restricted cases. Use `node tools/vault.mjs verify` to check every indexed file, or `node tools/vault.mjs locate daybreak` to locate a case. Set `PRINT_ARCHIVE` for an alternate local copy.
+The local workspace keeps originals under `private/archive`. This is an ignored link to storage beside the checkout. The original case projects stay in private storage. The [interactive previews](views.md) include compressed geometry that visitors can extract and edit. Use `node tools/vault.mjs verify` to check every indexed file, or `node tools/vault.mjs locate daybreak` to locate a case. Set `PRINT_ARCHIVE` for an alternate local copy.
 
 1. Check the license. Crop to the part, strip image metadata, remove audio and review all footage for faces, surroundings and device identifiers. Keep the unedited originals private.
 2. Put public media in `media/approved` and list each file in the appropriate print record. Use a WebP poster for video. Short H.264 clips play from a local browser blob so seeking works even on a host that ignores range requests.
