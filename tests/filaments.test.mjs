@@ -28,6 +28,8 @@ test('every Studio color and public product name resolves to a Bambu family', ()
       assert.equal(choices.get(variant.id), variant);
       assert.ok(findLines(inventory, 'bambu', variant.id).includes(line));
       assert.equal(pickVariant(line, variant.id), variant);
+      assert.equal(pickVariant(line, variant.label), variant);
+      assert.equal(customMaterial(inventory, variant.label), variant);
       assert.equal(supplyFor(variant) === 'stock', stock.includes(variant));
     }
   }
@@ -40,6 +42,22 @@ test('every Studio color and public product name resolves to a Bambu family', ()
     const match = findLines(inventory, 'bambu', q)[0];
     assert.equal(pickVariant(match, q).name, expected);
   }
+});
+test('a partial color matches a specific shade or waits for a selection', () => {
+  const line = lines.find((l) => l.id === 'GFA00');
+  assert.equal(pickVariant(line, 'PLA Basic white').color, 'Jade White');
+  assert.equal(pickVariant(line, 'PLA Basic Cobalt').id, '10604');
+  assert.equal(pickVariant(line, 'PLA Basic green'), null);
+  assert.equal(pickVariant(line, 'PLA Basic Bambu Green').color, 'Bambu Green');
+  assert.equal(pickVariant(line, 'PLA Basic Blue').id, '10601');
+  for (const name of [
+    'Bambu Lab PETG HF · White',
+    'Bambu Lab PETG HF White',
+    'Bambu PETG HF',
+    'Bambu Lab PA-CF',
+  ])
+    assert.equal(supplyFor(customMaterial(inventory, name)), 'review');
+  assert.equal(supplyFor(customMaterial(inventory, 'Other PETG HF White')), 'supply');
 });
 test('a different brand, grade or color needs its own spool', () => {
   assert.deepEqual(

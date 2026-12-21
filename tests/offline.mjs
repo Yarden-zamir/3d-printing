@@ -40,6 +40,25 @@ try {
   await page.waitForFunction(() =>
     [...document.querySelectorAll('#results img')].every((img) => img.complete && img.naturalWidth > 0),
   );
+  for (const model of models) {
+    await go('model/' + model.id);
+    await page.locator(`#request-model[href="#requests/${model.id}"]`).waitFor({ state: 'attached' });
+    await page.locator('[data-view="180"]').click();
+    await page.locator('#zoom[data-frame="inspect-1"]').waitFor();
+    assert.ok(
+      await page.evaluate(() => {
+        const image = document.querySelector('#zoom canvas');
+        return (
+          image.width >= 600 &&
+          image.height >= 1000 &&
+          !document.querySelector('dialog[open]') &&
+          document.documentElement.scrollWidth <= innerWidth + 1
+        );
+      }),
+      model.id,
+    );
+  }
+  console.log(models.length, 'inline model pages passed at phone width.');
   for (const id of ['daybreak', 'makerworld-545133', 'unknown']) {
     await page.goto(file + '#requests/' + id);
     const path = id === 'unknown' ? 'requests' : 'requests/' + id;

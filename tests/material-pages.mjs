@@ -33,6 +33,17 @@ export async function materialPages(browser, base, output) {
     await locate('.sample img[src^="data:image"]').waitFor();
     await click('[data-choice="bambu"]');
     assert.equal(await locate('[data-line]').count(), 51);
+    await page.fill('.filament-search', 'PLA Basic white');
+    await click('[data-line="GFA00"]');
+    assert.match(await locate('.choice-line').textContent(), /Jade White/);
+    assert.match(await locate('.supply-note').textContent(), /buy him/);
+    await page.fill('.filament-search', 'PLA Basic green');
+    await page.keyboard.press('Enter');
+    assert.equal(await locate('.swatches.named button').count(), 3);
+    assert.equal(await locate('#sample-request').getAttribute('href'), null);
+    await click('.swatches.named button[aria-label^="Bright Green"]');
+    assert.match(await locate('.choice-line').textContent(), /Bright Green/);
+    assert.match(await locate('.supply-note').textContent(), /buy him/);
     await page.fill('.filament-search', '10903');
     await click('[data-line="GFA00"]');
     assert.match(await locate('.choice-line').textContent(), /Gradient · Pink Citrus/);
@@ -54,6 +65,8 @@ export async function materialPages(browser, base, output) {
     assert.match(await locate('.post .saved-filament').first().textContent(), /Cobalt Blue.*supply/);
     await click('.more-options');
     await click('[data-choice="custom"]');
+    await page.fill('[name=customFilament]', 'Bambu Lab PETG HF · White');
+    assert.match(await locate('.supply-note').textContent(), /discontinued/);
     const custom = 'Pearl <b>test</b> silver';
     await page.fill('[name=customFilament]', custom);
     await page.fill('textarea', 'Custom test');

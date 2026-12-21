@@ -111,15 +111,21 @@ export function renderModelLink(root, link) {
   root.append(box);
 }
 
+// Keep the displayed attachment and the name Kitshn saves identical. Never truncate an extension.
+export function storedFilename(name) {
+  return name.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '');
+}
 export function fileProblem(file, limits) {
   if (!file.size) return 'This file is empty.';
   if (file.size > limits.perFileBytes)
     return 'This file is over ' + limits.perFileBytes / (1024 * 1024) + ' MiB.';
-  if (!file.name || file.name.length > 150 || /[\u0000-\u001f/\\\u202a-\u202e\u2066-\u2069]/.test(file.name))
+  if (!file.name || /[\u0000-\u001f/\\\u202a-\u202e\u2066-\u2069]/.test(file.name))
     return 'Use a shorter, plain filename.';
-  if (/\.gcode\.3mf$/i.test(file.name))
+  const name = storedFilename(file.name);
+  if (name.length > 128) return 'Shorten the filename to 128 characters including its extension.';
+  if (/(^|\.)gcode\.3mf$/i.test(name))
     return 'Attach the model before slicing, without printer instructions.';
-  if (!limits.formats.includes(file.name.split('.').pop().toLowerCase()) || !file.name.includes('.'))
+  if (!limits.formats.includes(name.split('.').pop().toLowerCase()) || !name.includes('.'))
     return 'Choose a supported 3D model file.';
   return '';
 }

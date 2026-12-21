@@ -6,6 +6,7 @@ const norm = (s) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 const short = (s) => norm(s).replaceAll(' ', '');
+const labelKey = (s) => s.toLowerCase().replace(/\s*·\s*/g, ' ');
 const swatchCode = /^#[0-9A-F]{6}$/i;
 const genericColors = [
   ['any', 'Any color'],
@@ -29,6 +30,7 @@ const stockTypes = new Map([
 const describe = (s) => [s.brand, s.name].filter(Boolean).join(' ') + (s.color ? ' · ' + s.color : '');
 export function indexFilaments(data) {
   const choices = new Map(),
+    labels = new Map(),
     lines = [],
     stock = [];
   const add = (s) => {
@@ -40,6 +42,8 @@ export function indexFilaments(data) {
     )
       throw Error('Invalid filament ' + s.id);
     s.label = describe(s);
+    if (s.brand || s.color) labels.set(labelKey(s.label), s);
+    if (s.brand === 'Bambu Lab') labels.set(labelKey(s.label.replace('Bambu Lab ', 'Bambu ')), s);
     choices.set(s.id, s);
     return s;
   };
@@ -92,7 +96,7 @@ export function indexFilaments(data) {
     lines.push({ id, name, group, bucket: 'common', variants: [...new Set(variants)] });
   }
   for (const f of lines) {
-    f.terms = norm(
+    f.familyTerms = norm(
       [
         f.brand,
         f.name,
@@ -104,11 +108,12 @@ export function indexFilaments(data) {
         /-GF$/.test(f.name) ? 'glass fiber fibre' : '',
         /^PA/.test(f.name) ? 'nylon' : '',
         f.issue,
-        ...f.variants.flatMap((v) => [v.color, v.id, v.brand, v.name]),
+        ...f.variants.flatMap((v) => [v.brand, v.name]),
       ].join(' '),
     );
+    f.terms = f.familyTerms + ' ' + norm(f.variants.flatMap((v) => [v.color, v.id]).join(' '));
   }
-  return { choices, lines, stock, automatic, custom };
+  return { choices, labels, lines, stock, automatic, custom };
 }
 
 export function findLines(index, bucket, query) {
@@ -118,15 +123,28 @@ export function findLines(index, bucket, query) {
   );
 }
 
+export function matchingShades(line, query) {
+  const words = norm(query)
+    .split(' ')
+    .filter((w) => w && !line.familyTerms.includes(w));
+  if (!words.length) return line.variants;
+  return line.variants.filter((v) => {
+    const color = norm([v.color, v.id].join(' '));
+    return words.every((word) => color.includes(word));
+  });
+}
+
 export function pickVariant(line, query) {
   const term = norm(query);
   if (!term) return line.variants.find((v) => v.stock) || line.variants[0];
-  const byCode = line.variants.find((v) => term.split(' ').includes(v.id));
-  if (byCode) return byCode;
-  const byColor = line.variants
+  const matches = matchingShades(line, term);
+  if (matches.length === 1) return matches[0];
+  const byColor = matches
     .filter((v) => v.color && (' ' + term + ' ').includes(' ' + norm(v.color) + ' '))
     .sort((a, b) => b.color.length - a.color.length);
   if (byColor[0]) return byColor[0];
+  // A search such as "PLA Basic green" needs an explicit shade, even with another color in stock.
+  if (matches !== line.variants) return null;
   if (/gradient|multi color|dual color/.test(term)) {
     const effect = line.variants.find((v) => v.paints.length > 1);
     if (effect) return effect;
@@ -137,6 +155,16 @@ export function pickVariant(line, query) {
 export function customMaterial(index, text) {
   const name = text.trim().replace(/\s+/g, ' ');
   if (!name || name.length > 100 || /[\u0000-\u001f\u007f]/.test(name)) return null;
+  const exact = index.labels.get(labelKey(name));
+  if (exact) return exact;
+  const family = index.lines.find(
+    (f) =>
+      f.bucket === 'bambu' &&
+      f.issue &&
+      labelKey(name).replace(/^bambu (lab )?/, '') === labelKey(f.name) &&
+      /^bambu /i.test(name),
+  );
+  if (family) return { ...index.custom, name, label: name, issue: family.issue, group: family.group };
   const code = short(name);
   if (/^\d{5}$/.test(name) && index.choices.has(name)) return index.choices.get(name);
   for (const s of index.stock) {

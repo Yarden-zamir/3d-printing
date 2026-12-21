@@ -134,6 +134,11 @@ function overview() {
 function requestLink(id, choice) {
   return '#requests/' + (id || 'idea') + (choice.id === 'auto' ? '' : '/' + choice.id);
 }
+function updateRequestLink(link, id, choice) {
+  link.setAttribute('aria-disabled', String(!choice));
+  if (!choice) link.removeAttribute('href');
+  else link.href = requestLink(id, choice);
+}
 function showFitNote(model, item) {
   const note = $('#picker .fit-note');
   const isCase = ['wave', 'pixel', 'oneplus'].includes(model?.source);
@@ -180,13 +185,13 @@ function filamentPage(ref) {
         `<div class="swipe-sample" data-spin="${model.id}" tabindex="0" aria-label="Turn model with arrow keys">${art(model, 'eager')}</div>`;
       bindSpins($('.sample'));
     }
-    recolor($('.sample img'), item);
-    spinColor($('.swipe-sample'), item);
+    recolor($('.sample img'), item || materials.automatic);
+    spinColor($('.swipe-sample'), item || materials.automatic);
     showFitNote(model, item);
     for (const button of main.querySelectorAll('.stock-card'))
-      button.setAttribute('aria-pressed', String(item.id === button.dataset.spool));
-    $('#sample-request').href = requestLink(model.id, item);
-    $('#other-request').href = requestLink('', item);
+      button.setAttribute('aria-pressed', String(item?.id === button.dataset.spool));
+    updateRequestLink($('#sample-request'), model.id, item);
+    updateRequestLink($('#other-request'), '', item);
   };
   select.onchange = () => render(selected);
   const picker = filamentPicker($('#picker'), materials, {
@@ -346,10 +351,10 @@ function modelPage(m) {
   activeViewer = modelInspector($('#zoom'), m);
   filamentPicker($('#picker'), materials, {
     change: (item) => {
-      recolor(image, item);
-      activeViewer.paint(item);
+      recolor(image, item || materials.automatic);
+      activeViewer.paint(item || materials.automatic);
       showFitNote(m, item);
-      $('#request-model').href = requestLink(m.id, item);
+      updateRequestLink($('#request-model'), m.id, item);
     },
   });
 }
@@ -605,7 +610,7 @@ async function requests(id, status = '', filament) {
           return { model, details, ...material, ...(source ? { modelUrl: source.href } : {}), ...files };
       },
       refresh,
-      filePicker.stage,
+      filePicker,
     );
     for (const row of entries) {
       const article = document.createElement('article'),

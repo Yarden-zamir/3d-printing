@@ -91,21 +91,21 @@ function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
   ctx.putImageData(picture, 0, 0);
 }
 
-function camera(surface, id, full, state) {
+function camera(surface, id, state, stopPlaying) {
   const base = $('img', surface);
   let canvas = document.createElement('canvas');
   canvas.className = 'orbit-frame';
   canvas.setAttribute('aria-hidden', 'true');
   const compact = surface.classList.contains('art');
   let version = 0,
-    queued = false,
+    queued,
     last = '',
     engine,
     disposed = false;
   let privateMode = !compact && typeof window.openWorkshopMesh === 'function';
   const active = () => !disposed && surface.isConnected;
   async function render() {
-    queued = false;
+    queued = undefined;
     if (!active()) return;
     if (!state.colors) state.colors = [sourceTone(base)];
     if (!canvas.isConnected) surface.append(canvas);
@@ -143,6 +143,9 @@ function camera(surface, id, full, state) {
       surface.classList.remove('frame-missing');
     } catch {
       if (version === token) {
+        stopPlaying?.();
+        cancelAnimationFrame(queued);
+        queued = undefined;
         last = '';
         surface.classList.add('frame-missing');
       }
@@ -151,13 +154,11 @@ function camera(surface, id, full, state) {
     }
   }
   function schedule() {
-    if (!queued && active()) {
-      queued = true;
-      requestAnimationFrame(render);
-    }
+    if (queued === undefined && active()) queued = requestAnimationFrame(render);
   }
   function dispose() {
     disposed = true;
+    cancelAnimationFrame(queued);
     version++;
     if (engine) engine.then((m) => m.close()).catch(() => {});
     canvas.remove();
@@ -168,7 +169,7 @@ function camera(surface, id, full, state) {
 const initialView = () => ({ yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0, light: 0.18, playing: false });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-function gestures(surface, state, draw, full, pause) {
+function gestures(surface, state, draw, full, pause, reset) {
   const points = new Map();
   let moved = false,
     start,
@@ -184,9 +185,14 @@ function gestures(surface, state, draw, full, pause) {
     lastSpan = b ? distance(a, b) : 0;
     start = position();
   }
+  function rotate(degrees) {
+    // The pole views have only one angle. Step onto the nearest ring when turning sideways.
+    if (degrees && Math.abs(state.pitch) >= 84) state.pitch = Math.sign(state.pitch) * 75;
+    state.yaw += degrees;
+  }
   function turn(x, y) {
-    state.yaw += (x * 260) / Math.max(145, surface.clientWidth);
     if (full) state.pitch = limit(state.pitch - (y * 170) / surface.clientHeight, -90, 90);
+    rotate((x * 260) / Math.max(145, surface.clientWidth));
     draw();
   }
   function zoom(factor) {
@@ -263,17 +269,18 @@ function gestures(surface, state, draw, full, pause) {
     { passive: false },
   );
   (surface.closest('a') || surface).addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const key = e.key;
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '0'].includes(key)) return;
     if (!full && !key.match(/Left|Right|0/)) return;
     e.preventDefault();
-    pause();
+    if (key === '0' && reset) return reset();
     pause();
     if (key === '0') Object.assign(state, initialView());
     if (key === '+' || key === '=') zoom(1.25);
     if (key === '-') zoom(0.8);
-    if (key === 'ArrowLeft') state.yaw -= 15;
-    if (key === 'ArrowRight') state.yaw += 15;
+    if (key === 'ArrowLeft') rotate(-15);
+    if (key === 'ArrowRight') rotate(15);
     if (key === 'ArrowUp') state.pitch = limit(state.pitch + 25, -90, 90);
     if (key === 'ArrowDown') state.pitch = limit(state.pitch - 25, -90, 90);
     draw();
@@ -289,7 +296,7 @@ export function bindSpins(container) {
     const state = initialView();
     let view;
     const start = () => {
-      view ||= camera(surface, surface.dataset.spin, false, state);
+      view ||= camera(surface, surface.dataset.spin, state);
       view.schedule();
     };
     gestures(surface, state, start, false, () => {});
@@ -348,7 +355,7 @@ export function modelInspector(surface, model) {
     draw();
     host.scrollIntoView({ block: 'nearest' });
   };
-  const view = camera(surface, model.id, true, state);
+  const view = camera(surface, model.id, state, pause);
   const auto = $('[data-auto]', host),
     slider = $('input', host);
   let last = 0,
@@ -367,13 +374,13 @@ export function modelInspector(surface, model) {
       button.setAttribute('aria-pressed', String(!state.playing && button.dataset.view === preset));
     slider.value = String(Math.round(state.light * 100));
   };
-  const pause = () => {
+  function pause() {
     state.playing = false;
     cancelAnimationFrame(raf);
     auto.setAttribute('aria-pressed', 'false');
     auto.textContent = 'Spin';
-  };
-  const zoom = gestures(surface, state, draw, true, pause);
+  }
+  const zoom = gestures(surface, state, draw, true, pause, reset);
   for (const b of host.querySelectorAll('[data-view]'))
     b.onclick = () => {
       pause();
@@ -394,12 +401,13 @@ export function modelInspector(surface, model) {
     state.light = Number(slider.value) / 100;
     draw();
   };
-  $('[data-home]', host).onclick = () => {
+  function reset() {
     pause();
     Object.assign(state, initialView());
     freeOrbit(false);
     draw();
-  };
+  }
+  $('[data-home]', host).onclick = reset;
   function tick(now) {
     if (!state.playing || !surface.isConnected) return;
     state.yaw += Math.min(now - last, 64) * 0.078;

@@ -1,5 +1,13 @@
 import { $, esc } from './forms.js';
-import { customMaterial, findLines, pickVariant, supplyFor, messages, supplyMessage } from './filaments.js';
+import {
+  customMaterial,
+  findLines,
+  matchingShades,
+  pickVariant,
+  supplyFor,
+  messages,
+  supplyMessage,
+} from './filaments.js';
 
 const optionLabel = (s) => (s.color ? s.color + (/^\d{5}$/.test(s.id) ? ' · ' + s.id : '') : s.name);
 function mark(paints, width = 24) {
@@ -105,12 +113,19 @@ export function filamentPicker(root, index, { initial, page = false, request = f
   }
   function summary() {
     const item = current() || picked;
-    const hint = item.issue && supplyFor(item) !== 'review' ? messages[item.issue] : '';
     const byName = picked === index.custom;
     $('.custom-line', root).hidden = !byName;
     if (customInput) customInput.required = byName;
     for (const b of root.querySelectorAll('[data-spool]'))
-      b.setAttribute('aria-pressed', String(b.dataset.spool === item.id));
+      b.setAttribute('aria-pressed', String(b.dataset.spool === item?.id));
+    search.setCustomValidity(item ? '' : 'Choose a color for this filament.');
+    if (!item) {
+      $('.chosen', root).innerHTML =
+        '<div class="choice-line"><b>Choose a color to continue</b><button type="button" class="link" data-clear-filament>Reset</button></div>';
+      change(null);
+      return;
+    }
+    const hint = item.issue && supplyFor(item) !== 'review' ? messages[item.issue] : '';
     $('.chosen', root).innerHTML = `<div class="choice-line">${mark(item.paints, 23)}
       <b>${esc(item.label)}</b>${item.stock ? '<span class="on-hand">On hand</span>' : ''}
       ${!page && picked !== index.automatic ? '<button type="button" class="link" data-clear-filament>Reset</button>' : ''}
@@ -124,12 +139,14 @@ export function filamentPicker(root, index, { initial, page = false, request = f
       palette.replaceChildren();
       return;
     }
+    const candidates = !picked && matchingShades(line, search.value);
+    const shades = candidates?.length ? candidates : line.variants;
     palette.innerHTML = `<div class="swatch-title"><b>${esc(line.name)}</b>
-      <span class="sub">${esc(optionLabel(picked))}</span></div>
-      <div class="swatches" role="group" aria-label="Select a color">${line.variants
+      <span class="sub">${picked ? esc(optionLabel(picked)) : 'Choose a shade'}</span></div>
+      <div class="swatches${picked ? '' : ' named'}" role="group" aria-label="Select a color">${shades
         .map(
           (v) =>
-            `<button type="button" data-paint="${v.id}" title="${esc(optionLabel(v))}" aria-label="${esc(optionLabel(v))}" aria-pressed="${picked.id === v.id}">${mark(v.paints, 25)}</button>`,
+            `<button type="button" data-paint="${v.id}" title="${esc(optionLabel(v))}" aria-label="${esc(optionLabel(v))}" aria-pressed="${picked?.id === v.id}">${mark(v.paints, 25)}${picked ? '' : esc(optionLabel(v))}</button>`,
         )
         .join('')}</div>`;
   }
@@ -142,7 +159,6 @@ export function filamentPicker(root, index, { initial, page = false, request = f
     results.innerHTML =
       found
         .map((f) => {
-          const v = pickVariant(f, search.value);
           const tag =
             f.issue === 'hardware'
               ? 'Hardware'
@@ -150,7 +166,7 @@ export function filamentPicker(root, index, { initial, page = false, request = f
                 ? 'Support'
                 : f.issue === 'legacy'
                   ? 'Legacy'
-                  : f.bucket === 'bambu' && v.paints.length
+                  : f.bucket === 'bambu' && f.variants[0].paints.length
                     ? f.variants.length + (f.variants.length === 1 ? ' color' : ' colors')
                     : '';
           return `<button type="button" data-line="${f.id}" aria-pressed="${line === f}">
@@ -192,7 +208,7 @@ export function filamentPicker(root, index, { initial, page = false, request = f
       if (tab === 'custom') {
         picked = index.custom;
         line = undefined;
-      } else if (picked === index.custom) {
+      } else if (!picked || picked === index.custom) {
         picked = index.automatic;
       }
       if (line?.bucket !== tab) line = undefined;
@@ -208,9 +224,10 @@ export function filamentPicker(root, index, { initial, page = false, request = f
     }
   });
   if (customInput) customInput.oninput = summary;
+  search.oninvalid = () => expand(true);
   search.oninput = drawList;
   search.onkeydown = (e) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       $('button', results)?.click();
     }

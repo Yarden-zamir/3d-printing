@@ -134,3 +134,94 @@ export async function attachmentChecks(browser, base, output, owner) {
     await page.close();
   }
 }
+
+export async function attachmentRecovery(browser, base) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(9000);
+  const button = page.locator('form [type=submit]');
+  const hint = (text) => page.locator('form [role=status]').filter({ hasText: text }).waitFor();
+  const files = page.locator('[type=file]');
+  const errors = [];
+  let submissions = 0;
+  let uploads = 0;
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('request', (r) => {
+    if (r.url().endsWith('/recovery/create/requests')) submissions++;
+    if (r.url().endsWith('/recovery/upload')) uploads++;
+  });
+  try {
+    await page.goto(base + '/#requests');
+    await page.locator('textarea').fill('Keep my draft');
+    await files.setInputFiles({ ...tiny(1), name: 'x'.repeat(125) + '.stl' });
+    await page.locator('.file-error').filter({ hasText: '128 characters' }).waitFor();
+    await files.setInputFiles({ ...tiny(1), name: '.stl' });
+    await page.locator('.file-error').filter({ hasText: 'supported' }).waitFor();
+    await files.setInputFiles({ ...tiny(1), name: 'new part.stl' });
+    // An expired receipt returns "unknown". Never upload again without resolving the old one.
+    await page.route(
+      '**/_kitshn/recovery/prepare',
+      async (route) => {
+        const result = await route.fetch();
+        await route.fulfill({ response: result, json: { ...(await result.json()), expires: 1 } });
+      },
+      { times: 1 },
+    );
+    await page.route(
+      '**/_kitshn/recovery/upload',
+      (route) => route.fulfill({ status: 409, json: { error: { code: 'full', message: 'Staging full' } } }),
+      { times: 1 },
+    );
+    await button.click();
+    await hint('no space');
+    await button.click();
+    await hint('receipt expired');
+    assert.equal(uploads, 1);
+    assert.equal(submissions, 0);
+    await page.locator('[data-resolve]').click();
+    await page.locator('[data-resolve]').click();
+    // The service saves a valid fixture but the reply carries a changed name.
+    await page.route(
+      '**/_kitshn/recovery/upload',
+      async (route) => {
+        const result = await route.fetch();
+        await route.fulfill({
+          response: result,
+          json: { ...(await result.json()), filename: 'truncated.st' },
+        });
+      },
+      { times: 1 },
+    );
+    await button.click();
+    await hint('filename or size changed');
+    assert.equal(submissions, 0);
+    assert.equal(uploads, 2);
+    await page.locator('[data-unpick]').click();
+    await page.locator('[data-reuse]').click();
+    await page.route('**/_kitshn/recovery/create/requests', (route) => route.abort(), { times: 1 });
+    await button.click();
+    await page.locator('[data-retry]:enabled').waitFor();
+    assert.equal(submissions, 1);
+    await page.locator('[data-unpick]').click();
+    assert.ok(await page.locator('[data-clean]').isDisabled());
+    await page.locator('[data-reuse]').click();
+    // The same user on another device has deleted a loose file after the interrupted submission.
+    await page.evaluate(async () => {
+      const { default: kit } = await import('/_kitshn/sdk.js');
+      const stored = (await kit.query('my_uploads', {})).rows;
+      if (stored.length !== 1 || stored[0].filename !== 'new_part.stl') throw Error('Missing stored fixture');
+      await kit.cleanupUpload(stored[0].id);
+    });
+    await page.locator('[data-retry]').click();
+    await hint('no longer available');
+    assert.equal(submissions, 1);
+    assert.equal(uploads, 2);
+    assert.ok(await button.isDisabled());
+    assert.equal(await page.locator('textarea').inputValue(), 'Keep my draft');
+    assert.deepEqual(errors, []);
+    console.log(
+      'Storage exhaustion, expired upload, changed filename, unresolved cleanup and deleted-file retry passed.',
+    );
+  } finally {
+    await page.close();
+  }
+}

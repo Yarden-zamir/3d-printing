@@ -1,6 +1,6 @@
 import { preparingTwice, offlineDuringCheck, changesWhileReading } from './session.mjs';
 import { materialPages, checkOwnerPath } from './material-pages.mjs';
-import { attachmentChecks } from './attachments.mjs';
+import { attachmentChecks, attachmentRecovery } from './attachments.mjs';
 import { testOrbit } from './orbit.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -325,10 +325,21 @@ async function browserChecks(browser, role) {
       await page.click('form [type=submit]');
       await page.locator('[data-check]').waitFor();
       await page.fill('textarea', 'A separate new draft');
+      await page.fill('[name=modelUrl]', 'unfinished');
+      await page
+        .locator('[type=file]')
+        .setInputFiles({
+          name: 'draft.stl',
+          mimeType: 'application/octet-stream',
+          buffer: Buffer.from('solid'),
+        });
       await page.click('[data-check]');
       await page.locator('[data-check]').waitFor({ state: 'detached' });
       assert.equal(sendCount, 1);
       assert.equal(await page.inputValue('textarea'), 'A separate new draft');
+      assert.equal(await page.inputValue('[name=modelUrl]'), 'unfinished');
+      await page.locator('[data-unpick]').click();
+      await page.fill('[name=modelUrl]', '');
       // A refused retry cannot clear a receipt after an unknown result.
       await page.route('**/_kitshn/recovery/create/requests', (r) => r.abort(), { times: 1 });
       await page.click('form [type=submit]');
@@ -412,11 +423,15 @@ async function browserChecks(browser, role) {
 const run = async (role) => {
   const stop = [];
   try {
-    if (['filaments', 'passkey', 'files', 'downloads', 'orbit'].includes(role)) {
+    if (['filaments', 'passkey', 'files', 'file-recovery', 'downloads', 'orbit'].includes(role)) {
       stop.push(
         await start(
           'archive',
-          role === 'orbit' ? 'anonymous' : ['filaments', 'files'].includes(role) ? 'use' : 'owner',
+          role === 'orbit'
+            ? 'anonymous'
+            : ['filaments', 'files', 'file-recovery'].includes(role)
+              ? 'use'
+              : 'owner',
         ),
       );
       const browser = await chromium.launch({ executablePath: process.env.TEST_CHROMIUM || undefined });
@@ -424,6 +439,7 @@ const run = async (role) => {
         if (role === 'orbit') await testOrbit(browser, base('archive'), testOut);
         else if (role === 'passkey') await checkOwnerPath(browser, base('archive'));
         else if (role === 'filaments') await materialPages(browser, base('archive'), testOut);
+        else if (role === 'file-recovery') await attachmentRecovery(browser, base('archive'));
         else await attachmentChecks(browser, base('archive'), testOut, role === 'downloads');
       } finally {
         await browser.close();
@@ -498,6 +514,7 @@ const roles =
         'filaments',
         'passkey',
         'files',
+        'file-recovery',
         'downloads',
         'orbit',
         'view',

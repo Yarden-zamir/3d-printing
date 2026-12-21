@@ -10,6 +10,8 @@ A named grade and color match stock exactly. Generic PLA, PETG or TPU can sugges
 
 ## Catalog
 
+Search by material, shade or color code. A partial shade like “PLA Basic cobalt” finds Cobalt Blue. If multiple shades fit, choose one by name. On the request form, typing an exact catalog label under **By name** shows the same availability and compatibility advice.
+
 The 21 December 2026 snapshot covers 51 Bambu Studio families, 342 color codes, 45 retail labels and 33 common or generic options. The [family data](../data/filaments.json) retain exact Bambu product links and aliases. The nine regional storefronts checked were US, EU, UK, Australia, Canada, Asia, Mexico, Japan and Korea. Some grades are legacy or region-specific. For other materials choose **By name** on the private form.
 
 Color names, codes and swatches come from Bambu Studio 02.09.02.65. Set `BAMBU_STUDIO` to a verified macOS app and run `node tools/filament-colors.mjs` to refresh [color data](../data/filament-colors.json). Inspect changes against the family list. Before changing the compatibility notes, consult the [Bambu filament guide](https://wiki.bambulab.com/en/general/filament-guide-material-table), [P2S](https://us.store.bambulab.com/products/p2s), [AMS 2 Pro](https://us.store.bambulab.com/products/ams-2-pro) and [TPU guidance](https://wiki.bambulab.com/en/knowledge-sharing/tpu-printing-guide).

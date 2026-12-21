@@ -34,13 +34,26 @@ async function fingerprint(data) {
 }
 
 // Private drafts stay in memory. Persist only the recoverable handle and an exact-input check.
-export function wireForm(form, kit, me, name, topic, fields, reload, stage) {
+export function wireForm(form, kit, me, name, topic, fields, reload, files) {
   const store = `receipt.${name}.${topic}.${me.leafId}.${me.principalId}`;
   const rows = kit.collection(name);
   const button = $('[type=submit]', form);
   const hint = $('[role=status]', form);
   const editors = [...form.querySelectorAll('input,textarea,fieldset,.choice-button')];
   let busy = false;
+  let edited = false;
+  // A draft can have useful input before it is valid enough to serialize.
+  for (const event of ['input', 'change', 'drop'])
+    form.addEventListener(
+      event,
+      () => {
+        edited = true;
+      },
+      true,
+    );
+  form.addEventListener('click', (event) => {
+    if (event.target.closest('fieldset button')) edited = true;
+  });
   const actions = document.createElement('div');
   actions.className = 'recovery';
   hint.after(actions);
@@ -53,6 +66,7 @@ export function wireForm(form, kit, me, name, topic, fields, reload, stage) {
     for (const e of editors) e.disabled = state;
     for (const b of actions.querySelectorAll('button')) b.disabled = state;
     button.disabled = state || !!saved();
+    files?.holdCleanup(!!saved());
   }
   function pending(text) {
     hint.textContent = text;
@@ -79,11 +93,17 @@ export function wireForm(form, kit, me, name, topic, fields, reload, stage) {
   }
   async function send(mode) {
     if (busy) return;
-    let payload = fields(new FormData(form));
+    const data = new FormData(form);
+    let payload = fields(data);
+    const empty =
+      !edited &&
+      ![...data.values()].some((v) => (typeof v === 'string' ? v : v.size)) &&
+      !files?.refs().file1;
     if (!payload && mode !== 'check') {
-      hint.textContent = name === 'requests'
-        ? 'Describe your idea, choose a model, add a link or attach a file.'
-        : 'Please fill in the required fields.';
+      hint.textContent =
+        name === 'requests'
+          ? 'Describe your idea, choose a model, add a link or attach a file.'
+          : 'Please fill in the required fields.';
       return;
     }
     lock(true);
@@ -91,7 +111,8 @@ export function wireForm(form, kit, me, name, topic, fields, reload, stage) {
     let receipt = previous;
     try {
       hint.textContent = mode === 'check' ? 'Checking…' : 'Saving…';
-      if (!sameWriter(await kit.me(), me)) throw { status: 403 };
+      const current = await kit.me();
+      if (!sameWriter(current, me)) throw { status: 403 };
       let record;
       if (previous) {
         record = JSON.parse(previous);
@@ -99,19 +120,25 @@ export function wireForm(form, kit, me, name, topic, fields, reload, stage) {
         if (proof.status === 'committed') {
           clear(previous);
           actions.replaceChildren();
-          if (!payload || record.hash === (await fingerprint(payload))) {
+          if (empty || (payload && record.hash === (await fingerprint(payload)))) {
             form.reset();
             reload('Your previous submission was saved.');
           } else hint.textContent = 'Your earlier message was saved. Your new draft is still here.';
+          return;
+        }
+        if (current.recovery?.serverTime >= record.action.expires) {
+          pending('This receipt expired. Check the saved messages or confirm the result before clearing it.');
+          $('[data-retry]', actions).remove();
           return;
         }
         if (mode !== 'retry' || record.hash !== (await fingerprint(payload))) {
           pending('The previous result is unknown. Check it or retry with the original message.');
           return;
         }
+        if (files) payload = await files.stage(payload, hint, true);
       } else {
         if (mode !== 'new') return;
-        if (stage) payload = await stage(payload, hint);
+        if (files) payload = await files.stage(payload, hint);
         if (!form.isConnected || saved() !== previous) return;
         hint.textContent = 'Saving…';
         record = { action: await rows.prepareAdd(), hash: await fingerprint(payload) };
@@ -137,7 +164,8 @@ export function wireForm(form, kit, me, name, topic, fields, reload, stage) {
         ((e.status >= 400 && e.status < 500) || e.code === 'paused')
       )
         clear(receipt);
-      if (saved()) pending('The result is still unknown. Check it or retry the original message.');
+      if (saved())
+        pending(e.uploadMessage || 'The result is still unknown. Check it or retry the original message.');
       else hint.textContent = e.uploadMessage || notice(e);
     } finally {
       lock(false);

@@ -39,8 +39,8 @@ const styles =
   #discuss,.request,[data-topic],[data-copy],a[href^="#requests"]{display:none!important}
   .tools::after{content:'Offline copy';font-weight:550;color:var(--muted);font-size:14px}
 `;
-const app = file('app.js')
-  .replace(/^import .+;$/gm, '')
+const bundled = (name) => file(name).replace(/^import\s+\{[^}]+\}\s+from '\.\/[^']+';$/gm, '');
+const app = bundled('app.js')
   .replace('src="/models/daybreak.webp"', 'src="${localAssets["models/daybreak.webp"]}"')
   .replace(/(src|poster)="\/\$\{([^}]+)\}"/g, (_, attr, ref) => attr + '="${localAssets[' + ref + ']}"')
   .replace("await fetch('/catalog.json').then((r) => r.json())", 'snapshot')
@@ -58,7 +58,7 @@ ${file('core.js')}
 ${file('forms.js')}
 ${file('origins.js')}
 ${file('filaments.js')}
-${['picker.js', 'orbit.js', 'choices.js', 'files.js', 'request-input.js'].map((name) => file(name).replace(/^import .+;$/gm, '')).join('\n')}
+${['picker.js', 'orbit.js', 'choices.js', 'files.js', 'request-input.js'].map(bundled).join('\n')}
 ${app}`.replaceAll('</script', '<\\/script');
 const license = ['space-grotesk', 'dm-sans'].map((font) => file(font + '-LICENSE.txt')).join('\n');
 const policy =

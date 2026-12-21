@@ -137,7 +137,7 @@
 }
 .model-full.orbit-surface {
   height: clamp(340px, min(49vw, 59dvh), 680px);
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   border: 1px solid #deddd6;
 }
 .model-full.orbit-surface.free-orbit {

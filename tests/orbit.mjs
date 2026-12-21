@@ -83,6 +83,40 @@ export async function testOrbit(browser, base, output) {
       left,
     );
     await page.locator('[data-home]').click();
+    for (const [preset, index] of [
+      ['top', 4],
+      ['base', 5],
+    ]) {
+      await page.locator('[data-view="' + preset + '"]').click();
+      await page.locator('#zoom[data-frame="inspect-' + index + '"]').waitFor();
+      if (preset === 'top') await surface.press('ArrowRight');
+      else {
+        await surface.hover();
+        await page.mouse.wheel(110, 0);
+      }
+      await page.locator('#zoom[data-frame^="orbit-"]').waitFor();
+    }
+    for (const key of ['ctrlKey', 'metaKey', 'altKey']) {
+      assert.ok(
+        await surface.evaluate(
+          (el, mod) =>
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: '0', [mod]: true, cancelable: true })),
+          key,
+        ),
+      );
+    }
+    // Evict the spin sheet, then check a missing view only retries on a new gesture.
+    let failedLoads = 0;
+    await page.route('**/orbit/daybreak-spin.webp', (route) => {
+      failedLoads++;
+      return route.abort();
+    });
+    await page.locator('[data-auto]').click();
+    await page.locator('.orbit-surface.frame-missing').waitFor();
+    assert.equal(await page.locator('[data-auto]').getAttribute('aria-pressed'), 'false');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.equal(failedLoads, 1);
+    await page.unroute('**/orbit/daybreak-spin.webp');
     await page.locator('[data-auto]').click();
     await page.locator('.orbit-surface[data-frame^="spin-"]').waitFor();
     await page.locator('[data-auto]').click();
@@ -140,7 +174,8 @@ export async function testOrbit(browser, base, output) {
     await mobile.waitForFunction(() =>
       document.querySelector('.orbit-surface canvas').style.transform.includes('scale(1.8'),
     );
-    await mobile.locator('[data-home]').tap();
+    await mobile.locator('#zoom').press('0');
+    assert.equal(await mobile.locator('[data-free]').getAttribute('aria-pressed'), 'false');
     await mobile.locator('[data-view="90"]').tap();
     await mobile.locator('.orbit-surface[data-frame="inspect-2"]').waitFor();
     await mobile.screenshot({ path: join(output, 'orbit-touch.png'), scale: 'css' });

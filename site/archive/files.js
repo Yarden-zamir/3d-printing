@@ -1,4 +1,4 @@
-import { fileProblem } from './request-input.js';
+import { fileProblem, storedFilename } from './request-input.js';
 import { $, esc, sameWriter } from './forms.js';
 
 const mb = 1024 * 1024;
@@ -41,6 +41,7 @@ export function attachFiles(form, limits, kit, me, initial) {
     drop = $('.drop-file', box);
   let rows = initial,
     selected = [],
+    unresolved = false,
     cleaning = false;
   const namespace = 'models.' + me.leafId + '.' + me.principalId + '.';
   const issue = (message) => {
@@ -55,17 +56,18 @@ export function attachFiles(form, limits, kit, me, initial) {
       .map(
         (f, i) =>
           `<div class="file-row"><span>${esc(f.filename)} <small>${readableSize(f.bytes)}${f.id ? ' · Saved' : ''}</small></span>
+        ${f.expired ? `<button type="button" class="link" data-resolve="${i}">I checked my files</button>` : ''}
         <button type="button" class="link" data-unpick="${i}" aria-label="Detach ${esc(f.filename)}">Detach</button></div>`,
       )
       .join('');
     const unused = rows.filter((f) => !f.linked && !selected.some((s) => s.id === f.id));
     $('.loose-files', box).innerHTML = unused.length
-      ? `<p class="sub">Stored files without a request</p>${unused
+      ? `<p class="sub">Stored files without a request</p>${unresolved ? '<small>Check your previous request before deleting files.</small>' : ''}${unused
           .map(
             (r) =>
               `<div class="file-row"><span>${esc(r.filename)} <small>${readableSize(r.bytes)}</small></span>
           <button class="link" type="button" data-reuse="${esc(r.id)}">Attach</button>
-          <button class="remove" type="button" data-clean="${esc(r.id)}">Delete</button></div>`,
+          <button class="remove" type="button" data-clean="${esc(r.id)}" ${unresolved ? 'disabled' : ''}>Delete</button></div>`,
           )
           .join('')}`
       : '';
@@ -89,7 +91,9 @@ export function attachFiles(form, limits, kit, me, initial) {
       alert.textContent = `Your account holds up to ${limits.perPerson} files. Send a link instead, delete an unused file or ask Yarden to close an earlier request.`;
       return;
     }
-    selected.push(...pending.map((file) => ({ file, filename: file.name, bytes: file.size })));
+    selected.push(
+      ...pending.map((file) => ({ file, filename: storedFilename(file.name), bytes: file.size })),
+    );
     draw();
   }
   input.onchange = () => {
@@ -107,8 +111,10 @@ export function attachFiles(form, limits, kit, me, initial) {
     add(e.dataTransfer.files);
   };
   const ensure = async () => {
-    if (!sameWriter(await kit.me(), me) || !form.isConnected || document.hidden)
+    const current = await kit.me();
+    if (!sameWriter(current, me) || !form.isConnected || document.hidden)
       issue('Access changed. Reopen requests before continuing.');
+    return current;
   };
   async function refresh() {
     const result = await kit.query('my_uploads', {});
@@ -121,6 +127,21 @@ export function attachFiles(form, limits, kit, me, initial) {
     if (!b || box.disabled || cleaning) return;
     alert.textContent = '';
     if (b.dataset.unpick !== undefined) selected.splice(Number(b.dataset.unpick), 1);
+    if (b.dataset.resolve !== undefined) {
+      const entry = selected[Number(b.dataset.resolve)];
+      if (!entry?.expired) return;
+      if (!b.dataset.confirm) {
+        b.dataset.confirm = 'yes';
+        b.textContent = 'Confirm file was not saved';
+        alert.textContent =
+          'If you found the file below, detach this copy and attach the stored one instead.';
+        return;
+      }
+      const { key, receipt } = entry.expired;
+      if (sessionStorage.getItem(key) === receipt) sessionStorage.removeItem(key);
+      delete entry.expired;
+      alert.textContent = 'Ready to upload again when you send your request.';
+    }
     if (b.dataset.reuse) {
       const row = rows.find((f) => f.id === b.dataset.reuse && !f.linked);
       if (!row || selected.length >= limits.perRequest) {
@@ -135,6 +156,7 @@ export function attachFiles(form, limits, kit, me, initial) {
       selected.push({ ...row });
     }
     if (b.dataset.clean) {
+      if (unresolved) return;
       if (!b.dataset.confirm) {
         b.dataset.confirm = 'yes';
         b.textContent = 'Confirm deletion';
@@ -157,11 +179,24 @@ export function attachFiles(form, limits, kit, me, initial) {
   // before deciding whether to send bytes again. Never delete an upload on an unknown outcome.
   async function upload(entry) {
     const key = namespace + (await digestInput(entry.file));
-    let handle = JSON.parse(sessionStorage.getItem(key) || 'null');
+    const receipt = sessionStorage.getItem(key);
+    let handle = JSON.parse(receipt || 'null');
     if (handle) {
       const previous = await kit.status(handle);
       if (previous.status === 'committed' && previous.upload) return previous.upload;
-      if (previous.status === 'removed' || previous.status === 'expired') handle = null;
+      if (previous.status === 'removed') handle = null;
+      else {
+        const now = (await ensure()).recovery?.serverTime;
+        if (previous.status === 'expired' || (previous.status === 'unknown' && now >= handle.expires)) {
+          entry.expired = { key, receipt };
+          await refresh();
+          issue(
+            'This upload receipt expired. Check your stored files and previous requests before starting another upload.',
+          );
+        }
+        if (previous.status !== 'unknown' || !Number.isFinite(now) || !Number.isFinite(handle.expires))
+          issue('Could not check this upload. Review your stored files before continuing.');
+      }
     }
     if (rows.length >= limits.perPerson) issue('Your account is full. Detach a file or use a link instead.');
     if (!handle) {
@@ -179,26 +214,36 @@ export function attachFiles(form, limits, kit, me, initial) {
     } catch (e) {
       const previous = await kit.status(handle);
       if (previous.status === 'committed' && previous.upload) return previous.upload;
-      if (e.status === 413 || e.code === 'quota') issue('The workshop has no space for this file.');
+      if (e.status === 413 || e.code === 'quota' || e.code === 'full')
+        issue('The workshop has no space for this upload right now. Try again later or send a link.');
+      if (e.code === 'busy') issue('Other uploads are in progress. Try again once they finish.');
       throw e;
     }
   }
   const refs = () => Object.fromEntries(selected.map((f, i) => ['file' + (i + 1), f.id || 'pending']));
-  async function send(payload, progress) {
+  async function send(payload, progress, retry) {
     if (cleaning) issue('Finish removing the previous file first.');
     if (!selected.length) return payload;
     await refresh();
     for (const [i, entry] of selected.entries()) {
       if (entry.id) continue;
+      if (retry) issue('This request needs its original stored files. Check your earlier request first.');
       progress.textContent = `Uploading ${i + 1} of ${selected.length}…`;
       const saved = await upload(entry);
       if (!saved.id) issue('Upload status unknown. Try again with the same file.');
+      if (saved.filename !== entry.filename || saved.sizeBytes !== entry.bytes) {
+        await refresh();
+        issue('The stored filename or size changed. Check your stored files and attach a verified copy.');
+      }
       entry.id = saved.id;
       await refresh();
     }
     const admitted = rows.slice(0, limits.perPerson);
-    for (const f of selected) {
-      if (!admitted.some((r) => r.id === f.id))
+    for (const [i, f] of selected.entries()) {
+      if (
+        (retry && payload['file' + (i + 1)] !== f.id) ||
+        !admitted.some((r) => r.id === f.id && r.filename === f.filename && r.bytes === f.bytes)
+      )
         issue(
           'This file is no longer available or your account is full. Detach it, then review stored files.',
         );
@@ -206,17 +251,23 @@ export function attachFiles(form, limits, kit, me, initial) {
     if (new Set(selected.map((f) => f.id)).size !== selected.length)
       issue('You chose the same file twice. Detach one copy.');
     await ensure();
-    return { ...payload, ...refs() };
+    return retry ? payload : { ...payload, ...refs() };
   }
   draw();
   return {
     refs,
-    stage: async (payload, hint) => {
+    holdCleanup(pending) {
+      if (pending === unresolved) return;
+      unresolved = pending;
+      draw();
+    },
+    stage: async (payload, hint, retry = false) => {
       try {
+        if (cleaning) issue('Finish removing the previous file first.');
         if (!selected.length) return payload;
         return await (navigator.locks
-          ? navigator.locks.request('print-lab-uploads', () => send(payload, hint))
-          : send(payload, hint));
+          ? navigator.locks.request('print-lab-uploads', () => send(payload, hint, retry))
+          : send(payload, hint, retry));
       } catch (e) {
         const message =
           e.constructor === Error
