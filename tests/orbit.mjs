@@ -13,6 +13,51 @@ const drag = async (page, selector, pixels, dy) => {
   await page.mouse.up();
 };
 
+// Compare the same canvas before and after one horizontal step, including its outer presentation.
+async function firstTurn(page, selector) {
+  const surface = page.locator(selector);
+  await page.locator(selector + '[data-frame="cover-0"]').waitFor();
+  const canvas = await surface.locator('canvas').elementHandle();
+  const measure = () =>
+    canvas.evaluate((el) => {
+      const pose = getComputedStyle(el.parentElement);
+      const box = el.getBoundingClientRect();
+      const ctx = el.getContext('2d');
+      const pixels = ctx.getImageData(0, 0, el.width, el.height).data;
+      const rgb = [0, 0, 0];
+      let count = 0;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (pixels[i + 3] > 200) {
+          count++;
+          for (let c = 0; c < 3; c++) rgb[c] += pixels[i + c];
+        }
+      return {
+        frame: [pose.transform, pose.filter, box.width, box.height],
+        coverage: count / (el.width * el.height),
+        color: rgb.map((x) => x / count),
+      };
+    });
+  const before = await measure();
+  await surface.evaluate((el) =>
+    el.dispatchEvent(
+      new WheelEvent('wheel', {
+        deltaX: (-el.clientWidth * 5.625) / 260,
+        cancelable: true,
+      }),
+    ),
+  );
+  await page.locator(selector + '[data-frame="spin-3"]').waitFor();
+  const after = await measure();
+  assert.ok(await canvas.evaluate((el) => el.isConnected));
+  assert.deepEqual(after.frame, before.frame, selector);
+  assert.ok(Math.abs(after.coverage / before.coverage - 1) < 0.055, selector);
+  assert.ok(
+    after.color.every((x, i) => Math.abs(x - before.color[i]) < 14),
+    selector,
+  );
+  await canvas.dispose();
+}
+
 export async function testOrbit(browser, base, output) {
   const page = await browser.newPage({ viewport: { width: 1300, height: 940 } });
   const errors = [],
@@ -20,7 +65,7 @@ export async function testOrbit(browser, base, output) {
   page.setDefaultTimeout(12000);
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('request', (r) => {
-    if (r.url().includes('/orbit/')) loaded.push(r.url());
+    if (r.url().includes('/orbit/') && !r.url().endsWith('-cover.webp')) loaded.push(r.url());
   });
   const first = '[data-spin="daybreak"]';
   const waitFrame = (sel) =>
@@ -31,22 +76,47 @@ export async function testOrbit(browser, base, output) {
   const shot = (tag) => page.screenshot({ path: join(output, 'orbit-' + tag + '.png') });
   try {
     await page.goto(base + '/#models');
-    await page.locator(first).waitFor();
+    await page.locator(first + '[data-frame="cover-0"]').waitFor();
     assert.equal(await page.locator('select').count(), 0);
     assert.equal(loaded.length, 0);
-    const animation = () => page.locator(first + ' img').evaluate((el) => getComputedStyle(el).animationName);
+    const animation = () =>
+      page.locator(first + ' .model-pose').evaluate((el) => getComputedStyle(el).animationName);
     assert.equal(await animation(), 'breathe');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await animation(), 'none');
+    // Hold the first sheet until the next frame. The opening image must stay visible throughout.
+    await page.route(
+      '**/orbit/daybreak-spin.webp',
+      async (route) => {
+        const unchanged = await page.locator(first).evaluate(async (el) => {
+          const canvas = el.querySelector('canvas');
+          const prior = canvas.toDataURL();
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return canvas.isConnected && canvas.toDataURL() === prior && el.dataset.frame === 'cover-0';
+        });
+        if (!unchanged) errors.push('The preview changed while the first sheet was loading');
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await firstTurn(page, first);
     await page.locator(first).hover();
     await page.mouse.wheel(120, 0);
-    await waitFrame(first);
+    await page.waitForFunction((s) => document.querySelector(s).dataset.frame !== 'spin-3', first);
     assert.equal(loaded.length, 1);
     const before = await page.locator(first).getAttribute('data-frame');
     await drag(page, first, 90, 0);
     await page.waitForFunction(([s, f]) => document.querySelector(s)?.dataset.frame !== f, [first, before]);
     assert.ok(page.url().endsWith('#models'), 'A swipe must not open the model');
     await shot('turned-card');
+    const turned = await page.locator(first).getAttribute('data-frame');
+    await page.locator('.search input').fill('Daybreak');
+    assert.equal(await page.locator(first).getAttribute('data-frame'), turned);
+    await page.locator('.search input').fill('');
+    await page.locator(first).click();
+    await page.locator('#zoom[data-frame="' + turned + '"]').waitFor();
+    await page.goto(base + '/#models');
+    await page.locator(first).waitFor();
     await page.locator('[data-picker=device] button').click();
     await page.locator('.choice-search').fill('Pixel 9a');
     await page.keyboard.press('Enter');
@@ -56,7 +126,7 @@ export async function testOrbit(browser, base, output) {
     assert.equal(await page.locator('#device').inputValue(), 'Pixel 9a');
     assert.equal(await page.locator('#series').inputValue(), 'Raised');
     await page.locator(first).click();
-    await page.locator('#zoom').waitFor();
+    await firstTurn(page, '#zoom');
     await drag(page, '#zoom', 115, 0);
     await waitFrame('#zoom');
     assert.equal(await page.locator('#lightbox[open]').count(), 0);
@@ -106,6 +176,8 @@ export async function testOrbit(browser, base, output) {
       );
     }
     // Evict the spin sheet, then check a missing view only retries on a new gesture.
+    await page.locator('[data-home]').click();
+    await page.locator('#zoom[data-frame="cover-0"]').waitFor();
     let failedLoads = 0;
     await page.route('**/orbit/daybreak-spin.webp', (route) => {
       failedLoads++;
@@ -122,6 +194,27 @@ export async function testOrbit(browser, base, output) {
     await page.locator('[data-auto]').click();
     await page.keyboard.press('Escape');
     await page.locator('#lightbox[open]').waitFor({ state: 'detached' });
+    await page.goto(base + '/#home');
+    await firstTurn(page, '.stage');
+    await shot('turned-hero');
+    const alignment = (selector) =>
+      page.locator(selector + ' .model-pose').evaluate((el) => {
+        const { a, b, c, d } = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+        return [a, b, c, d];
+      });
+    const prior = await alignment('.stage');
+    await page.locator('.stage').click();
+    await page.locator('#zoom.featured[data-frame="spin-3"]').waitFor();
+    assert.deepEqual(await alignment('#zoom'), prior);
+    await page.locator('[data-home]').click();
+    await page.locator('#zoom[data-frame="cover-0"]').waitFor();
+    await shot('featured-inspector');
+    await page.goto(base + '/#filaments');
+    await firstTurn(page, '.swipe-sample');
+    await page.route('**/orbit/superbloom-cover.webp', (route) => route.abort());
+    await page.goto(base + '/#model/superbloom');
+    await page.locator('#zoom[data-frame="spin-2"]').waitFor();
+    assert.equal(await page.locator('#zoom.frame-missing').count(), 0);
     assert.deepEqual(errors, []);
     console.log(
       'Catalog motion, reduced motion, drag, wheel, camera, lights, spin, zoom and filters passed.',
@@ -153,13 +246,14 @@ export async function testOrbit(browser, base, output) {
     await gesture('touchStart', [[x, y]]);
     for (let i = 1; i <= 6; i++) await gesture('touchMove', [[x + i * 17, y]]);
     await gesture('touchEnd', []);
-    await mobile.locator(first + '[data-frame]').waitFor();
+    await mobile.locator(first + '[data-frame^="spin-"]').waitFor();
     assert.ok(mobile.url().endsWith('#models'));
     await gesture('touchStart', [[x, y]]);
     for (let i = 1; i <= 6; i++) await gesture('touchMove', [[x, y - i * 17]]);
     await gesture('touchEnd', []);
     await mobile.waitForFunction(() => scrollY > 12);
     await mobile.goto(base + '/#model/daybreak');
+    await mobile.locator('#zoom[data-frame="cover-0"]').waitFor();
     await mobile.locator('[data-free]').tap();
     await mobile.locator('.orbit-surface[data-frame]').waitFor();
     await gesture('touchStart', [

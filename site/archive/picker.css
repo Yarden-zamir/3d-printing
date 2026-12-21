@@ -94,9 +94,9 @@
   grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
 }
-.sample img {
-  max-width: 84%;
-  max-height: 83%;
+.sample .model-pose {
+  width: 94%;
+  height: 95%;
   transform: rotate(12deg);
   filter: drop-shadow(7px 10px 9px #2618053b);
 }

@@ -4,16 +4,18 @@ Swipe sideways or scroll horizontally over a catalog image. Vertical swipes stil
 
 ## What goes online
 
-The public viewer selects images rendered from the actual part. It uses 48 horizontal views, 144 tilted views and six larger inspection views. Each model has three WebP sheets. Their red and blue channels hold two lighting directions. The viewer mixes them with the chosen filament color. The lighting and finish are approximations. Camera angles are sampled. No actual geometry, depth maps or printable derivatives go online.
+The featured model, catalog cards, filament sampler and detail page share one viewer. Opening a card preserves its angle. The six preset buttons straighten the part for inspection. **Reset** returns to the angled preview.
 
-Catalog cards load only a still until turned. The viewer keeps two decoded sheets and stops spinning off-screen. An offline HTML export embeds all the sheets, so it is considerably larger than a webpage visit.
+The public viewer draws 64 horizontal angles, 144 tilted views and six inspection views from three WebP sheets. A fourth WebP holds a larger copy of the opening angle, 11.25° around and 5° down. The same canvas, lighting, framing and shadow stay in place during the first turn. Red and blue channels encode opposite lighting directions. Color and finish are approximations. Printable geometry and depth maps stay private.
+
+Cards near the viewport load the opening image first. Turning a model loads the corresponding sheet. The viewer caches two decoded images and pauses automatic spin off-screen. The offline export embeds all the images.
 
 ## Regenerate after a geometry change
 
 Run from the workshop checkout with its private archive and study sources.
 
 1. Generate review copies with `uv run tools/orbit.py --replace daybreak`. The default folder is `.local/proofs`. Verify orientation, silhouette, front and inside, openings, button side and fine relief. Check credits before releasing any additional view.
-2. Copy the three reviewed WebPs into `media/orbit`. Run `node tools/vault.mjs approve-views daybreak`. Check the changed image digests, then run `npm run check`, `npm run test:offline` and `npm run test:site`.
+2. Copy the four reviewed WebPs into `media/orbit`. Run `node tools/vault.mjs approve-views daybreak`. When the original illustrations change, run `uv run tools/orbit.py --palette` after approving them. Review `.local/proofs/view-colors.json` and copy it to `data/view-colors.json`. Check the changed image digests, then run `npm run check`, `npm run test:offline` and `npm run test:site`.
 3. Keep the same model ID only when the shape has not changed. Check the [archive guide](archive.md) before publishing.
 
 ## Private mesh viewer

@@ -1,4 +1,4 @@
-/* Use transforms only for the stills. A manual turn replaces the still with a photographed view. */
+/* The pose carries the framing and shadow through every frame, including the first. */
 [data-spin],
 .model-full,
 .orbit-surface {
@@ -7,12 +7,19 @@
   -webkit-user-select: none;
   cursor: grab;
 }
-[data-spin] img,
-.model-full img,
-.orbit-surface img,
-.orbit-frame {
+.model-pose {
+  display: block;
   pointer-events: none;
-  -webkit-user-drag: none;
+  flex: none;
+}
+.orbit-frame {
+  display: block;
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+}
+.orbit-frame.true-mesh {
+  object-fit: fill;
 }
 @keyframes breathe {
   0%,
@@ -26,56 +33,21 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .art:not(.turned) img,
-  .model-full:not(.turned) img,
-  .sample img,
-  .stage img {
+  .model-pose {
     animation: breathe 6.8s ease-in-out infinite;
   }
-  .model:nth-child(3n + 1) img {
+  .model:nth-child(3n + 1) .model-pose {
     animation-delay: -2.3s;
   }
-  .model:nth-child(3n + 2) img {
+  .model:nth-child(3n + 2) .model-pose {
     animation-delay: -4.7s;
   }
-  .model:hover img,
-  .model-full:hover img {
+  [data-spin]:not(.in-view) .model-pose,
+  .dragging .model-pose,
+  .model-pose.straight,
+  .model-pose.in-use {
     animation-play-state: paused;
   }
-  [data-spin]:not(.in-view) img {
-    animation-play-state: paused;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .model img,
-  .stage img {
-    transition: none;
-  }
-}
-.orbit-frame {
-  display: block;
-  position: absolute;
-  width: auto;
-  height: 88%;
-  max-width: 88%;
-  object-fit: contain;
-  visibility: hidden;
-  filter: drop-shadow(3px 9px 5px #20170d2a);
-}
-.turned .orbit-frame {
-  visibility: visible;
-}
-.orbit-frame.true-mesh {
-  width: 94%;
-  max-width: 94%;
-  height: 94%;
-  object-fit: fill;
-}
-.turned > img {
-  opacity: 0;
-}
-.art > .orbit-frame {
-  height: 86%;
 }
 .swipe-sample {
   width: 100%;
@@ -88,16 +60,7 @@
 .swipe-sample:focus-visible {
   outline-offset: -5px;
 }
-.stage .orbit-frame {
-  top: 7%;
-  left: 10%;
-  width: 80%;
-  height: 86%;
-}
-.stage .annotation {
-  z-index: 1;
-}
-.model-full > span,
+.stage .annotation,
 .corner {
   z-index: 1;
 }
@@ -106,8 +69,8 @@
 .orbit-surface.dragging {
   cursor: grabbing;
 }
-.awaiting-frame::before,
-.frame-missing::before {
+.awaiting-frame::after,
+.frame-missing::after {
   position: absolute;
   bottom: 12px;
   left: 50%;
@@ -119,10 +82,15 @@
   white-space: nowrap;
   z-index: 2;
 }
-.awaiting-frame::before {
+@keyframes reveal-wait {
+  to { opacity: 1; }
+}
+.awaiting-frame::after {
+  opacity: 0;
+  animation: reveal-wait 0.15s ease 0.45s forwards;
   content: 'Loading view…';
 }
-.frame-missing::before {
+.frame-missing::after {
   content: 'Turn to retry';
 }
 /* The explorer stays in the model layout, even at the wider setting. */
@@ -142,11 +110,6 @@
 }
 .model-full.orbit-surface.free-orbit {
   touch-action: none;
-}
-.model-full img {
-  height: 86%;
-  width: 86%;
-  object-fit: contain;
 }
 .viewer-box button {
   position: absolute;
@@ -232,12 +195,6 @@
 }
 .orbit-surface:focus-visible {
   outline-offset: -4px;
-}
-.orbit-surface .orbit-frame {
-  width: 94%;
-  height: 94%;
-  max-width: 94%;
-  max-height: 94%;
 }
 .view-tools {
   padding: 14px 0 2px;

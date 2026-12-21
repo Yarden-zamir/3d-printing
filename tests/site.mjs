@@ -187,7 +187,7 @@ async function browserChecks(browser, role) {
   };
   try {
     await go('home');
-    await page.locator('.stage img').waitFor();
+    await page.locator('.stage.view-ready canvas').waitFor();
     if (role === 'anonymous') {
       await shot('desktop');
       for (const width of [320, 390, 768, 900, 1120]) {
@@ -206,9 +206,10 @@ async function browserChecks(browser, role) {
       await page.locator('[data-state=""]').click();
       await page.locator('input[type=search]').fill('daybreak');
       assert.equal(await page.locator('#results .model').count(), 4);
+      await page.waitForFunction(() => document.querySelectorAll('#results .view-ready').length === 4);
       await shot('catalog-mobile');
       await page.locator('#results a[href="#model/daybreak"]').click();
-      await page.locator('.model-full').waitFor();
+      await page.locator('.model-full.view-ready').waitFor();
       assert.equal(await page.locator('.log').count(), 2);
       await shot('case-mobile');
       await page.locator('[data-wide]').click();

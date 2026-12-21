@@ -68,6 +68,18 @@ def shade(z, scale):
             base = .51 + .21 * edge + .17 * inv
             a = (base + 1.19 * left + .18 * right) * ambient
             b = (base + 1.16 * right + .18 * left) * ambient
+            # Preserve the illustration's cast shadows under the raised details as they turn.
+            shadow_l, shadow_r = 0., 0.
+            for k in (1, 2, 4, 6, 9, 13):
+                r = max(1, int(k * scale))
+                offset = int(r * 1.16)
+                if y >= r and offset <= x < w - offset:
+                    shade_from = p + r * .54
+                    width = .55 * scale + r * .23
+                    shadow_l = max(shadow_l, min(1., (z[y-r, x-offset] - shade_from) / width))
+                    shadow_r = max(shadow_r, min(1., (z[y-r, x+offset] - shade_from) / width))
+            a *= 1. - .46 * shadow_l
+            b *= 1. - .46 * shadow_r
             rgba[y, x, 0] = min(255, int(143 * a))
             rgba[y, x, 1] = min(255, int(143 * (.6 * a + .4 * b)))
             rgba[y, x, 2] = min(255, int(143 * b))
@@ -97,6 +109,20 @@ def pack(key, v, faces):
     (dest / f"{key}.js").write_text(f'window.workshopMesh("{key}","{b64}");\n')
 
 
+def palette(dest):
+    """Take the base color from opaque pixels in the approved gallery illustrations."""
+    approved = read("published")
+    colors = {}
+    for key, m in models.items():
+        path = root / "media" / m["image"]
+        if hashlib.sha256(path.read_bytes()).hexdigest() != approved[m["image"]]:
+            raise ValueError("Unreviewed illustration for " + key)
+        pixels = np.asarray(Image.open(path).convert("RGBA"))
+        tone = np.median(pixels[pixels[:, :, 3] > 220, :3], axis=0)
+        colors[key] = "#" + bytes(tone.astype(np.uint8)).hex()
+    (dest / "view-colors.json").write_text(json.dumps(colors, indent=2) + "\n")
+
+
 def bake(key, dest, local, overwrite):
     then = monotonic()
     v, faces = original(key)
@@ -104,8 +130,10 @@ def bake(key, dest, local, overwrite):
         pack(key, v, faces)
     v /= np.linalg.norm(np.ptp(v, axis=0))
     thin = models[key]["mm"][0] < models[key]["mm"][1] * .6
+    spin = [(k * 360 / 64, -5) for k in range(64)]
     for part, height, columns, views in [
-        ("spin", 480, 8, [(k * 7.5, 0) for k in range(48)]),
+        ("cover", 1080, 1, [spin[2]]),
+        ("spin", 500, 8, spin),
         ("orbit", 320, 12, [(k * 15, pitch) for pitch in [-75, -50, -25, 25, 50, 75] for k in range(24)]),
         ("inspect", 1152, 3, [(0, 0), (180, 0), (90, 0), (270, 0), (0, 90), (0, -90)]),
     ]:
@@ -117,7 +145,7 @@ def bake(key, dest, local, overwrite):
         for i, (yaw, pitch) in enumerate(views):
             frame = image(v, faces, width, height, yaw, pitch, 2)
             sheet.paste(frame, (i % columns * width, i // columns * height))
-        sheet.save(path, format="WEBP", method=4, quality=90 if part == "inspect" else 79)
+        sheet.save(path, format="WEBP", method=4, quality=90 if part in ("inspect", "cover") else 79)
     print(key, "done", round(monotonic() - then, 1), "s", flush=True)
 
 
@@ -127,9 +155,13 @@ if __name__ == "__main__":
     args.add_argument("--private-viewer", action="store_true")
     args.add_argument("--dest", type=Path, default=root / ".local/proofs")
     args.add_argument("--replace", action="store_true")
+    args.add_argument("--palette", action="store_true", help="Only extract approved preview colors")
     args.add_argument("--shard", type=int, default=0)
     args.add_argument("--workers", type=int, default=1)
     cfg = args.parse_args()
     cfg.dest.mkdir(parents=True, exist_ok=True)
+    if cfg.palette:
+        palette(cfg.dest)
+        raise SystemExit
     for name in (cfg.ids or list(models))[cfg.shard::cfg.workers]:
         bake(name, cfg.dest, cfg.private_viewer, cfg.replace)

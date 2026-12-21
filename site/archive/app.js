@@ -2,7 +2,7 @@ import { result, statusFor, fullDate, elapsed, matches, topicsFor } from './core
 import { session, $, esc, stamp, wireForm, removeButton, notice, sameWriter } from './forms.js';
 import { archive, comments } from './origins.js';
 import { indexFilaments, filamentFields } from './filaments.js';
-import { filamentPicker, previewColor, shelfMarkup } from './picker.js';
+import { filamentPicker, shelfMarkup } from './picker.js';
 import { bindSpins, modelInspector, spinColor } from './orbit.js';
 import { choiceMarkup, setupChoice, closeChoices } from './choices.js';
 import { parseModelLink, renderModelLink } from './request-input.js';
@@ -62,9 +62,12 @@ function art(m, loading = 'lazy') {
   if (!m) return '<span class="no-image">No image yet</span>';
   return `<img src="/${m.image}" alt="${esc(m.name)} · ${esc(m.variant)} render" loading="${loading}" decoding="async">`;
 }
-function tile(m, i) {
+function interactiveArt(m) {
+  return `<span class="model-pose" data-tone="${m.tone}" role="img" aria-label="${esc(m.name)} · ${esc(m.variant)} render"></span>`;
+}
+function tile(m) {
   return `<a class="model" href="#model/${m.id}">
-    <div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}" data-spin="${m.id}" title="Swipe or scroll sideways to turn">${art(m, i < 6 ? 'eager' : 'lazy')}<span class="corner">${icon('link')}</span></div>
+    <div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}" data-spin="${m.id}" title="Swipe or scroll sideways to turn">${interactiveArt(m)}<span class="corner">${icon('link')}</span></div>
     <div class="caption"><h3>${esc(m.name)}${badge(m.status, true)}</h3>
     <p>${esc(m.device)} <i>·</i> ${esc(['Inset', 'Raised', 'Fit tests', 'Study'].includes(m.series) ? m.variant : m.series)}</p></div>
   </a>`;
@@ -83,7 +86,7 @@ function hero() {
     </div>
     <a class="stage" data-spin="daybreak" aria-label="Inspect the Daybreak model" href="#model/daybreak">
       <span class="disc"></span><span class="orbit"></span>
-      <img src="/models/daybreak.webp" fetchpriority="high" alt="Red Daybreak Pixel 9a case with a raised, wavy sunburst">
+      ${interactiveArt(byId.get('daybreak'))}
       <span class="annotation">PIXEL 9A &nbsp; / &nbsp; 01</span>
     </a>
   </section>`;
@@ -146,13 +149,6 @@ function showFitNote(model, item) {
   note.textContent =
     'This case was designed for flexible TPU. Another material may change the fit or make it hard to install.';
 }
-function recolor(img, item) {
-  previewColor(img, item).catch(() => {
-    const note = $('.preview-note');
-    if (note && img?.isConnected)
-      note.textContent = 'Color preview unavailable. The original render is shown.';
-  });
-}
 function filamentPage(ref) {
   title('Filaments');
   active = 'filaments';
@@ -182,10 +178,9 @@ function filamentPage(ref) {
     if ($('.sample').dataset.model !== model.id) {
       $('.sample').dataset.model = model.id;
       $('.sample').innerHTML =
-        `<div class="swipe-sample" data-spin="${model.id}" tabindex="0" aria-label="Turn model with arrow keys">${art(model, 'eager')}</div>`;
+        `<div class="swipe-sample" data-spin="${model.id}" tabindex="0" aria-label="Turn model with arrow keys">${interactiveArt(model)}</div>`;
       bindSpins($('.sample'));
     }
-    recolor($('.sample img'), item || materials.automatic);
     spinColor($('.swipe-sample'), item || materials.automatic);
     showFitNote(model, item);
     for (const button of main.querySelectorAll('.stock-card'))
@@ -254,10 +249,24 @@ function list() {
       (m) => matches(m, f.query, f.device, f.state) && (!f.series || m.series === f.series),
     );
     $('#counter').textContent = found.length + ' of ' + models.length;
-    $('#results').innerHTML =
-      found.map(tile).join('') ||
-      `<div class="empty"><h3>No matching models</h3><button class="link" id="reset">Clear filters</button></div>`;
-    bindSpins($('#results'));
+    const results = $('#results');
+    if (found.length) {
+      // Keep the canvas and current turn of cards that survive a search or filter change.
+      const existing = new Map(
+        [...results.querySelectorAll('[data-spin]')].map((s) => [s.dataset.spin, s.closest('a')]),
+      );
+      const template = document.createElement('template');
+      results.replaceChildren(
+        ...found.map((m) => {
+          if (existing.has(m.id)) return existing.get(m.id);
+          template.innerHTML = tile(m);
+          return template.content.firstElementChild;
+        }),
+      );
+    } else {
+      results.innerHTML = `<div class="empty"><h3>No matching models</h3><button class="link" id="reset">Clear filters</button></div>`;
+    }
+    bindSpins(results);
     if ($('#reset'))
       $('#reset').onclick = () => {
         filterState = { query: '', device: '', state: '', series: '' };
@@ -327,7 +336,7 @@ function modelPage(m) {
     `<section class="detail">
   <div class="model-panel">
     <div class="viewer-box">
-      <div class="model-full orbit-surface" tabindex="0" id="zoom" role="group" aria-label="Interactive model. Arrow keys to rotate, plus or minus to zoom, zero to reset.">${art(m, 'eager')}</div>
+      <div class="model-full orbit-surface" tabindex="0" id="zoom" role="group" aria-label="Interactive model. Arrow keys to rotate, plus or minus to zoom, zero to reset.">${interactiveArt(m)}</div>
       <button type="button" data-free aria-pressed="false">Free orbit</button>
       <button type="button" data-wide aria-pressed="false" aria-label="Expand on page" title="Expand on page">${icon('expand', 19)}</button>
     </div>
@@ -347,11 +356,9 @@ function modelPage(m) {
   ${credits(source)}</div></section>
   ${records.length ? `<section class="block"><div class="heading"><h2>Print history</h2></div><div class="logs">${records.map(logCard).join('')}</div></section>` : ''}
   ${related.length ? `<section class="block"><div class="heading"><h2>Related models</h2></div><div class="grid">${related.map(tile).join('')}</div></section>` : ''}`;
-  const image = $('#zoom img');
   activeViewer = modelInspector($('#zoom'), m);
   filamentPicker($('#picker'), materials, {
     change: (item) => {
-      recolor(image, item || materials.automatic);
       activeViewer.paint(item || materials.automatic);
       showFitNote(m, item);
       updateRequestLink($('#request-model'), m.id, item);

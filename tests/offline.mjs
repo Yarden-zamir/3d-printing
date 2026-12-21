@@ -35,14 +35,12 @@ try {
   await go('models');
   await page.locator('#results').waitFor();
   assert.equal(await page.locator('#results .model').count(), models.length);
-  // Decode the off-screen thumbnails too, without depending on a browser's lazy-load distance.
-  await page.locator('#results img').evaluateAll((imgs) => imgs.forEach((img) => (img.loading = 'eager')));
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll('#results img')].every((img) => img.complete && img.naturalWidth > 0),
-  );
+  await page.locator('#results .view-ready canvas').first().waitFor();
+  assert.ok((await page.locator('#results canvas').count()) < models.length);
   for (const model of models) {
     await go('model/' + model.id);
     await page.locator(`#request-model[href="#requests/${model.id}"]`).waitFor({ state: 'attached' });
+    await page.locator('#zoom[data-frame="cover-0"]').waitFor();
     await page.locator('[data-view="180"]').click();
     await page.locator('#zoom[data-frame="inspect-1"]').waitFor();
     assert.ok(

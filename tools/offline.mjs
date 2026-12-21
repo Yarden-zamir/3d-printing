@@ -41,7 +41,6 @@ const styles =
 `;
 const bundled = (name) => file(name).replace(/^import\s+\{[^}]+\}\s+from '\.\/[^']+';$/gm, '');
 const app = bundled('app.js')
-  .replace('src="/models/daybreak.webp"', 'src="${localAssets["models/daybreak.webp"]}"')
   .replace(/(src|poster)="\/\$\{([^}]+)\}"/g, (_, attr, ref) => attr + '="${localAssets[' + ref + ']}"')
   .replace("await fetch('/catalog.json').then((r) => r.json())", 'snapshot')
   .replace("const response = await fetch('/' + file);", 'const response = await fetch(localAssets[file]);');

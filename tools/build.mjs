@@ -16,6 +16,7 @@ import { checkFilaments } from '../site/archive/filaments.js';
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const json = (name) => JSON.parse(read('data/' + name + '.json', 'utf8'));
 const models = [...json('cases'), ...json('studies')];
+const colors = json('view-colors');
 const prints = json('prints').sort((a, b) => b.date.localeCompare(a.date));
 const sources = json('sources');
 const filaments = { ...json('filaments'), shades: json('filament-colors'), spools: json('spools') };
@@ -24,7 +25,7 @@ validate({ models, prints, sources });
 const assets = new Set([
   ...models.map((m) => m.image),
   ...models.flatMap((m) =>
-    ['spin', 'orbit', 'inspect'].map((type) => 'orbit/' + m.id + '-' + type + '.webp'),
+    ['cover', 'spin', 'orbit', 'inspect'].map((type) => 'orbit/' + m.id + '-' + type + '.webp'),
   ),
   ...prints.flatMap((p) => p.media.flatMap((x) => [x.file, x.poster].filter(Boolean))),
 ]);
@@ -58,6 +59,8 @@ const safe = (value, keys) => {
 };
 for (const m of models) {
   safe(m, ['id', 'name', 'series', 'source', 'device', 'variant', 'description', 'image', 'estimate', 'mm']);
+  if (!/^#[0-9a-f]{6}$/i.test(colors[m.id])) throw Error('Missing or invalid preview color for ' + m.id);
+  m.tone = colors[m.id];
   if (m.estimate) safe(m.estimate, ['minutes', 'grams', 'warning']);
 }
 for (const p of prints) {

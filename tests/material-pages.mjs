@@ -20,7 +20,7 @@ export async function materialPages(browser, base, output) {
   };
   try {
     await page.goto(base + '/#filaments');
-    await locate('.sample img[src^="data:image"]').waitFor();
+    await locate('.sample .view-ready canvas').waitFor();
     assert.equal(await locate('.stock-card').count(), 3);
     await snapshot('shelf', 1380);
     for (const width of [320, 390, 768, 771, 820, 960]) await snapshot('shelf-' + width, width);
@@ -30,7 +30,7 @@ export async function materialPages(browser, base, output) {
     await click('[data-picker="sample-model"] button');
     await page.fill('.choice-search', 'Two to one D2');
     await page.keyboard.press('Enter');
-    await locate('.sample img[src^="data:image"]').waitFor();
+    await locate('.sample .view-ready canvas').waitFor();
     await click('[data-choice="bambu"]');
     assert.equal(await locate('[data-line]').count(), 51);
     await page.fill('.filament-search', 'PLA Basic white');
@@ -85,10 +85,18 @@ export async function materialPages(browser, base, output) {
     assert.ok(!(await page.evaluate(() => JSON.stringify(sessionStorage))).includes('Pearl'));
     await page.goto(base + '/#model/daybreak');
     await click('[data-spool="esun-petg-hs-black"]');
-    await locate('#zoom img[src^="data:image"]').waitFor();
-    const black = await locate('#zoom img').getAttribute('src');
+    await locate('#zoom.view-ready canvas').waitFor();
+    await page.waitForFunction(() => {
+      const c = document.querySelector('#zoom canvas');
+      const [r, g, b, a] = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
+      return a && Math.max(r, g, b) < 80;
+    });
     await click('[data-spool="10601"]');
-    await page.waitForFunction((old) => document.querySelector('#zoom img').src !== old, black);
+    await page.waitForFunction(() => {
+      const c = document.querySelector('#zoom canvas');
+      const [r, , b] = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
+      return b > r + 40;
+    });
     await click('[data-view="0"]');
     await locate('#zoom[data-frame="inspect-0"]').waitFor();
     assert.equal(await locate('dialog[open]').count(), 0);

@@ -1,11 +1,17 @@
 import { $ } from './forms.js';
 
-// Three contact sheets per object. Decode one only after a gesture, never on a grid render.
+// One canvas per preview. Load a single opening view near the viewport, then sheets on demand.
 const sheets = new Map();
 const shown = new WeakMap();
-const visible = new IntersectionObserver((entries) => {
-  for (const entry of entries) entry.target.classList.toggle('in-view', entry.isIntersecting);
-});
+const visible = new IntersectionObserver(
+  (entries) => {
+    for (const entry of entries) {
+      entry.target.classList.toggle('in-view', entry.isIntersecting);
+      if (entry.isIntersecting) shown.get(entry.target)?.start();
+    }
+  },
+  { rootMargin: '180px 0px' },
+);
 const limit = (n, min, max) => Math.min(max, Math.max(min, n));
 function loadSheet(id, kind) {
   const key = id + '-' + kind;
@@ -30,34 +36,28 @@ function loadSheet(id, kind) {
   return promise;
 }
 const rgb = (hex) => [1, 3, 5].map((x) => parseInt(hex.slice(x, x + 2), 16));
-function sourceTone(image) {
-  if (!image?.naturalWidth) return [219, 78, 52];
-  const sample = document.createElement('canvas');
-  sample.width = sample.height = 24;
-  const ctx = sample.getContext('2d');
-  ctx.drawImage(image, 0, 0, 24, 24);
-  const data = ctx.getImageData(0, 0, 24, 24).data,
-    colors = [[], [], []];
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] >= 200) for (let j = 0; j < 3; j++) colors[j].push(data[i + j]);
-  }
-  return colors.map((v) => v.sort((a, b) => a - b)[v.length >> 1] ?? 110);
-}
-function sheetCell(yaw, pitch, precise) {
+// tools/orbit.py renders a larger copy of spin[2] for the opening pose.
+const spinSteps = 64,
+  coverCell = 2;
+const opening = { yaw: (coverCell * 360) / spinSteps, pitch: -5 };
+function sheetCell(yaw, pitch, precise, atCover) {
   const a = ((yaw % 360) + 360) % 360;
   const row = Math.round(pitch / 25);
   const side = Math.round(a / 90) % 4;
   if (Math.abs(pitch) >= 84) return ['inspect', pitch > 0 ? 4 : 5, 3, 2];
   if (row) return ['orbit', (row < 0 ? row + 3 : row + 2) * 24 + (Math.round(a / 15) % 24), 12, 12];
-  if (precise && Math.abs(a - Math.round(a / 90) * 90) < 3.75) return ['inspect', [0, 2, 1, 3][side], 3, 2];
-  return ['spin', Math.round(a / 7.5) % 48, 8, 6];
+  if (precise && pitch === 0 && Math.abs(a - Math.round(a / 90) * 90) < 3.75)
+    return ['inspect', [0, 2, 1, 3][side], 3, 2];
+  const cell = Math.round((a * spinSteps) / 360) % spinSteps;
+  if ((precise || atCover) && cell === coverCell) return ['cover', 0, 1, 1];
+  return ['spin', cell, 8, 8];
 }
 
 // Red and blue contain images lit from opposite sides. Mix their brightness with the selected paint.
 function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
   const w = image.naturalWidth / cols,
     h = image.naturalHeight / rows;
-  const scale = compact ? Math.min(1, 300 / h) : 1;
+  const scale = compact ? Math.min(1, 420 / h) : 1;
   const width = Math.round(w * scale),
     height = Math.round(h * scale);
   if (canvas.width !== width || canvas.height !== height) {
@@ -65,12 +65,23 @@ function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
     canvas.height = height;
   }
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (compact) ctx.imageSmoothingQuality = 'high';
   ctx.clearRect(0, 0, width, height);
   ctx.drawImage(image, (n % cols) * w, Math.floor(n / cols) * h, w, h, 0, 0, width, height);
   const picture = ctx.getImageData(0, 0, width, height);
   const px = picture.data,
     lights = state.light,
     colors = state.colors;
+  // Keep the apparent filament color stable as the broad face turns away from the key light.
+  // Sample opaque pixels only. Leave some falloff so the edges still read as curved.
+  let count = 0,
+    sum = 0;
+  for (let i = 0; i < px.length; i += 16) {
+    if (px[i + 3] < 200) continue;
+    sum += px[i] * (1 - lights) + px[i + 2] * lights;
+    count++;
+  }
+  const gain = sum ? limit(((142 * count) / sum) ** 0.74, 0.75, 1.95) : 1;
   for (let y = 0; y < height; y++) {
     const d = (y / height) * (colors.length - 1);
     const a = colors[Math.floor(d)],
@@ -81,7 +92,7 @@ function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
       blue = a[2] + (b[2] - a[2]) * t;
     for (let i = 4 * width * y, end = i + width * 4; i < end; i += 4) {
       if (!px[i + 3]) continue;
-      const brightness = (px[i] * (1 - lights) + px[i + 2] * lights) / 164;
+      const brightness = ((px[i] * (1 - lights) + px[i + 2] * lights) * gain) / 146;
       const glint = Math.max(0, brightness - 1.03) * 120;
       px[i] = r * brightness + glint;
       px[i + 1] = g * brightness + glint;
@@ -92,7 +103,7 @@ function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
 }
 
 function camera(surface, id, state, stopPlaying) {
-  const base = $('img', surface);
+  const pose = $('.model-pose', surface);
   let canvas = document.createElement('canvas');
   canvas.className = 'orbit-frame';
   canvas.setAttribute('aria-hidden', 'true');
@@ -102,21 +113,23 @@ function camera(surface, id, state, stopPlaying) {
     last = '',
     engine,
     disposed = false;
-  let privateMode = !compact && typeof window.openWorkshopMesh === 'function';
+  let privateMode =
+    surface.classList.contains('orbit-surface') && typeof window.openWorkshopMesh === 'function';
   const active = () => !disposed && surface.isConnected;
   async function render() {
     queued = undefined;
     if (!active()) return;
-    if (!state.colors) state.colors = [sourceTone(base)];
-    if (!canvas.isConnected) surface.append(canvas);
+    if (!canvas.isConnected) pose.append(canvas);
+    pose.classList.toggle('in-use', state.playing || state.zoom !== 1);
     if (privateMode) {
-      if (!engine) engine = window.openWorkshopMesh(id, canvas);
       try {
+        engine ||= window.openWorkshopMesh(id, canvas);
         const mesh = await engine;
         if (!active()) return;
         mesh.draw(state);
+        pose.classList.toggle('straight', state.straight);
         surface.dataset.frame = 'mesh';
-        surface.classList.add('turned');
+        surface.classList.add('view-ready');
         return;
       } catch {
         privateMode = false;
@@ -128,18 +141,28 @@ function camera(surface, id, state, stopPlaying) {
       }
     }
     canvas.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.zoom})`;
-    const frame = sheetCell(state.yaw, state.pitch, !compact && !state.playing);
-    const stamp = [frame[0], frame[1], state.colors, state.light].join(':');
+    let frame = sheetCell(state.yaw, state.pitch, !state.playing, surface.dataset.frame === 'cover-0');
+    const stamp = [frame[0], frame[1], state.colors, state.light, state.straight].join(':');
     if (last === stamp) return;
     last = stamp;
     const token = ++version;
     surface.classList.add('awaiting-frame');
+    surface.classList.remove('frame-missing');
     try {
-      const sheet = await loadSheet(id, frame[0]);
+      let sheet;
+      try {
+        sheet = await loadSheet(id, frame[0]);
+      } catch (error) {
+        // A missing high-resolution cover still has an identical pose on the spin sheet.
+        if (frame[0] !== 'cover' || !active() || version !== token) throw error;
+        sheet = await loadSheet(id, 'spin');
+        frame = ['spin', coverCell, 8, 8];
+      }
       if (!active() || version !== token) return;
       paintFrame(canvas, sheet, frame, state, compact);
+      pose.classList.toggle('straight', state.straight);
       surface.dataset.frame = frame[0] + '-' + frame[1];
-      surface.classList.add('turned');
+      surface.classList.add('view-ready');
       surface.classList.remove('frame-missing');
     } catch {
       if (version === token) {
@@ -166,7 +189,11 @@ function camera(surface, id, state, stopPlaying) {
   return { schedule, dispose };
 }
 
-const initialView = () => ({ yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0, light: 0.18, playing: false });
+const initialView = () => ({ ...opening, straight: false, zoom: 1, x: 0, y: 0, light: 0.18, playing: false });
+function setPaint(surface, state, item) {
+  const tone = $('.model-pose', surface).dataset.tone;
+  state.colors = item?.paints.length ? item.paints.map(rgb) : [rgb(tone)];
+}
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function gestures(surface, state, draw, full, pause, reset) {
@@ -230,8 +257,11 @@ function gestures(surface, state, draw, full, pause, reset) {
         if (lastSpan > 1) zoom(spread / lastSpan);
         lastSpan = spread;
       }
-      state.x = limit(state.x + dx, -surface.clientWidth * 0.8, surface.clientWidth * 0.8);
-      state.y = limit(state.y + dy, -surface.clientHeight * 0.8, surface.clientHeight * 0.8);
+      // Pan in screen coordinates, even when the model is displayed diagonally.
+      const matrix = new DOMMatrixReadOnly(getComputedStyle($('.model-pose', surface)).transform).inverse();
+      const delta = matrix.transformPoint({ x: dx, y: dy, w: 0 });
+      state.x = limit(state.x + delta.x, -surface.clientWidth * 0.8, surface.clientWidth * 0.8);
+      state.y = limit(state.y + delta.y, -surface.clientHeight * 0.8, surface.clientHeight * 0.8);
       draw();
     } else turn(dx, flat ? 0 : dy);
     start = now;
@@ -288,37 +318,49 @@ function gestures(surface, state, draw, full, pause, reset) {
   return zoom;
 }
 
+// A click after a swipe opens the same side. Direct links still start at the gallery angle.
+let openedCard;
 export function bindSpins(container) {
   visible.disconnect();
   for (const s of document.querySelectorAll('[data-spin]')) visible.observe(s);
   for (const surface of container.querySelectorAll('[data-spin]')) {
     if (shown.has(surface)) continue;
     const state = initialView();
-    let view;
-    const start = () => {
-      view ||= camera(surface, surface.dataset.spin, state);
-      view.schedule();
-    };
-    gestures(surface, state, start, false, () => {});
-    shown.set(surface, (item) => {
-      state.colors = item.paints.length ? item.paints.map(rgb) : undefined;
-      view?.schedule();
+    setPaint(surface, state);
+    const view = camera(surface, surface.dataset.spin, state);
+    gestures(surface, state, view.schedule, false, () => {});
+    const link = surface.closest('a');
+    link?.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      openedCard = {
+        id: surface.dataset.spin,
+        yaw: state.yaw,
+        featured: surface.classList.contains('stage'),
+      };
+    });
+    shown.set(surface, {
+      start: view.schedule,
+      paint(item) {
+        setPaint(surface, state, item);
+        view.schedule();
+      },
     });
   }
 }
 
 export function spinColor(surface, item) {
-  shown.get(surface)?.(item);
+  shown.get(surface)?.paint(item);
 }
 
 export function modelInspector(surface, model) {
-  const host = surface.closest('.model-panel'),
-    image = $('img', surface);
+  const host = surface.closest('.model-panel');
   const state = initialView();
-  const baseColor = image
-    .decode()
-    .then(() => sourceTone(image))
-    .catch(() => [220, 75, 52]);
+  if (openedCard?.id === model.id) {
+    state.yaw = openedCard.yaw;
+    surface.classList.toggle('featured', openedCard.featured);
+  }
+  openedCard = undefined;
+  setPaint(surface, state);
   const isCase = ['oneplus', 'wave', 'pixel'].includes(model.source);
   $('.camera-tools', host).innerHTML = `
     <div class="view-tools">
@@ -385,6 +427,7 @@ export function modelInspector(surface, model) {
     b.onclick = () => {
       pause();
       Object.assign(state, {
+        straight: true,
         yaw: Number(b.dataset.view) || 0,
         pitch: b.dataset.view === 'top' ? 90 : b.dataset.view === 'base' ? -90 : 0,
         x: 0,
@@ -410,7 +453,7 @@ export function modelInspector(surface, model) {
   $('[data-home]', host).onclick = reset;
   function tick(now) {
     if (!state.playing || !surface.isConnected) return;
-    state.yaw += Math.min(now - last, 64) * 0.078;
+    if (!surface.classList.contains('awaiting-frame')) state.yaw += Math.min(now - last, 64) * 0.078;
     last = now;
     view.schedule();
     raf = requestAnimationFrame(tick);
@@ -422,7 +465,7 @@ export function modelInspector(surface, model) {
       return;
     }
     state.playing = true;
-    state.pitch = 0;
+    if (Math.abs(state.pitch) >= 84) state.pitch = Math.sign(state.pitch) * 75;
     auto.setAttribute('aria-pressed', 'true');
     auto.textContent = 'Pause';
     last = performance.now();
@@ -439,15 +482,11 @@ export function modelInspector(surface, model) {
     freeOrbit(false);
     if (host.closest('.wide-model')) wide.click();
   });
-  if (window.openWorkshopMesh) view.schedule();
-  let rev = 0;
+  draw();
   return {
-    async paint(item) {
-      const ticket = ++rev;
-      const palette = item.paints.length ? item.paints.map(rgb) : [await baseColor];
-      if (ticket !== rev) return;
-      state.colors = palette;
-      if (surface.classList.contains('turned') || window.openWorkshopMesh) view.schedule();
+    paint(item) {
+      setPaint(surface, state, item);
+      view.schedule();
     },
     dispose() {
       pause();
