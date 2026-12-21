@@ -4,4 +4,6 @@ The [model credits](data/sources.json) identify the original designers, print pr
 
 The modeling comparison references the pinned versions in [the study](experiments/modeling/README.md). The reduced prompts contain newly written guidance and no vendor scripts. Upstream license texts are retained beside the experiments for attribution. The CadQuery study is for this personal noncommercial workshop. The installed modeling skill is based on the Blender workflow.
 
+The [three illustrations](art) for the early print records are original drawings. The links on those records lead to the published models and their own licenses. No third-party photos or files accompany the links.
+
 [Space Grotesk](site/fonts/space-grotesk-LICENSE.txt) and [DM Sans](site/fonts/dm-sans-LICENSE.txt) are served locally under the SIL Open Font License.

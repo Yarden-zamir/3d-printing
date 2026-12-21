@@ -461,6 +461,24 @@ footer a:not(.brand):hover {
 .log:hover img {
   transform: scale(1.035);
 }
+.log .photo.illustration,
+.feature.illustration {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 1.28;
+  align-self: center;
+  background: transparent;
+}
+.no-image {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--muted);
+}
+.feature .no-image {
+  color: var(--light);
+}
 .log h3 {
   font-size: 1.55rem;
   margin: 10px 0;
@@ -649,6 +667,12 @@ dd {
 .print-detail .copy {
   margin-top: 0;
 }
+.print-detail .source {
+  margin: 0 0 14px;
+}
+.print-detail .repeat {
+  margin-bottom: 22px;
+}
 .feature {
   height: auto;
   aspect-ratio: 1.28;
@@ -674,6 +698,10 @@ dd {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 18px;
+}
+.gallery:has(> :only-child),
+.gallery:empty {
+  display: none;
 }
 .gallery a {
   width: calc((100% - 50px) / 6);

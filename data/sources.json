@@ -20,7 +20,33 @@
     "license": "CC BY-NC 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-nc/4.0/",
     "change": "We used the version without a mount, filled the logo recess, softened the sides, opened the USB clearance and added relief. The original credits the Quad Lock Universal Adapter by Potatetoe_Tractor.",
-    "creditUrl": "https://www.thingiverse.com/thing:2437518"
+    "creditUrl": "https://www.thingiverse.com/thing:2437518",
+    "creditTitle": "Adapter credit"
+  },
+  "makerworld-2094802": {
+    "standalone": true,
+    "title": "Cat Phone Stand",
+    "by": "Liora",
+    "url": "https://makerworld.com/en/models/2094802-cat-phone-stand#profileId-2264810",
+    "license": "MakerWorld Standard Digital File License"
+  },
+  "makerworld-2478547": {
+    "standalone": true,
+    "title": "Slim Pop up Card Holder - 6, 7 or 8 cards",
+    "by": "Nicolai Kilhof",
+    "url": "https://makerworld.com/en/models/2478547-slim-pop-up-card-holder-6-7-or-8-cards#profileId-2722291",
+    "license": "MakerWorld Standard Digital File License"
+  },
+  "makerworld-545133": {
+    "standalone": true,
+    "title": "Infinity Cube - Flush Object",
+    "by": "Ninjake 3Designs",
+    "url": "https://makerworld.com/en/models/545133-infinity-cube-flush-object#profileId-462901",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "change": "The designer remixed waveman’s cube.",
+    "creditUrl": "https://makerworld.com/en/models/505390",
+    "creditTitle": "Customizable Textured Infinity Cube"
   },
   "workshop": {
     "title": "Two to one",

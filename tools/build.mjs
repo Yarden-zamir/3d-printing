@@ -68,12 +68,11 @@ for (const p of prints) {
     'duration',
     'weight',
     'media',
-    'source',
   ]);
   for (const x of p.media) safe(x, ['id', 'file', 'poster', 'caption']);
 }
 for (const s of Object.values(sources))
-  safe(s, ['title', 'by', 'url', 'license', 'licenseUrl', 'change', 'creditUrl']);
+  safe(s, ['title', 'by', 'url', 'license', 'licenseUrl', 'change', 'creditUrl', 'creditTitle', 'standalone']);
 const data = JSON.stringify({ models, prints, sources });
 if (/\/Users\/|\.3mf\b|\.gcode|\.stl\b|@[\w-]+\.\w+|:\/\/localhost/i.test(data))
   throw Error('Private data in public manifest');

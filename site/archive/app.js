@@ -24,7 +24,7 @@ const icon = (name, n = 18) =>
 const main = $('main'),
   drawer = $('#discussion'),
   light = $('#lightbox');
-let catalog, prints, models, sources, byId, topics;
+let catalog, prints, models, sources, byId, topics, requestChoices;
 let active = 'home',
   label = 'Overview',
   revision = 0,
@@ -50,6 +50,7 @@ const permalink = '<button class="text-link" data-copy>Copy link</button>';
 const findPrint = (id) => prints.find((p) => p.id === id);
 const back = (url, copy) => `<a href="#${url}" class="back">${icon('back', 17)}${copy}</a>`;
 function art(m, loading = 'lazy') {
+  if (!m) return '<span class="no-image">No image yet</span>';
   return `<img src="/${m.image}" alt="${esc(m.name)} · ${esc(m.variant)} render" loading="${loading}" decoding="async">`;
 }
 function tile(m, i) {
@@ -82,7 +83,7 @@ function logCard(p) {
   const m = p.media[0],
     photo = m?.poster || m?.file;
   return `<article class="log">
-    <a href="#print/${p.id}" class="photo">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}</a>
+    <a href="#print/${p.id}" class="photo${m?.id === 'illustration' ? ' illustration' : ''}" aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}</a>
     <div><div class="meta">${printResult(p)} ${fullDate(p.date)}</div>
     <h3><a href="#print/${p.id}">${esc(p.title)}</a></h3><p>${esc(p.summary)}</p>
     <a class="text-link" href="#print/${p.id}">View print ${icon('arrow')}</a></div>
@@ -183,6 +184,12 @@ function external(url, copy) {
     ? `<a href="${esc(url)}" rel="noreferrer" target="_blank">${esc(copy)} ${icon('link', 15)}</a>`
     : esc(copy);
 }
+function credits(source, heading = 'Design source') {
+  const note = [source.change && esc(source.change), source.creditUrl && external(source.creditUrl, source.creditTitle)]
+    .filter(Boolean).join(' ');
+  return `<div class="source"><h3>${heading}</h3><strong>${external(source.url, source.title)}</strong>
+    <p>${esc(source.by)} · ${external(source.licenseUrl, source.license)}</p>${note ? `<p>${note}</p>` : ''}</div>`;
+}
 function modelPage(m) {
   if (!m) return missing();
   title(m.name + ' · ' + m.variant);
@@ -207,8 +214,7 @@ function modelPage(m) {
     ['Slice estimate', m.estimate ? elapsed(m.estimate.minutes) + ' · ' + m.estimate.grams + ' g' : null],
   ])}
   <div class="actions"><a class="btn" href="#requests/${m.id}">${icon('plus')}Request this model</a>${discussion()}</div>
-  <div class="source"><h3>Design source</h3><strong>${external(source.url, source.title)}</strong>
-  <p>${esc(source.by)} · ${external(source.licenseUrl, source.license)}</p><p>${esc(source.change)} ${source.creditUrl ? external(source.creditUrl, 'Adapter credit') : ''}</p></div></div></section>
+  ${credits(source)}</div></section>
   ${records.length ? `<section class="block"><div class="heading"><h2>Print history</h2></div><div class="logs">${records.map(logCard).join('')}</div></section>` : ''}
   ${related.length ? `<section class="block"><div class="heading"><h2>Related models</h2></div><div class="grid">${related.map(tile).join('')}</div></section>` : ''}`;
   $('#zoom').onclick = () => zoom(m.image, m.name + ' render');
@@ -240,15 +246,17 @@ function printPage(p, id) {
   active = explicit ? 'media-' + p.id + '-' + id : 'print-' + p.id;
   title(p.title + (explicit ? ' · ' + media.id : ''));
   const entries = Object.entries(p.outcomes);
+  const local = entries.filter(([key]) => byId.has(key));
+  const published = entries.filter(([key]) => sources[key]?.standalone);
   main.innerHTML =
     back('prints', 'Print history') +
     `<section class="detail print-detail">
-    <div><figure class="feature">${
+    <div><figure class="feature${media?.id === 'illustration' ? ' illustration' : ''}">${
       !media
         ? art(byId.get(entries[0][0]))
         : media.file.endsWith('.mp4')
           ? `<video aria-label="${esc(media.caption)}" poster="/${media.poster}" muted playsinline controls preload="metadata"></video>`
-          : `<button class="image-open" aria-label="Enlarge photo"><img src="/${media.file}" alt="${esc(media.caption)}"></button>`
+          : `<button class="image-open" aria-label="Enlarge image"><img src="/${media.file}" alt="${esc(media.caption)}"></button>`
     }</figure>
     <div class="gallery">${p.media
       .map(
@@ -266,14 +274,17 @@ function printPage(p, id) {
       ['Material', p.material],
       ['Setup', p.setup],
       ['Elapsed', p.duration],
-      ['Estimated filament', p.weight ? p.weight + ' g including supports' : ''],
+      ['Studio estimate', p.weight ? p.weight + ' g of filament' : ''],
     ])}
-    <h3>On this plate</h3><div class="plate-list">${entries
+    ${local.length ? `<h3>On this plate</h3><div class="plate-list">${local
       .map(([key, outcome]) => {
         const m = byId.get(key);
         return `<a href="#model/${m.id}">${art(m)}<b>${esc(m.name)}</b>${badge(outcome)} ${icon('arrow')}</a>`;
       })
-      .join('')}</div>
+      .join('')}</div>` : ''}
+    ${published.map(([key, outcome]) => `
+      ${credits(sources[key], 'Published design' + (entries.length > 1 ? ' ' + badge(outcome) : ''))}
+      <a class="text-link repeat" href="#requests/${key}">${icon('plus')}Request this model</a>`).join('')}
     <div class="actions">${discussion('print-' + p.id, 'Discuss this print')}${permalink}</div>
     </div></section>`;
   if ($('.image-open')) $('.image-open').onclick = () => zoom(media.file, media.caption);
@@ -335,7 +346,7 @@ async function requests(id, status = '') {
       return;
     }
     box.innerHTML = `<form class="box">
-      <label>Model<select name="model"><option value="">A new idea</option>${models.map((m) => `<option value="${m.id}" ${m.id === id ? 'selected' : ''}>${esc(m.name + ' · ' + m.device + ' · ' + m.variant)}</option>`).join('')}</select></label>
+      <label>Model<select name="model"><option value="">A new idea</option>${[...requestChoices].map(([key, choice]) => `<option value="${key}" ${key === id ? 'selected' : ''}>${esc(choice.label)}</option>`).join('')}</select></label>
       <label>What do you have in mind?<textarea name="details" required maxlength="1000" placeholder="Tell me about the size, color or use. A model link helps, too."></textarea></label>
       <div class="sub">Only you and the archive’s managers can read your request.</div><p role="status">${esc(status)}</p>
       <div class="actions"><button class="btn" type="submit">Send request ${icon('arrow')}</button><button class="link" id="out" type="button">Sign out</button></div></form>
@@ -377,15 +388,15 @@ async function requests(id, status = '') {
       (data) => {
         const details = data.get('details').trim(),
           model = data.get('model');
-        if (details && (!model || byId.has(model))) return { model, details };
+        if (details && (!model || requestChoices.has(model))) return { model, details };
       },
       refresh,
     );
     for (const row of entries) {
       const article = document.createElement('article'),
-        m = byId.get(row.model);
+        choice = requestChoices.get(row.model);
       article.className = 'post';
-      article.innerHTML = `<b>${m ? `<a href="#model/${m.id}">${esc(m.name)} · ${esc(m.variant)}</a>` : row.model ? 'Unknown model' : 'New idea'}</b>
+      article.innerHTML = `<b>${choice ? `<a href="#${choice.path}">${esc(choice.label)}</a>` : row.model ? 'Unknown model' : 'New idea'}</b>
       <time>${stamp(row.at)}${me.canControl ? ' · Member ' + esc(row.by) : ''}</time><p>${esc(row.details)}</p>`;
       if (me.canControl) {
         const btn = document.createElement('button');
@@ -539,6 +550,16 @@ try {
   const order = (x) => (rank.includes(x.id) ? rank.indexOf(x.id) : rank.length);
   models = models.map((m) => ({ ...m, status: statusFor(m.id, prints) })).sort((a, b) => order(a) - order(b));
   byId = new Map(models.map((m) => [m.id, m]));
+  requestChoices = new Map(models.map((m) => [
+    m.id,
+    { path: 'model/' + m.id, label: [m.name, m.device, m.variant].join(' · ') },
+  ]));
+  for (const p of prints) {
+    for (const key of Object.keys(p.outcomes)) {
+      if (!requestChoices.has(key) && sources[key]?.standalone)
+        requestChoices.set(key, { path: 'print/' + p.id, label: sources[key].title + ' · ' + sources[key].by });
+    }
+  }
   const key = new URLSearchParams(location.search).get('discuss');
   if (topics.includes(key)) resume(key);
   router();

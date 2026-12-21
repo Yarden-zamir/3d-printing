@@ -12,9 +12,9 @@ Before any authorized send, inspect the actual sliced plate. Look for unsupporte
 
 ## Raised Pixel 9a cases
 
-On 19 December the revised Daybreak and Superbloom shapes shared a plate on their long edges. The cover came off and the tall trees broke. The last observed pause was 88%. We have no footage establishing the first cause. The placement is retired. Never reuse that plate.
+On 19 December the revised Daybreak and Superbloom shapes shared a plate on their long edges. The cover came off and the tall trees broke. We saw a pause at 88%. Studio records a cancellation after 7 h 14 min, with an estimate of 77.22 g. We have no footage establishing the first cause. The placement is retired. Never reuse that plate.
 
-On 20 December the same Daybreak mesh printed alone with artwork up. A short grid inside held the back. The plate finished all 115 layers. Estimated total filament was 53.08 g, including 23.64 g of support. A thin strand crossed the button area. A complete job does not establish physical fit.
+On 20 December the same Daybreak mesh printed alone with artwork up. A short grid inside held the back. The plate finished all 115 layers in 3 h 55 min by Studio’s timestamps. Estimated total filament was 53.08 g, including 23.64 g of support. A thin strand crossed the button area. A complete job does not establish physical fit.
 
 Use the single-case projects in the vault under `raised/jobs`. The small button sample and the solo Superbloom are unprinted. On the archived setup, the support surface ends on layer 102 and the broad back begins at 105. Locate these transitions again after any reslice. Confirm that the previous plate is clear before the next case.
 

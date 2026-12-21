@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 750">
+  <defs>
+    <pattern width="10" height="10" id="hatch" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <path d="M0 0V10" stroke="#4463ab" stroke-width="4"/>
+    </pattern>
+    <g id="block" stroke="#172952" stroke-linejoin="round" stroke-width="5">
+      <path d="M-98 0L0 52L98 0V104L0 157L-98 104Z" fill="#33569a"/>
+      <path d="M0 52L98 0V104L0 157Z" fill="#243b76"/>
+      <path d="M-98 0L0 -52L98 0L0 52Z" fill="#7194df"/>
+      <path d="M-75 0L0 -39L75 0L0 39Z" fill="url(#hatch)" stroke="none"/>
+      <path d="M-87 18V94L-65 106M-37 6L8 -18" stroke-width="4" stroke="#80a4e0" stroke-linecap="round" fill="none"/>
+    </g>
+    <g id="hinge" stroke="#172952" stroke-width="5" stroke-linejoin="round">
+      <path d="M-41 1L0 -21L41 1L0 23Z" fill="#fac467"/>
+      <path d="M-20 -10L21 12" fill="none"/>
+    </g>
+  </defs>
+  <rect width="960" height="750" fill="#dde6f1"/>
+  <circle cx="480" cy="368" r="300" fill="#b0c9eb"/>
+  <path d="M204 504L617 279L822 390L411 613Z" fill="#5873a4" opacity=".34"/>
+  <g transform="translate(480 315) scale(1.05)">
+    <use xlink:href="#block" x="102" y="-108"/>
+    <use xlink:href="#block" x="0" y="-54"/>
+    <use xlink:href="#block" x="204" y="-54"/>
+    <use xlink:href="#block" x="-102" y="0"/>
+    <use xlink:href="#block" x="102" y="0"/>
+    <use xlink:href="#block" x="-204" y="54"/>
+    <use xlink:href="#block" x="0" y="54"/>
+    <use xlink:href="#block" x="-102" y="108"/>
+    <use xlink:href="#hinge" x="51" y="-81"/>
+    <use xlink:href="#hinge" x="153" y="-27"/>
+    <use xlink:href="#hinge" x="-153" y="27"/>
+    <use xlink:href="#hinge" x="-51" y="81"/>
+    <g stroke="#172952" stroke-width="5" fill="#ef8752" stroke-linejoin="round">
+      <path d="M-224 156L-180 179V217L-224 194ZM-202 168V205"/>
+      <path d="M187 57L227 36V73L187 94ZM207 47V84"/>
+    </g>
+  </g>
+  <path d="M205 249Q246 128 391 148L356 113M391 148L346 175M755 493Q698 612 555 596L590 630M555 596L606 566" stroke="#fff9e8" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

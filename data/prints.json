@@ -8,7 +8,7 @@
     "outcomes":{"daybreak":"printed"},
     "material":"Bambu TPU for AMS · Red",
     "printer":"Bambu Lab P2S",
-    "duration":"3h 56m",
+    "duration":"3h 55m",
     "weight":53.08,
     "setup":"Artwork up · 0.4 mm nozzle · Textured PEI",
     "media":[
@@ -25,15 +25,65 @@
     "title":"Daybreak & Superbloom",
     "date":"2026-12-19",
     "summary":"Two upright cases shared one plate. The toolhead cover came loose, supports broke and neither case finished.",
-    "story":"Both cases stood on their long edges. Tall tree supports held the upper walls. The head struck the supports again after a pause. The last observed pause was at layer 731 of 762. We could not establish what caused the first contact. We retired the upright setup and switched to one case at a time.",
+    "story":"Tall tree supports held up two cases standing on their long edges. The toolhead hit the supports again after a pause. We saw the printer pause at layer 731 of 762 before the job was canceled. We still do not know what caused the first contact. The next attempt used one case lying flat.",
     "outcomes":{"daybreak":"failed","superbloom":"failed"},
     "material":"Bambu TPU for AMS · Red",
     "printer":"Bambu Lab P2S",
+    "duration":"7h 14m",
+    "weight":77.22,
     "setup":"On edge · 0.4 mm nozzle · Textured PEI",
     "media":[
       {"id":"photo","file":"approved/upright.jpg","caption":"The two unfinished cases and the remaining tree supports."},
       {"id":"selection","file":"approved/panel.jpg","caption":"The two long, parallel footprints on the printer’s object selection screen."},
       {"id":"slice","file":"approved/upright-paths.webp","caption":"The slicer preview shows how tall the supports had to be."}
+    ]
+  },
+  {
+    "id":"cat-phone-stand",
+    "title":"Cat Phone Stand",
+    "date":"2026-12-19",
+    "summary":"Two phone stands on one plate. Each cat stretches its front paws out to support a phone.",
+    "story":"The front paws form a ledge for the phone. Behind it, the cat stretches into a deep bow with its tail curled over its back. Both stands printed together in PETG.",
+    "outcomes":{"makerworld-2094802":"printed"},
+    "material":"PETG",
+    "printer":"Bambu Lab P2S",
+    "duration":"3h 27m",
+    "weight":73.41,
+    "setup":"Two stands · Textured PEI",
+    "media":[
+      {"id":"illustration","file":"approved/cat-phone-stand.webp","caption":"Illustration of the two stretching cats on this plate."}
+    ]
+  },
+  {
+    "id":"pop-up-card-holder",
+    "title":"Slim Pop Up Card Holder",
+    "date":"2026-12-14",
+    "summary":"A pocket wallet with a lever that lifts the cards in steps. The shell and mechanism printed on one plate.",
+    "story":"A small lever raises the stack so you can pick out a card by its edge. We printed the all-parts plate in PETG. Studio confirms the print finished. Assembly and card fit are still unverified.",
+    "outcomes":{"makerworld-2478547":"printed"},
+    "material":"PETG",
+    "printer":"Bambu Lab P2S",
+    "duration":"7h 56m",
+    "weight":90.32,
+    "setup":"All parts · Textured PEI",
+    "media":[
+      {"id":"illustration","file":"approved/pop-up-card-holder.webp","caption":"Illustration of the assembled holder with the cards raised."}
+    ]
+  },
+  {
+    "id":"infinity-cube",
+    "title":"Infinity Cube",
+    "date":"2026-12-13",
+    "summary":"Eight linked blocks print flat and fold into a cube. This is the first job in Carl’s Studio history.",
+    "story":"The hinges let the blocks fold over each other again and again. The designer made this version to use up extra filament during color changes. We printed ours in a single color of PLA.",
+    "outcomes":{"makerworld-545133":"printed"},
+    "material":"PLA",
+    "printer":"Bambu Lab P2S",
+    "duration":"1h 57m",
+    "weight":35.71,
+    "setup":"One cube · Textured PEI",
+    "media":[
+      {"id":"illustration","file":"approved/infinity-cube.webp","caption":"Illustration of the eight linked blocks before folding."}
     ]
   }
 ]

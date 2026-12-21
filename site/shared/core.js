@@ -20,6 +20,12 @@ export function validate({ models, prints, sources }) {
     return keys;
   };
   const ids = unique(models);
+  const published = Object.entries(sources).filter(([, s]) => s.standalone);
+  const publishedIds = unique(published.map(([id]) => ({ id })));
+  for (const [id, source] of published) {
+    if (source.standalone !== true || ids.has(id) || !source.url)
+      throw Error('Invalid standalone design ' + id);
+  }
   unique(prints);
   for (const m of models) {
     if (
@@ -39,7 +45,13 @@ export function validate({ models, prints, sources }) {
       throw Error('Invalid estimate ' + m.id);
   }
   for (const source of Object.values(sources)) {
-    if (!source.by || !source.license || !source.title || !source.change)
+    if (
+      !source.by ||
+      !source.license ||
+      !source.title ||
+      (!source.standalone && !source.change) ||
+      Boolean(source.creditUrl) !== Boolean(source.creditTitle)
+    )
       throw Error('Missing design credit');
     for (const field of ['url', 'creditUrl', 'licenseUrl']) {
       if (source[field] && new URL(source[field]).protocol !== 'https:') throw Error('Invalid source URL');
@@ -58,7 +70,7 @@ export function validate({ models, prints, sources }) {
     )
       throw Error('Incomplete record ' + p.id);
     for (const [id, outcome] of Object.entries(p.outcomes)) {
-      if (!ids.has(id) || !['printed', 'failed'].includes(outcome))
+      if ((!ids.has(id) && !publishedIds.has(id)) || !['printed', 'failed'].includes(outcome))
         throw Error('Unknown model or outcome ' + id);
     }
     unique(p.media);

@@ -14,6 +14,10 @@ Add one entry to `data/prints.json`. Use an ISO local start date, printer, mater
 
 Link photos and clips to the attempt. Assign stable media IDs. Comments use these IDs, so renaming one disconnects its earlier discussion. A print without media can use an empty list.
 
+For a design printed directly from another maker, add a credit to `data/sources.json` with `standalone: true`, the original listing, designer, license and exact profile link. Use its stable key in the print outcomes. This adds it to history and the request form without counting it as a workshop design. Include a `creditTitle` with any `creditUrl` for a remix.
+
+Use Bambu Studio → Print History to check the result of each plate. Record its local start date, elapsed time between the displayed times and Studio’s filament estimate. Exclude account and job identifiers. A canceled plate counts as a failed attempt for each unfinished model. The five December entries match the history visible on 21 December 2026. The first three have original illustrations in `art/`. Label illustrations in the caption and use the media ID `illustration`. Keep designer photos and private Studio screenshots off the site.
+
 ## Publish only selected copies
 
 The local workspace keeps originals under `private/archive`. This is an ignored link to storage beside the checkout. Neither the repository nor the site contains an editable copy of the restricted cases. Use `node tools/vault.mjs verify` to check every indexed file, or `node tools/vault.mjs locate daybreak` to locate a case. Set `PRINT_ARCHIVE` for an alternate local copy.

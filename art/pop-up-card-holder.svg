@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 750">
+  <defs>
+    <pattern id="lines" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+      <path d="M1 0V8" stroke="#f2eacb" stroke-width="2" opacity=".28"/>
+    </pattern>
+    <g id="card" stroke-linejoin="round">
+      <rect width="288" height="345" rx="18" fill="currentColor" stroke="#252b26" stroke-width="5"/>
+      <path d="M18 17H270M229 30H266" stroke-width="5" stroke-linecap="round" stroke="#fff6dd" opacity=".8"/>
+    </g>
+  </defs>
+  <rect width="960" height="750" fill="#e0e9db"/>
+  <circle cx="471" cy="370" r="303" fill="#98b6a2"/>
+  <circle cx="471" cy="370" r="303" fill="url(#lines)"/>
+  <g transform="rotate(16 480 380)" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="374" y="258" width="324" height="377" rx="24" fill="#324737" opacity=".22"/>
+    <path d="M286 251L318 225Q324 221 341 221H619Q641 221 641 245V559Q641 573 630 582L602 605L557 550Z" fill="#1d2421" stroke="#1d2421" stroke-width="6"/>
+    <use xlink:href="#card" x="337" y="90" color="#ed5a34"/>
+    <use xlink:href="#card" x="327" y="128" color="#ffc75a"/>
+    <use xlink:href="#card" x="317" y="166" color="#fff0d1"/>
+    <use xlink:href="#card" x="307" y="204" color="#ef8357"/>
+    <rect x="281" y="245" rx="20" width="332" height="367" fill="#323e39" stroke="#202822" stroke-width="7"/>
+    <path d="M287 262Q288 251 309 251H590M608 271V555" stroke="#697670" stroke-width="6" fill="none"/>
+    <path d="M307 543V362L353 315H531L585 369V549L559 575H342Z" fill="#222b28"/>
+    <path d="M322 541V368L359 330H525L570 375V544L551 559H348Z" fill="#3f4944"/>
+    <path d="M322 541V368L359 330H525L570 375V544L551 559H348Z" fill="url(#lines)" opacity=".65"/>
+    <path d="M375 309L412 344V421Q448 462 484 421V344L519 309Z" fill="#232b28"/>
+    <path d="M384 308L421 343V416Q447 447 474 416V343L510 308Z" fill="#ed8051"/>
+    <rect x="315" y="610" rx="8" width="111" height="23" fill="#ed5a34" stroke="#1d2421" stroke-width="6"/>
+    <path d="M365 606H330M613 348L637 326" stroke="#141d18" stroke-width="6"/>
+    <path d="M232 257V163M206 189L232 161L258 189M661 150L678 109M680 178L724 160" fill="none" stroke="#fffaeb" stroke-width="10"/>
+  </g>
+</svg>

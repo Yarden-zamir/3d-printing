@@ -52,6 +52,30 @@ test('all model, print and media targets resolve and have distinct comment ancho
       .sort(),
   );
 });
+test('published designs keep their own credits, history and discussions outside the generated catalog', () => {
+  const topics = topicsFor(models, prints);
+  const standalone = Object.keys(sources).filter((id) => sources[id].standalone);
+  assert.ok(standalone.length >= 3);
+  for (const id of standalone) {
+    assert.ok(!models.some((m) => m.id === id));
+    assert.ok(!topics.includes('model-' + id));
+    const jobs = prints.filter((p) => Object.hasOwn(p.outcomes, id));
+    assert.ok(jobs.length);
+    for (const p of jobs) {
+      assert.ok(topics.includes('print-' + p.id));
+      for (const x of p.media) assert.ok(topics.includes('media-' + p.id + '-' + x.id));
+    }
+  }
+  const cube = prints.find((p) => p.id === 'infinity-cube');
+  assert.deepEqual(cube.outcomes, { 'makerworld-545133': 'printed' });
+  assert.equal(cube.date, '2026-12-13');
+  assert.equal(cube.duration, '1h 57m');
+  assert.equal(cube.weight, 35.71);
+  assert.equal(new URL(sources['makerworld-545133'].url).hash, '#profileId-462901');
+  const copy = structuredClone(data);
+  copy.prints.find((p) => p.id === cube.id).media = [];
+  validate(copy);
+});
 test('unknown outcomes, duplicate IDs, non-HTTPS sources and private paths prevent a release', () => {
   for (const change of [
     (d) => (d.prints[0].outcomes.missing = 'failed'),
@@ -61,6 +85,10 @@ test('unknown outcomes, duplicate IDs, non-HTTPS sources and private paths preve
     (d) => (d.models[0].image = 'private/foo.stl'),
     (d) => (d.prints[0].media[0].file = 'approved/../raw.mp4'),
     (d) => (d.sources.wave.url = 'file:///example'),
+    (d) => (d.sources.daybreak = { ...d.sources['makerworld-545133'] }),
+    (d) => delete d.sources['makerworld-545133'].url,
+    (d) => delete d.sources['makerworld-545133'].creditTitle,
+    (d) => (d.prints[0].outcomes.pixel = 'printed'),
   ]) {
     const copy = structuredClone(data);
     change(copy);

@@ -11,6 +11,8 @@ const ports = { archive: 8911, comments: 8912 };
 const base = (app) => 'http://127.0.0.1:' + ports[app];
 const targets =
   JSON.parse(readFileSync('data/cases.json')).length + JSON.parse(readFileSync('data/studies.json')).length;
+const log = JSON.parse(readFileSync('data/prints.json'));
+const sources = JSON.parse(readFileSync('data/sources.json'));
 const testOut = resolve('test-results');
 mkdirSync(testOut, { recursive: true });
 execFileSync(process.execPath, ['tools/build.mjs'], {
@@ -215,6 +217,44 @@ async function browserChecks(browser, role) {
       await shot('video');
       await page.locator('.gallery a').nth(1).click();
       await page.locator('.image-open').waitFor();
+      await go('prints');
+      await page.locator('.log').first().waitFor();
+      assert.equal(await page.locator('.log').count(), log.length);
+      await shot('history-mobile');
+      await page.setViewportSize({ width: 1380, height: 1240 });
+      await shot('history-desktop');
+      for (const job of log) {
+        const key = Object.keys(job.outcomes).find((k) => sources[k]?.standalone);
+        if (!key) continue;
+        await go('print/' + job.id);
+        await page.locator(`[data-topic="print-${job.id}"]`).waitFor();
+        assert.equal(await page.locator('h1').innerText(), job.title);
+        assert.equal(await page.locator('.source strong a').getAttribute('href'), sources[key].url);
+        assert.ok((await page.locator('.source').innerText()).includes(sources[key].by));
+        assert.equal(await page.locator('.plate-list a').count(), 0);
+        assert.equal(await page.locator('.repeat').getAttribute('href'), '#requests/' + key);
+        if (job.media.length) {
+          await page.locator('.feature img').evaluate((img) => img.decode());
+          await page.locator(`[data-topic="media-${job.id}-${job.media[0].id}"]`).click();
+          await page.frameLocator('#frame iframe').locator('a.btn').waitFor();
+          await page.locator('#discussion .round').click();
+        }
+        await shot('print-' + job.id);
+      }
+      await page.setViewportSize({ width: 320, height: 800 });
+      await shot('published-mobile');
+      await page.setViewportSize({ width: 390, height: 850 });
+    }
+    if (role === 'use' || role === 'mixed') {
+      await go('print/infinity-cube');
+      await page.locator('.repeat').click();
+      if (role === 'use') {
+        await page.locator('textarea').waitFor();
+        assert.equal(await page.locator('[name=model]').inputValue(), 'makerworld-545133');
+      } else {
+        await page.getByText('Access needed', { exact: true }).waitFor();
+        assert.equal(await page.locator('form').count(), 0);
+      }
     }
     await go('model/daybreak');
     await page.locator('.model-full').waitFor();
