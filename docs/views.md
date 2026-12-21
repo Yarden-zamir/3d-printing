@@ -1,6 +1,6 @@
 # Interactive previews
 
-Swipe sideways or scroll horizontally over a catalog image. Vertical swipes still scroll the page. Opening a model shows six views, spin, lighting, zoom and reset directly on the page. The expand button widens the viewer in place. Use **Free orbit** on touchscreens to tilt, pinch and pan. A keyboard user can focus the model and use arrows, plus, minus and zero. The subtle idle movement follows reduced-motion preferences.
+Drag, swipe or scroll sideways over a preview to rotate it. Click or tap the preview to open the model at that angle. Vertical swipes still scroll the page. Opening a model shows six views, spin, lighting, zoom and reset directly on the page. The expand button widens the viewer in place. Use **Free orbit** on touchscreens to tilt, pinch and pan. A keyboard user can focus the model and use arrows, plus, minus and zero. The subtle idle movement follows reduced-motion preferences.
 
 ## What goes online
 

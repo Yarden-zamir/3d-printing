@@ -505,6 +505,8 @@ export function bindSpins(container, byId) {
       () => {},
     );
     const link = surface.closest('a');
+    // Native link dragging starts on the anchor, outside a nested preview's event path.
+    if (link) link.draggable = false;
     link?.addEventListener('click', (event) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       openedCard = {

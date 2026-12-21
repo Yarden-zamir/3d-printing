@@ -77,7 +77,7 @@ function previewCredits(m) {
 }
 function tile(m) {
   return `<a class="model" href="#model/${m.id}">
-    <div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}" data-spin="${m.id}" title="Swipe or scroll sideways to turn">${interactiveArt(m)}<span class="corner">${icon('link')}</span></div>
+    <div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}" data-spin="${m.id}" title="Drag, swipe or scroll sideways to turn">${interactiveArt(m)}<span class="corner">${icon('link')}</span></div>
     <div class="caption"><h3>${esc(m.name)}${badge(m.status, true)}</h3>
     <p>${esc(m.device)} <i>·</i> ${esc(['Inset', 'Raised', 'Fit tests', 'Study'].includes(m.series) ? m.variant : m.series)}</p>
     <small class="license-tag" title="${esc(sources[m.source].license)}">${esc(licenseLabel(sources[m.source]))}</small></div>

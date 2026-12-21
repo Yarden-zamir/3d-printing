@@ -34,6 +34,32 @@ export async function testThree(browser, base, output) {
       .evaluate((el) => el.dispatchEvent(new WheelEvent('wheel', { deltaX: -1, cancelable: true })));
   const card = '[data-spin="daybreak"]';
   const loads = () => requests.filter((p) => p.startsWith('/shapes/'));
+  async function dragPreview(selector) {
+    const surface = page.locator(selector);
+    await surface.scrollIntoViewIfNeeded();
+    const url = page.url();
+    const box = await surface.boundingBox();
+    const x = box.x + box.width * 0.3;
+    await surface.evaluate((el) => {
+      window.dragEvents = [];
+      const link = el.closest('a');
+      for (const type of ['dragstart', 'pointercancel', 'pointerup'])
+        link.addEventListener(type, () => window.dragEvents.push(type), { once: true });
+    });
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 45, y, { steps: 5 });
+    const halfway = await surface.locator('canvas').evaluate((c) => c.toDataURL());
+    await page.mouse.move(x + 110, y, { steps: 6 });
+    await page.mouse.up();
+    assert.deepEqual(await page.evaluate(() => window.dragEvents), ['pointerup'], selector);
+    assert.equal(page.url(), url);
+    await page.waitForFunction(
+      ([s, prior]) => document.querySelector(s + ' canvas').toDataURL() !== prior,
+      [selector, halfway],
+    );
+  }
   try {
     await page.goto(base + '/#models');
     await page.locator(card + '[data-frame="cover-0"]').waitFor();
@@ -65,6 +91,7 @@ export async function testThree(browser, base, output) {
     await ready(card);
     assert.deepEqual(await pose(), initial);
     assert.ok(!requests.some((p) => p.endsWith('-spin.webp')));
+    await dragPreview(card);
     await page.locator(card).click();
     await ready();
     assert.ok(await start.evaluate((el) => el === document.querySelector('#zoom canvas')));
@@ -104,8 +131,12 @@ export async function testThree(browser, base, output) {
     await page.locator('#zoom.mesh-fallback.view-ready').waitFor();
     await page.click('[data-view="180"]');
     await page.locator('#zoom[data-frame="inspect-1"]').waitFor();
-    await go('daybreak');
-    await ready();
+    await page.goto(base + '/#home');
+    await page.locator('.stage.view-ready').waitFor();
+    await dragPreview('.stage');
+    await page.locator('.stage').click();
+    await ready('#zoom.featured');
+    await page.locator('[data-home]').click();
     await page.evaluate(() => window.gpu.getExtension('WEBGL_lose_context').loseContext());
     await page.locator('#zoom.mesh-fallback[data-frame="cover-0"]').waitFor();
     assert.deepEqual(errors, []);
