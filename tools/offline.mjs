@@ -41,8 +41,7 @@ const app = file('app.js')
   .replace('src="/models/daybreak.webp"', 'src="${localAssets["models/daybreak.webp"]}"')
   .replace(/(src|poster)="\/\$\{([^}]+)\}"/g, (_, attr, ref) => attr + '="${localAssets[' + ref + ']}"')
   .replace("await fetch('/catalog.json').then((r) => r.json())", 'snapshot')
-  .replace("const response = await fetch('/' + file);", 'const response = await fetch(localAssets[file]);')
-  .replace('requests(id);', "main.textContent = 'Sign in on the Kitshn site for print requests.';");
+  .replace("const response = await fetch('/' + file);", 'const response = await fetch(localAssets[file]);');
 if (
   app.includes('src="/') ||
   !app.includes('catalog = snapshot;') ||

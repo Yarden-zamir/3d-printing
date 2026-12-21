@@ -37,6 +37,6 @@ Sign-in on each host uses Kitshn. Keep both sites on the same registrable domain
 
 Both approved card IDs are bound in `kitshn.recipe.ts`. Run `kitshn deploy --app comments --wait-for-approval 1800`, then `kitshn deploy --app archive --wait-for-approval 1800` with the reviewed tree. Confirm the server, site ownership, effective Wires and published paths before a change. A one-time card approval does not cover an upload or a public grant. Check the serving release and verify anonymous access after each deployment. Do not use an ambiguous response as permission to publish again.
 
-To make a read-only, standalone copy, build first and run `node tools/offline.mjs`. Open `.local/Print-Lab.html` in a browser. It includes the reviewed photos, renders and timelapse. It cannot send requests or comments.
+To make a read-only, standalone copy, build first and run `npm run test:offline`. Open `.local/Print-Lab.html` in a browser. It includes the reviewed photos, renders, illustrations and timelapse. Request links offer to open the live site. The offline copy cannot send requests or comments.
 
 After publication, `node tools/live.mjs` checks the public files against the current local build, probes the sign-in redirect, and confirms that anonymous visitors can read the public discussion and cannot read requests. A controller must still verify actual group membership and login on Kitshn.

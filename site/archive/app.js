@@ -1,6 +1,8 @@
 import { result, statusFor, fullDate, elapsed, matches, topicsFor } from './core.js';
 import { session, $, esc, stamp, wireForm, removeButton, notice, sameWriter } from './forms.js';
-import { comments } from './origins.js';
+import { archive, comments } from './origins.js';
+
+const offline = location.protocol === 'file:';
 
 const shapes = {
   check: '<path d="m5 12 4.4 4.4L19 7"/>',
@@ -295,6 +297,14 @@ async function requests(id, status = '') {
   recheckAccess = null;
   title('Print requests');
   active = null;
+  if (offline) {
+    const path = requestChoices.has(id) ? 'requests/' + id : 'requests';
+    main.innerHTML = `<section class="page request-page"><h1>Print requests</h1>
+      <p class="lead">This offline copy is read-only. Sign in with Kitshn on the live site to request a print.</p>
+      <div class="actions">${external(archive + '/#' + path, 'Open Print Lab online')}
+      <a href="#models">Browse offline</a></div></section>`;
+    return;
+  }
   const ticket = ++revision;
   main.innerHTML = `<section class="page request-page"><p class="kicker">Family and friends</p><h1>Print requests</h1>
    <p class="lead">Suggest a model or describe something new. Yarden reviews each request before printing.</p>
@@ -420,7 +430,7 @@ function missing() {
 }
 
 function openTopic(key) {
-  if (top !== window || !topics.includes(key)) return;
+  if (offline || top !== window || !topics.includes(key)) return;
   const frame = document.createElement('iframe');
   drawer.dataset.topic = key;
   frame.title = 'Discussion on ' + label;
@@ -531,7 +541,7 @@ function resume(key) {
   if (key.startsWith('print-')) hash = 'print/' + key.slice(6);
   for (const p of prints)
     for (const m of p.media) if ('media-' + p.id + '-' + m.id === key) hash = 'print/' + p.id + '/' + m.id;
-  history.replaceState(null, '', '/#' + hash);
+  history.replaceState(null, '', (offline ? '' : '/') + '#' + hash);
 }
 try {
   catalog = await fetch('/catalog.json').then((r) => r.json());

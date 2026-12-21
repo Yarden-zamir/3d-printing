@@ -15,6 +15,7 @@ Use Node 24 or newer, the Kitshn CLI and uv. The site runs plain browser modules
 npm ci
 npm run check
 npm run test:site
+npm run test:offline
 ```
 
 The browser suite uses local ports 8911 and 8912. Set `TEST_CHROMIUM` to an existing Chromium executable if the matching Playwright browser is unavailable. The test origin only serves the rehearsed output. The real Kitshn preview handles identity, collections, permissions and receipts.
