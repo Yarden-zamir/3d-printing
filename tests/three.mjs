@@ -92,10 +92,39 @@ export async function testThree(browser, base, output) {
     assert.deepEqual(await pose(), initial);
     assert.ok(!requests.some((p) => p.endsWith('-spin.webp')));
     await dragPreview(card);
+    // Turning cards of different shapes together must reuse the renderer's buffers.
+    const square = '[data-spin="makerworld-2094802"]';
+    await page.locator(square).scrollIntoViewIfNeeded();
+    await turn(square);
+    await ready(square);
+    await turn(card);
+    const allocations = await page.evaluate(
+      async (cards) => {
+        let count = 0;
+        for (const name of ['texImage2D', 'texStorage2D', 'renderbufferStorage']) {
+          const original = window.gpu[name];
+          window.gpu[name] = function (...args) {
+            count++;
+            return original.apply(this, args);
+          };
+        }
+        for (let i = 0; i < 8; i++) {
+          for (const selector of cards)
+            document
+              .querySelector(selector)
+              .dispatchEvent(new WheelEvent('wheel', { deltaX: -3, cancelable: true }));
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }
+        return count;
+      },
+      [card, square],
+    );
+    assert.equal(allocations, 0, 'Buffers were reallocated while turning');
+    await page.evaluate(() => scrollTo(0, 0));
     await page.locator(card).click();
     await ready();
     assert.ok(await start.evaluate((el) => el === document.querySelector('#zoom canvas')));
-    assert.equal(loads().length, 1);
+    assert.equal(loads().length, 2);
     const change = async (action) => {
       await page.evaluate(() => (window.prior = document.querySelector('#zoom canvas').toDataURL()));
       await action();
@@ -121,10 +150,10 @@ export async function testThree(browser, base, output) {
       assert.match(await page.locator('.preview-credits').innerText(), /Eggbag.*paul.cunnane/);
       assert.equal(await page.locator('.preview-credits [href*="creativecommons.org"]').count(), 1);
     }
-    assert.equal(loads().length, 4);
+    assert.equal(loads().length, 5);
     await page.reload();
     await ready();
-    assert.equal(loads().length, 4);
+    assert.equal(loads().length, 5);
     // A late or corrupt preview must never destroy a usable fallback.
     await page.route('**/shapes/*.bin', (r) => r.fulfill({ body: 'invalid' }), { times: 1 });
     await go('superbloom');

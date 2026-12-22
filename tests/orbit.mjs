@@ -65,7 +65,7 @@ export async function testOrbit(browser, base, output) {
   page.setDefaultTimeout(12000);
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('request', (r) => {
-    if (r.url().includes('/orbit/') && !r.url().endsWith('-cover.webp')) loaded.push(r.url());
+    if (r.url().includes('/orbit/') && !/-(cover|card)\.webp$/.test(r.url())) loaded.push(r.url());
   });
   const first = '[data-spin="daybreak"]';
   const waitFrame = (sel) =>

@@ -152,6 +152,10 @@ def bake(key, dest, local, overwrite):
         for i, (yaw, pitch) in enumerate(views):
             frame = image(v, faces, width, height, yaw, pitch, 2)
             sheet.paste(frame, (i % columns * width, i // columns * height))
+        if part == "cover":
+            # Catalog cards draw the same pose at a smaller size.
+            small = sheet.resize((width // 2, height // 2), Image.Resampling.LANCZOS)
+            small.save(dest / f"{key}-card.webp", format="WEBP", method=4, quality=84)
         sheet.save(path, format="WEBP", method=4, quality=90 if part in ("inspect", "cover") else 79)
     print(key, "done", round(monotonic() - then, 1), "s", flush=True)
 

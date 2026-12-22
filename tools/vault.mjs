@@ -27,7 +27,7 @@ if (mode === 'approve') {
   const models = ['cases', 'studies', 'published-models'].flatMap((name) => load('data/' + name + '.json'));
   for (const id of targets) {
     if (!models.some((m) => m.id === id) || !/^[a-z0-9-]+$/.test(id)) throw Error('Unknown model ' + id);
-    for (const kind of ['cover', 'spin', 'orbit', 'inspect']) {
+    for (const kind of ['cover', 'card', 'spin', 'orbit', 'inspect']) {
       const name = 'orbit/' + id + '-' + kind + '.webp';
       const path = resolve('media', name);
       if (realpathSync(path) !== path || !statSync(path).isFile()) throw Error('Unsafe sheet ' + path);

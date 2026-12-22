@@ -129,17 +129,37 @@ function createStudio() {
   const scene = new Scene();
   const camera = new OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0.5, 1.5);
   camera.position.z = 1;
-  const depth = new WebGLRenderTarget(1, 1, { depthTexture: new DepthTexture(1, 1) });
-  const lighting = new WebGLRenderTarget(1, 1, {
-    depthBuffer: false,
-    generateMipmaps: true,
-    minFilter: LinearMipmapLinearFilter,
-  });
+  // Cards of different shapes share this renderer. Reallocating buffers whenever the size changes
+  // stalls the page, so keep one set per size and let the output canvas only grow.
+  const buffers = new Map();
+  function buffersFor(width, height) {
+    const key = width + 'x' + height;
+    let set = buffers.get(key);
+    if (set) buffers.delete(key);
+    else
+      set = {
+        depth: new WebGLRenderTarget(width, height, { depthTexture: new DepthTexture(width, height) }),
+        lighting: new WebGLRenderTarget(width, height, {
+          depthBuffer: false,
+          generateMipmaps: true,
+          minFilter: LinearMipmapLinearFilter,
+        }),
+      };
+    buffers.set(key, set);
+    if (buffers.size > 4) {
+      const [oldest, old] = buffers.entries().next().value;
+      old.depth.depthTexture.dispose();
+      old.depth.dispose();
+      old.lighting.dispose();
+      buffers.delete(oldest);
+    }
+    return set;
+  }
   const colors = Array.from({ length: 4 }, () => new Vector3());
   const resolution = new Vector2();
   const uniforms = {
-    surface: { value: depth.depthTexture },
-    lightMapPreview: { value: lighting.texture },
+    surface: { value: null },
+    lightMapPreview: { value: null },
     colors: { value: colors },
     count: { value: 1 },
     resolution: { value: resolution },
@@ -170,23 +190,28 @@ function createStudio() {
     if (failed || gl.isContextLost()) throw Error('WebGL unavailable');
     const aspect = thin ? 0.6 : 1;
     const pixels = Math.min(canvas.clientHeight, canvas.clientWidth / aspect);
+    // Round up in steps, so zooming or resizing reuses the same buffers.
     const height = Math.max(
-      64,
+      80,
       Math.min(
-        compact ? 512 : 1536,
-        Math.round(pixels * Math.max(1.6, Math.min(devicePixelRatio, 2)) * state.zoom),
+        compact ? 520 : 1520,
+        Math.ceil((pixels * Math.max(1.6, Math.min(devicePixelRatio, 2)) * state.zoom) / 40) * 40,
       ),
     );
     const width = Math.round(height * aspect);
-    if (resolution.x !== width || resolution.y !== height) {
-      resolution.set(width, height);
-      renderer.setSize(width, height, false);
-      depth.setSize(width, height);
-      lighting.setSize(width, height);
+    const { depth, lighting } = buffersFor(width, height);
+    const output = renderer.domElement;
+    if (output.width < width || output.height < height)
+      renderer.setSize(Math.max(output.width, width), Math.max(output.height, height), false);
+    renderer.setViewport(0, 0, width, height);
+    if (camera.right !== aspect / 2) {
       camera.left = -aspect / 2;
       camera.right = aspect / 2;
       camera.updateProjectionMatrix();
     }
+    resolution.set(width, height);
+    uniforms.surface.value = depth.depthTexture;
+    uniforms.lightMapPreview.value = lighting.texture;
     scene.clear();
     for (const part of parts) scene.add(part);
     scene.rotation.set((state.pitch * Math.PI) / 180, (state.yaw * Math.PI) / 180, 0, 'XYZ');
@@ -207,16 +232,36 @@ function createStudio() {
     }
     const ctx = canvas.getContext('2d');
     ctx.globalCompositeOperation = 'copy';
-    ctx.drawImage(renderer.domElement, 0, 0);
+    // WebGL draws from the lower left corner of its canvas.
+    ctx.drawImage(output, 0, output.height - height, width, height, 0, 0, width, height);
     ctx.globalCompositeOperation = 'source-over';
   }
-  return { draw, material, listeners };
+  // Compile in the background before the first frame, for the target each pass draws into.
+  async function compile() {
+    const { depth, lighting } = buffersFor(80, 80);
+    const jobs = [
+      [depth, new Mesh(quad, material)],
+      [lighting, illuminate],
+      [null, colorize],
+    ].map(([target, mesh]) => {
+      renderer.setRenderTarget(target);
+      return renderer.compileAsync(mesh, camera);
+    });
+    renderer.setRenderTarget(null);
+    await Promise.all(jobs);
+  }
+  return { draw, material, listeners, ready: compile().catch(() => {}) };
 }
 let studio;
-export async function openPreview(model, bytes, canvas, compact, lost) {
+export function warm() {
   studio ||= createStudio();
+  return Promise.all([studio.ready, MeshoptDecoder.ready]);
+}
+export async function openPreview(model, bytes, canvas, compact, lost) {
+  warm();
   const records = model.parts.map((h, i) => acquire(h, bytes[i]));
   try {
+    await studio.ready;
     const parts = (await Promise.all(records.map((r) => r.ready))).map((g) => new Mesh(g, studio.material));
     studio.listeners.add(lost);
     const thin = model.mm[0] < model.mm[1] * 0.6;

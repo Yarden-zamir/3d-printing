@@ -29,7 +29,7 @@ const assets = new Set([
   ...linked.map((m) => m.image).filter(Boolean),
   ...models.map((m) => m.image),
   ...models.flatMap((m) =>
-    ['cover', 'spin', 'orbit', 'inspect'].map((type) => 'orbit/' + m.id + '-' + type + '.webp'),
+    ['cover', 'card', 'spin', 'orbit', 'inspect'].map((type) => 'orbit/' + m.id + '-' + type + '.webp'),
   ),
   ...prints.flatMap((p) => p.media.flatMap((x) => [x.file, x.poster].filter(Boolean))),
 ]);
@@ -144,7 +144,7 @@ for (const app of folders) {
       read(base + 'index.html', 'utf8').replaceAll('https://print-comments.yarden-zamir.com', hosts[1]),
     );
 }
-for (const file of [
+const extra = [
   'filaments.js',
   'picker.js',
   'picker.css',
@@ -153,7 +153,17 @@ for (const file of [
   'choices.js',
   'files.js',
   'request-input.js',
-])
+];
+// Load the modules and the catalog together instead of one after another.
+const page = path + '/archive/index.html';
+const early = ['core.js', 'forms.js', 'origins.js', ...extra.filter((f) => f.endsWith('.js'))]
+  .map((f) => `<link rel="modulepreload" href="/${f}" />`)
+  .concat('<link rel="preload" href="/catalog.json" as="fetch" crossorigin />')
+  .join('\n    ');
+const entry = '<script type="module" src="/app.js"></script>';
+if (!read(page, 'utf8').includes(entry)) throw Error('Update the preload list');
+write(page, read(page, 'utf8').replace(entry, early + '\n    ' + entry));
+for (const file of extra)
   add(path + '/archive/' + file, 'site/archive/' + file);
 for (const f of assets) add(path + '/archive/' + f, 'media/' + f);
 mkdirSync(path + '/archive/shapes');

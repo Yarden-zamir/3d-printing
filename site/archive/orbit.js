@@ -82,6 +82,21 @@ function loadSheet(id, kind) {
   if (sheets.size > 2) sheets.delete(sheets.keys().next().value);
   return promise;
 }
+// Hovering a card is the first hint that someone may turn it. Fetch and compile the renderer, not a model.
+let viewerLoad;
+function loadViewer() {
+  viewerLoad ||= Promise.resolve(window.PrintLab3D || import('./viewer.js')).catch((error) => {
+    viewerLoad = undefined;
+    throw error;
+  });
+  return viewerLoad;
+}
+function warmViewer() {
+  if (!window.openWorkshopMesh && window.WebGL2RenderingContext)
+    loadViewer()
+      .then((viewer) => viewer.warm?.())
+      .catch(() => {});
+}
 const rgb = (hex) => [1, 3, 5].map((x) => parseInt(hex.slice(x, x + 2), 16));
 // tools/orbit.py renders a larger copy of spin[2] for the opening pose.
 const spinSteps = 64,
@@ -100,6 +115,8 @@ function sheetCell(yaw, pitch, precise, atCover) {
   return ['spin', cell, 8, 8];
 }
 
+// Read pixels back from a canvas made for it, never from the visible one.
+const scratch = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 // Red and blue contain images lit from opposite sides. Mix their brightness with the selected paint.
 function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
   const w = image.naturalWidth / cols,
@@ -111,8 +128,12 @@ function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
     canvas.width = width;
     canvas.height = height;
   }
-  const ctx = canvas.getContext('2d');
-  if (compact) ctx.imageSmoothingQuality = 'high';
+  if (scratch.canvas.width !== width || scratch.canvas.height !== height) {
+    scratch.canvas.width = width;
+    scratch.canvas.height = height;
+  }
+  const ctx = scratch;
+  ctx.imageSmoothingQuality = compact ? 'high' : 'low';
   ctx.clearRect(0, 0, width, height);
   ctx.drawImage(image, (n % cols) * w, Math.floor(n / cols) * h, w, h, 0, 0, width, height);
   const picture = ctx.getImageData(0, 0, width, height);
@@ -146,7 +167,7 @@ function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
       px[i + 2] = blue * brightness + glint;
     }
   }
-  ctx.putImageData(picture, 0, 0);
+  canvas.getContext('2d').putImageData(picture, 0, 0);
 }
 
 function camera(surface, model, state, stopPlaying, previous) {
@@ -214,7 +235,7 @@ function camera(surface, model, state, stopPlaying, previous) {
         if (active()) schedule();
       }, 220);
       const [viewer, bytes] = await Promise.all([
-        window.PrintLab3D || import('./viewer.js'),
+        loadViewer(),
         Promise.all(model.parts.map(shapeBytes)),
       ]);
       if (!active() || current !== attempt) return;
@@ -303,7 +324,8 @@ function camera(surface, model, state, stopPlaying, previous) {
     try {
       let sheet;
       try {
-        sheet = await loadSheet(id, frame[0]);
+        // Cards draw at 420 pixels, so they load a half-size copy of the cover.
+        sheet = await loadSheet(id, compact && frame[0] === 'cover' ? 'card' : frame[0]);
       } catch (error) {
         // A missing high-resolution cover still has an identical pose on the spin sheet.
         if (frame[0] !== 'cover' || !active() || version !== token) throw error;
@@ -498,6 +520,9 @@ export function bindSpins(container, byId) {
     // Warm up on press. Touch waits for horizontal intent to keep page scrolling cheap.
     surface.addEventListener('pointerdown', (event) => {
       if (event.button === 0 && event.pointerType !== 'touch') view.prepare();
+    });
+    surface.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'mouse') warmViewer();
     });
     gestures(
       surface,
