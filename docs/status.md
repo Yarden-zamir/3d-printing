@@ -6,14 +6,14 @@ On 21 December 2026 Yarden confirmed on a call that he opened Print Lab and coul
 
 ## Last verified live
 
-On 22 December 2026 at 06:47 UTC Print Lab served the [smoother model turning and lighter catalog](https://github.com/Yarden-zamir/3d-printing/commit/64fb1439cb83ecfc8958b66cd1c132e23ace8b06). It includes the [3D models, workshop photos and QA fixes](https://github.com/Yarden-zamir/3d-printing/commit/14b92459f14394ee01147edde846c5caf7650d62) released earlier that day. The comments service runs the topics from the same models and photos. 32 public files, covering the main code, new photos and new model views, matched the build byte for byte. The other files were not compared.
+On 22 December 2026 at 11:42 UTC Print Lab served the [Flexi Dragon and Flexi Pangolin prints](https://github.com/Yarden-zamir/3d-printing/commit/946a53ce35e3c7a670761113e4d998bae4eb0012). The [smoother model turning and lighter catalog](https://github.com/Yarden-zamir/3d-printing/commit/64fb1439cb83ecfc8958b66cd1c132e23ace8b06) went live earlier that day. The comments service runs the topics from the same models and photos. Two checks compared 44 and 19 public files, with some overlap, and all matched the build byte for byte. The other files were not compared.
 
 | Site | Active release | Verified content |
 | --- | --- | --- |
-| [Print Lab](https://prints.yarden-zamir.com) | `20261222064658469-58a68b3a272c4255905cde` | 653 files, 87 interactive models, 89 compressed preview parts, five print jobs, filament catalog |
-| [Comments](https://print-comments.yarden-zamir.com) | `20261222004240488-9a4249cf7379497a839beb` | 13 files, 115 topics |
+| [Print Lab](https://prints.yarden-zamir.com) | `20261222114154152-5a3b1655f1874b819cb1de` | 671 files, 89 interactive models, 91 compressed preview parts, seven print jobs, filament catalog |
+| [Comments](https://print-comments.yarden-zamir.com) | `20261222114149079-4339d4bad2a64f30807fe3` | 13 files, 123 topics |
 
-Four jobs finished. The [canceled pair](https://prints.yarden-zamir.com/#print/upright-pair) remains in the history. [Daybreak](https://prints.yarden-zamir.com/#model/daybreak) shows its later success. [Superbloom](https://prints.yarden-zamir.com/#model/superbloom) still shows a failed attempt.
+Six jobs finished. The [Flexi Pangolin](https://prints.yarden-zamir.com/#print/flexi-pangolin) has no photo yet. The time and weight of the [Flexi Dragon](https://prints.yarden-zamir.com/#print/flexi-dragon) are unknown. The [canceled pair](https://prints.yarden-zamir.com/#print/upright-pair) remains in the history. [Daybreak](https://prints.yarden-zamir.com/#model/daybreak) shows its later success. [Superbloom](https://prints.yarden-zamir.com/#model/superbloom) still shows a failed attempt.
 
 ## Request access
 
@@ -23,7 +23,7 @@ The earlier family-only rule could exclude outsiders at the provider. The exact 
 
 ## Live interaction checks
 
-At 390 and 1380 pixels wide, Chromium showed photos on the three published designs. Choosing blue PLA switched all three to their 3D models. The [Cat Phone Stand](https://prints.yarden-zamir.com/#model/makerworld-2094802) opened in 3D with the filament in its address. Its [print record](https://prints.yarden-zamir.com/#print/cat-phone-stand) leads with a workshop photo and ends with the drawing. The card holder record says 90.32 g for one all-parts plate, while MakerWorld lists 30 to 32 g for that plate in every version. The version we printed is unconfirmed.
+At 390 and 1380 pixels wide, Chromium showed photos on the four published designs that have one. Choosing blue PLA switched all four to their 3D models. Both Flexi models and print records opened without errors. The [Cat Phone Stand](https://prints.yarden-zamir.com/#model/makerworld-2094802) opened in 3D with the filament in its address. Its [print record](https://prints.yarden-zamir.com/#print/cat-phone-stand) leads with a workshop photo and ends with the drawing. The card holder record says 90.32 g for one all-parts plate, while MakerWorld lists 30 to 32 g for that plate in every version. The version we printed is unconfirmed.
 
 ## Earlier verification
 
@@ -35,6 +35,6 @@ The [preview geometry](views.md) is extractable. Permission to redistribute the 
 
 ## Local checks
 
-All 23 unit tests and the local browser suite passed. The [offline archive](views.md) rendered all 87 interactive models at phone width. The lowest silhouette overlap between a cover and its first 3D frame was 96.8%. With hardware rendering, turning ten models at once kept 95% of frames under 18 ms. The private WebGL viewer passed checks on both phone types, a label and a guard.
+All 23 unit tests and the local browser suite passed. The [offline archive](views.md) rendered all 89 interactive models at phone width. The lowest silhouette overlap between a cover and its first 3D frame was 96.8%. With hardware rendering, turning ten models at once kept 95% of frames under 18 ms. The private WebGL viewer passed checks on both phone types, a label and a guard.
 
 The 512 MiB shared upload budget and 25 MiB per file are unchanged. An isolated Kitshn test used a reduced budget, accepted two uploads filling the last byte and refused one extra byte with HTTP 413. Local tests covered reduced motion, the unavailable sign-in state, delayed swipes, missing images, WebGL loss, invalid preview data and stale offline exports. Signed-in submissions, file recovery and the owner inbox were tested with local Kitshn identities and a simulated passkey. See the [attachment limits and cross-device caveats](archive.md#private-requests).
