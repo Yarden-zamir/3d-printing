@@ -205,7 +205,23 @@ async function verify(app, role) {
       assert.equal((await api(app, 'POST', dest, form)).code, 429);
     }
   } else {
-    assert.ok([401, 403, 503].includes(created.code), reason);
+    // Anyone who can see Print Lab can send a request. Comments still need an account.
+    if (isA && ['view', 'anonymous'].includes(role)) {
+      assert.equal(created.code, 201, reason);
+      assert.equal((await api(app, 'POST', dest, { ...form, extra: 'no' })).code, 400);
+      const id = created.body.id;
+      assert.ok([401, 403].includes((await api(app, 'GET', dest + '/' + id)).code));
+      assert.ok([401, 403].includes((await api(app, 'PATCH', dest + '/' + id, { details: 'tamper' })).code));
+      assert.ok([401, 403].includes((await api(app, 'DELETE', dest + '/' + id)).code));
+      for (const query of ['my_uploads', 'my_files', 'inbox_files'])
+        assert.ok([401, 403].includes((await api(app, 'POST', 'query/' + query, { params: {} })).code));
+      const upload = await fetch(base(app) + '/_kitshn/uploads', {
+        method: 'POST',
+        headers: { origin: base(app), 'x-kitshn-filename': 'sample.stl', 'x-kitshn-requested': '1' },
+        body: Buffer.alloc(4),
+      });
+      assert.ok([401, 403].includes(upload.status));
+    } else assert.ok([401, 403, 503].includes(created.code), reason);
     if (['view', 'anonymous'].includes(role)) {
       const view = await probe();
       if (isA) assert.ok([401, 403].includes(view.code), JSON.stringify(view));
@@ -368,9 +384,9 @@ async function browserChecks(browser, role) {
         await page.locator('textarea').waitFor();
         assert.equal(await page.locator('[name=model]').inputValue(), 'makerworld-545133');
       } else {
-        await page.getByText('Access needed', { exact: true }).waitFor();
+        await page.locator('[name=contact]').waitFor();
+        assert.equal(await page.locator('[name=model]').inputValue(), 'makerworld-545133');
         assert.equal(await page.getByText('Continue with passkey').count(), 0);
-        assert.equal(await page.locator('form').count(), 0);
       }
     }
     await go('model/daybreak');
@@ -486,33 +502,48 @@ async function browserChecks(browser, role) {
       );
       assert.ok(await page.locator('.search').isVisible());
     } else {
-      await page.locator('#sign').waitFor();
-      assert.equal(await page.locator('form').count(), 0);
+      // A guest sends a request without an account, and never sees a sign-in wall.
+      await page.locator('[name=contact]').waitFor();
       await go('requests/daybreak/10601');
-      await page.locator('.request-selection').waitFor();
-      assert.match(await page.locator('.request-selection').innerText(), /Daybreak[\s\S]*PLA Basic · Blue/);
+      await page.locator('.choice-line').first().waitFor();
+      assert.equal(await page.locator('[name=model]').inputValue(), 'daybreak');
+      assert.match(await page.locator('#picker').innerText(), /Blue/);
+      assert.equal(await page.locator('[type=file]').count(), 0);
+      assert.equal(await page.locator('#requests').count(), 0);
       assert.doesNotMatch(await page.locator('#access').innerText(), /family and friends/i);
-      await page.locator('.request-selection .view-ready').waitFor();
+      assert.equal(await page.locator('#sign').count(), role === 'anonymous' ? 1 : 0);
+      await page.fill('textarea', 'A guest request');
+      await page.click('form [type=submit]');
+      assert.equal(await page.locator('.request-sent').count(), 0, 'A contact is required');
+      await page.fill('[name=contact]', 'Dana <b>dana@example.com</b>');
+      // Switching tabs keeps the draft.
+      for (const hidden of [true, false])
+        await page.evaluate((flag) => {
+          Object.defineProperty(document, 'hidden', { value: flag, configurable: true });
+          document.dispatchEvent(new Event('visibilitychange'));
+        }, hidden);
+      await page.locator('textarea').waitFor();
+      assert.equal(await page.inputValue('textarea'), 'A guest request');
       await shot(role + '-guest-requests');
+      await page.setViewportSize({ width: 320, height: 568 });
+      await shot('guest-small');
+      const sent = page.waitForResponse(
+        (r) => r.request().method() === 'POST' && /\/(data|recovery\/create)\/requests$/.test(new URL(r.url()).pathname),
+      );
+      await page.click('form [type=submit]');
+      const reply = await sent;
+      assert.equal(reply.status(), 201);
+      const body = reply.request().postDataJSON();
+      assert.match(JSON.stringify(body), /A guest request/);
+      assert.match(JSON.stringify(body), /dana@example\.com/);
+      await page.getByText('Request sent', { exact: true }).waitFor();
+      await shot(role + '-guest-sent');
+      await page.click('#another');
+      await page.locator('[name=contact]').waitFor();
+      assert.equal(await page.inputValue('textarea'), '');
       if (role === 'anonymous') {
         await go('requests/not-a-model/GFT02-black');
         await page.locator('.unknown-model').waitFor();
-        await go('requests/daybreak/10601');
-        await page.locator('.request-selection .view-ready').waitFor();
-        assert.equal(await page.locator('.unknown-model').count(), 0);
-        await page.setViewportSize({ width: 320, height: 568 });
-        await shot('guest-small');
-        await page.route('**/_kitshn/me', async (route) => {
-          const response = await route.fetch();
-          await route.fulfill({
-            response,
-            json: { ...(await response.json()), signedIn: false, canUse: true },
-          });
-        });
-        await page.reload();
-        await page.getByText('Sign-in unavailable', { exact: true }).waitFor();
-        assert.equal(await page.getByText('Sign in with Kitshn', { exact: false }).count(), 0);
-        assert.equal(await page.locator('form').count(), 0);
       }
     }
     assert.deepEqual(

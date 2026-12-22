@@ -45,7 +45,7 @@ Link cards preserve the original URL. Sketchfab, Tinkercad and Printables load i
 
 ## Permissions
 
-Print Lab is in the **Family and friends (public)** Room. The **Everyone** grant allows public viewing. The direct **People** grant gives current and future Kitshn people use on Print Lab only. They can submit private requests and see their own records. No group membership is required beyond a registered Kitshn person identity. Controllers can see the inbox. If Kitshn signals a passkey upgrade, the request page offers it without fetching protected rows before authorization.
+Print Lab is in the **Family and friends (public)** Room. The **Everyone** grant allows public viewing. Anyone can send a request without an account. A guest leaves a name and a way to reach them, and cannot attach files or see earlier requests. The direct **People** grant gives current and future registered Kitshn people use on Print Lab only. They can also attach files and see their own requests. Cloudflare Access refuses the sign-in of an unregistered email. Guests get four attempts in five minutes per network address, and all visitors together get forty. Controllers can see the inbox. If Kitshn signals a passkey upgrade, the request page offers it without fetching protected rows before authorization.
 
 The sibling discussion site also grants public view and the built-in **People** set use for comments. The public query omits account identifiers. Nicknames are chosen by visitors. Authors and controllers can remove a comment. Use Kitshn to moderate an invalid row that the public query hides.
 

@@ -26,7 +26,10 @@ export function notice(e) {
   );
 }
 export const sameWriter = (a, b) =>
-  a.signedIn && a.canUse && a.leafId === b.leafId && a.principalId === b.principalId;
+  a.signedIn === b.signedIn &&
+  a.canUse === b.canUse &&
+  a.leafId === b.leafId &&
+  a.principalId === b.principalId;
 async function fingerprint(data) {
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   const hash = await crypto.subtle.digest('SHA-256', bytes);
@@ -142,6 +145,13 @@ export function wireForm(form, kit, me, name, topic, fields, reload, files, hasS
         if (files) payload = await files.stage(payload, hint);
         if (!form.isConnected || saved() !== previous) return;
         hint.textContent = 'Saving…';
+        // Kitshn offers no receipt to some guests, such as a browser that blocks cookies.
+        if (!me.signedIn && !current.recovery) {
+          await rows.add(payload);
+          form.reset();
+          reload('Saved.');
+          return;
+        }
         record = { action: await rows.prepareAdd(), hash: await fingerprint(payload) };
         // Another form may have replaced this one during preparation.
         if (!form.isConnected || saved() !== previous) return;
