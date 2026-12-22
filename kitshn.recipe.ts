@@ -27,13 +27,11 @@ export default defineApps({
     },
     collections: {
       requests: {
-        // Anyone can send a request without an account. Only controllers can read one.
-        rules: { create: 'view', read: 'control', update: 'none', delete: 'control' },
+        rules: { create: 'use', read: 'control', update: 'none', delete: 'control' },
         shape: {
           fields: {
             model: text,
             details: text,
-            contact: optionalText,
             filamentRef: optionalText,
             filament: optionalText,
             supply: optionalText,

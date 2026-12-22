@@ -53,15 +53,13 @@ export async function changesWhileReading(page) {
   await visibility(page, true);
   switched = true;
   await visibility(page, false);
-  await page.locator('[name=contact]').waitFor();
+  await page.locator('#sign').waitFor();
   const old = page.waitForResponse((r) => r.url().includes('/_kitshn/data/requests?'));
   open();
   await old;
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   assert.equal(await page.getByText('PRIOR ACCOUNT REQUEST').count(), 0);
-  // The new identity gets an empty guest form.
-  assert.equal(await page.locator('textarea').inputValue(), '');
-  assert.equal(await page.locator('#requests').count(), 0);
+  assert.equal(await page.locator('textarea').count(), 0);
   await page.unroute('**/_kitshn/me', user);
 }
 

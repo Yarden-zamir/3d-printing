@@ -547,13 +547,13 @@ async function requests(id, status = '', filament) {
         ? 'requests/' + id
         : 'requests';
     main.innerHTML = `<section class="page request-page"><h1>Print requests</h1>
-      <p class="lead">This offline copy is read-only. Open the live site to request a print.</p>
+      <p class="lead">This offline copy is read-only. Sign in with Kitshn on the live site to request a print.</p>
       <div class="actions">${external(archive + '/#' + path, 'Open Print Lab online')}
       <a href="#models">Browse offline</a></div></section>`;
     return;
   }
   const ticket = ++revision;
-  main.innerHTML = `<section class="page request-page"><p class="kicker">Open to everyone</p><h1>Print requests</h1>
+  main.innerHTML = `<section class="page request-page"><p class="kicker">Open to all Kitshn members</p><h1>Print requests</h1>
    <p class="lead">Choose a model, share a link or describe your idea. Yarden reviews each request before printing.</p>
    <div id="access"><p role="status">Checking access…</p></div></section>`;
   const box = $('#access');
@@ -579,39 +579,54 @@ async function requests(id, status = '', filament) {
     if (ticket !== revision) return;
     const challenge = await canUpgrade(kit, me);
     if (ticket !== revision || document.hidden) return;
-    // A visitor without an account can send a request, but has no history and no file storage.
-    const guest = !me.signedIn || !me.canUse;
-    if (guest && challenge) {
+    if (!me.signedIn || !me.canUse) {
+      // When everyone holds use, Kitshn has no sign-in app and /login returns here unsigned.
+      const unavailable = !me.signedIn && me.canUse;
       const chosen = requestChoices.get(id);
       const spool = materials.choices.get(filament);
       const model = byId.get(id);
-      box.innerHTML = `<div class="box request-login">${
+      const thumb = model
+        ? `<span class="art" data-spin="${model.id}">${interactiveArt(model)}</span>`
+        : chosen?.design
+          ? linkedPicture(chosen.design)
+          : icon('box', 28);
+      const warning = materialWarning(spool);
+      const selection =
         chosen || spool
           ? `<div class="request-selection">
-        ${model ? `<span class="art" data-spin="${model.id}">${interactiveArt(model)}</span>` : chosen?.design ? linkedPicture(chosen.design) : icon('box', 28)}
+        ${thumb}
         <div><b>${esc(chosen?.label || 'A new idea')}</b>${spool ? '<p>' + esc(spool.label) + '</p>' : ''}</div>
       </div>`
-          : ''
-      }<h2>Finish signing in</h2>
-       <p>Kitshn needs your passkey to open print requests. Your selection will be here when you return.</p>
-       <div class="actions"><button class="btn" id="sign">Continue with passkey ${icon('arrow')}</button>
-       <button class="link" id="out">Sign out</button></div></div>`;
+          : '';
+      box.innerHTML = `<div class="box request-login">${unknownModel(id)}${selection}${warning ? `<p class="supply-note review">${esc(warning)}</p>` : ''}<h2>${unavailable ? 'Sign-in unavailable' : challenge ? 'Finish signing in' : me.signedIn ? 'Access needed' : 'Sign in to continue'}</h2>
+       <p>${
+         unavailable
+           ? 'Print Lab cannot sign you in right now. Check again later to send a private request.'
+           : challenge
+             ? 'Kitshn needs your passkey to open print requests. Your selection will be here when you return.'
+             : me.signedIn
+               ? 'You are signed in, but Kitshn has not enabled requests for this account. Check again or sign out to use another account.'
+               : 'Use your Kitshn email at Cloudflare Access. You’ll return here to finish your request.'
+       }</p>
+       <div class="actions"><button class="btn" id="sign">${challenge ? 'Continue with passkey' : me.signedIn || unavailable ? 'Check access again' : 'Sign in with Kitshn'} ${icon('arrow')}</button>
+       ${me.signedIn ? '<button class="link" id="out">Sign out</button>' : `<a class="text-link" href="#models">Explore models ${icon('arrow')}</a>`}</div></div>`;
       if (model) {
         bindSpins(box, byId);
         spinColor($('[data-spin]', box), spool);
       }
-      $('#sign').onclick = passkeyLogin;
-      $('#out').onclick = () => kit.logout();
+      $('#sign').onclick = () => {
+        if (challenge) passkeyLogin();
+        else if (me.signedIn || unavailable) router();
+        else kit.login();
+      };
+      if (me.signedIn) $('#out').onclick = () => kit.logout();
       return;
     }
     const rows = kit.collection('requests');
-    const none = { rows: [] };
-    const [personalFiles, attachments] = guest
-      ? [none, none]
-      : await Promise.all([
-          kit.query('my_uploads', {}),
-          kit.query(me.canControl ? 'inbox_files' : 'my_files', {}),
-        ]);
+    const [personalFiles, attachments] = await Promise.all([
+      kit.query('my_uploads', {}),
+      kit.query(me.canControl ? 'inbox_files' : 'my_files', {}),
+    ]);
     if (ticket !== revision || document.hidden) return;
     const entries = me.canControl
       ? (await rows.list({ limit: 100 })).rows.map((r) => ({
@@ -620,9 +635,7 @@ async function requests(id, status = '', filament) {
           at: r.createdAt,
           by: r.createdBy,
         }))
-      : guest
-        ? []
-        : (await kit.query('mine', {})).rows;
+      : (await kit.query('mine', {})).rows;
     if (ticket !== revision || !box.isConnected || document.hidden) return;
     const afterRead = await kit.me();
     if (ticket !== revision || !box.isConnected || document.hidden) return;
@@ -636,30 +649,16 @@ async function requests(id, status = '', filament) {
       <div class="request-source"><label>Model link <span><small>Optional</small></span>
         <input type="url" name="modelUrl" maxlength="1200" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://makerworld.com/…">
       </label><div id="url-preview"></div></div>
-      ${guest ? '' : attachmentMarkup(catalog.fileLimits)}
+      ${attachmentMarkup(catalog.fileLimits)}
       <fieldset id="picker" aria-label="Choose filament"></fieldset>
       <label>What do you have in mind?<textarea name="details" maxlength="1000" placeholder="Describe your idea or add notes about size, fit or use."></textarea></label>
-      ${
-        guest
-          ? `<label>Your name and how to reach you<input name="contact" required maxlength="120" autocomplete="off" placeholder="Dana, dana@example.com or a phone number"></label>
-      <div class="sub">No account needed. Only the archive’s managers can read your request and contact details.</div>`
-          : '<div class="sub">Only you and the archive’s managers can read your request.</div>'
-      }<p role="status">${esc(status)}</p>
-      <div class="actions"><button class="btn" type="submit">Send request ${icon('arrow')}</button>${me.signedIn ? '<button class="link" id="out" type="button">Sign out</button>' : ''}</div></form>
-      ${
-        guest
-          ? me.signedIn
-            ? ''
-            : '<p class="sub">Already registered with Kitshn? <button class="link" id="sign" type="button">Sign in</button> to attach model files and see your requests.</p>'
-          : `<h2>${me.canControl ? 'Recent requests' : 'Your requests'}</h2><section id="requests"></section>`
-      }`;
-    if ($('#out')) $('#out').onclick = () => kit.logout();
-    if ($('#sign')) $('#sign').onclick = () => kit.login();
+      <div class="sub">Only you and the archive’s managers can read your request.</div><p role="status">${esc(status)}</p>
+      <div class="actions"><button class="btn" type="submit">Send request ${icon('arrow')}</button><button class="link" id="out" type="button">Sign out</button></div></form>
+      <h2>${me.canControl ? 'Recent requests' : 'Your requests'}</h2><section id="requests"></section>`;
+    $('#out').onclick = () => kit.logout();
     if (challenge) $('#inbox-login').onclick = passkeyLogin;
     const modelField = setupChoice('requested-model', 'Model', modelOptions(true), id, true);
-    const filePicker = guest
-      ? null
-      : attachFiles($('form', box), catalog.fileLimits, kit, me, personalFiles.rows);
+    const filePicker = attachFiles($('form', box), catalog.fileLimits, kit, me, personalFiles.rows);
     const urlField = $('input[name=modelUrl]', box);
     urlField.oninput = () => {
       const link = parseModelLink(urlField.value);
@@ -675,18 +674,7 @@ async function requests(id, status = '', filament) {
     });
     modelField.onchange = () => showFitNote(byId.get(modelField.value), picker.current());
     const refresh = (msg) => {
-      if (revision !== ticket || !box.isConnected) return;
-      if (!guest) {
-        requests('', msg);
-        return;
-      }
-      // A guest has no history to show, so confirm the request in place.
-      recheckAccess = null;
-      box.innerHTML = `<div class="box request-sent" aria-live="polite"><h2>Request sent</h2>
-        <p>Yarden reviews each request before printing and will use the contact details you left.</p>
-        <div class="actions"><button class="btn" id="another" type="button">Send another request</button>
-        <a class="text-link" href="#models">Explore models ${icon('arrow')}</a></div></div>`;
-      $('#another').onclick = () => requests('');
+      if (revision === ticket && box.isConnected) requests('', msg);
     };
     const gate = document.createElement('div');
     gate.setAttribute('role', 'status');
@@ -725,11 +713,9 @@ async function requests(id, status = '', filament) {
         const url = data.get('modelUrl')?.trim();
         const source = parseModelLink(url);
         if (url && !source) return;
-        const files = filePicker?.refs() ?? {};
-        const contact = data.get('contact')?.trim();
-        if (guest && !contact) return;
+        const files = filePicker.refs();
         if ((details || model || source || files.file1) && material && (!model || requestChoices.has(model)))
-          return { model, details, ...(contact ? { contact } : {}), ...material, ...(source ? { modelUrl: source.href } : {}), ...files };
+          return { model, details, ...material, ...(source ? { modelUrl: source.href } : {}), ...files };
       },
       refresh,
       filePicker,
@@ -740,7 +726,7 @@ async function requests(id, status = '', filament) {
         choice = requestChoices.get(row.model);
       article.className = 'post';
       article.innerHTML = `<b>${choice ? `<a href="#${choice.path}">${esc(choice.label)}</a>` : row.model ? 'Unknown model' : 'New idea'}</b>
-      <time>${stamp(row.at)}${me.canControl ? (row.contact ? ' · Guest' : ' · Member ' + esc(row.by)) : ''}</time>
+      <time>${stamp(row.at)}${me.canControl ? ' · Member ' + esc(row.by) : ''}</time>
       ${
         row.filament
           ? `<div class="saved-filament">${icon('reel', 16)} ${esc(row.filament)}${
@@ -752,8 +738,7 @@ async function requests(id, status = '', filament) {
             }</div>`
           : ''
       }
-      ${row.details ? `<p>${esc(row.details)}</p>` : ''}
-      ${row.contact ? `<p class="sub">Contact: ${esc(row.contact)}</p>` : ''}`;
+      ${row.details ? `<p>${esc(row.details)}</p>` : ''}`;
       const link = parseModelLink(row.modelUrl);
       if (link) {
         const card = document.createElement('div');
@@ -776,7 +761,7 @@ async function requests(id, status = '', filament) {
       }
       $('#requests').append(article);
     }
-    if (!guest && !entries.length) $('#requests').textContent = 'No requests yet.';
+    if (!entries.length) $('#requests').textContent = 'No requests yet.';
   } catch (e) {
     if (ticket === revision)
       box.innerHTML = `<p>${esc(notice(e))}</p><button class="link" id="retry">Retry</button>`;

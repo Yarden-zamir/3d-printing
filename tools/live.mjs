@@ -64,13 +64,6 @@ async function check(name) {
       [401, 403].includes((await get('/_kitshn/data/requests')).status),
       'Unexpected request collection access',
     );
-    // Guests may send requests. An invalid body proves that without creating one.
-    const guest = await get('/_kitshn/data/requests', {
-      method: 'POST',
-      headers: { origin: host, 'x-kitshn-requested': '1', 'content-type': 'application/json' },
-      body: '{"invalid":1}',
-    });
-    assert.equal(guest.status, 400, 'Guests cannot send requests');
   } else {
     assert.equal(read.status, 200);
     const data = await read.json();
