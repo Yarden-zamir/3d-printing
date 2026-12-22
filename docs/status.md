@@ -35,6 +35,6 @@ The [preview geometry](views.md) is extractable. Permission to redistribute the 
 
 ## Local checks
 
-All 23 unit tests and the local browser suite passed. The [offline archive](views.md) rendered all 89 interactive models at phone width. The lowest silhouette overlap between a cover and its first 3D frame was 96.8%. With hardware rendering, turning ten models at once kept 95% of frames under 18 ms. The private WebGL viewer passed checks on both phone types, a label and a guard.
+All 23 unit tests and the local browser suite passed. The [offline archive](views.md) rendered all 89 interactive models at phone width. The lowest silhouette overlap between a cover and its first 3D frame was 96.6%. With hardware rendering, turning ten models at once kept 95% of frames under 18 ms. The private WebGL viewer passed checks on both phone types, a label and a guard.
 
 The 512 MiB shared upload budget and 25 MiB per file are unchanged. An isolated Kitshn test used a reduced budget, accepted two uploads filling the last byte and refused one extra byte with HTTP 413. Local tests covered reduced motion, the unavailable sign-in state, delayed swipes, missing images, WebGL loss, invalid preview data and stale offline exports. Signed-in submissions, file recovery and the owner inbox were tested with local Kitshn identities and a simulated passkey. See the [attachment limits and cross-device caveats](archive.md#private-requests).
