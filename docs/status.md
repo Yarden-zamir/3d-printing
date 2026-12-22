@@ -6,12 +6,14 @@ On 21 December 2026 Yarden confirmed on a call that he opened Print Lab and coul
 
 ## Last verified live
 
-On 22 December 2026 at 11:42 UTC Print Lab served the [Flexi Dragon and Flexi Pangolin prints](https://github.com/Yarden-zamir/3d-printing/commit/946a53ce35e3c7a670761113e4d998bae4eb0012). The [smoother model turning and lighter catalog](https://github.com/Yarden-zamir/3d-printing/commit/64fb1439cb83ecfc8958b66cd1c132e23ace8b06) went live earlier that day. The comments service runs the topics from the same models and photos. Two checks compared 44 and 19 public files, with some overlap, and all matched the build byte for byte. The other files were not compared.
+On 22 December 2026 at 19:35 UTC both sites served the [release that lets anyone who signs in send a request](https://github.com/Yarden-zamir/3d-printing/commit/0f465fa). `tools/live.mjs` compared all 671 and 13 public files, and all matched the build byte for byte. It also checked anonymous viewing and the login route.
+
+Print Lab has served the [Flexi Dragon and Flexi Pangolin prints](https://github.com/Yarden-zamir/3d-printing/commit/946a53ce35e3c7a670761113e4d998bae4eb0012) since 11:42 UTC. The [smoother model turning and lighter catalog](https://github.com/Yarden-zamir/3d-printing/commit/64fb1439cb83ecfc8958b66cd1c132e23ace8b06) went live earlier that day. The comments service runs the topics from the same models and photos.
 
 | Site | Active release | Verified content |
 | --- | --- | --- |
-| [Print Lab](https://prints.yarden-zamir.com) | `20261222114154152-5a3b1655f1874b819cb1de` | 671 files, 89 interactive models, 91 compressed preview parts, seven print jobs, filament catalog |
-| [Comments](https://print-comments.yarden-zamir.com) | `20261222114149079-4339d4bad2a64f30807fe3` | 13 files, 123 topics |
+| [Print Lab](https://prints.yarden-zamir.com) | `20261222193458883-8d7f7868697a4cbd8ba449` | 671 files, 89 interactive models, 91 compressed preview parts, seven print jobs, filament catalog |
+| [Comments](https://print-comments.yarden-zamir.com) | `20261222193453905-9fc65844d5624373b3a285` | 13 files, 123 topics |
 
 Six jobs finished. The [Flexi Pangolin](https://prints.yarden-zamir.com/#print/flexi-pangolin) has no photo yet. The time and weight of the [Flexi Dragon](https://prints.yarden-zamir.com/#print/flexi-dragon) are unknown. The [canceled pair](https://prints.yarden-zamir.com/#print/upright-pair) remains in the history. [Daybreak](https://prints.yarden-zamir.com/#model/daybreak) shows its later success. [Superbloom](https://prints.yarden-zamir.com/#model/superbloom) still shows a failed attempt.
 
@@ -19,7 +21,7 @@ Six jobs finished. The [Flexi Pangolin](https://prints.yarden-zamir.com/#print/f
 
 Yarden wants a login for each request, and any login to be enough. On 22 December 2026 a friend signed in with GitHub and Cloudflare Access refused them, because Kitshn admitted only registered people.
 
-The source is ready for people without a Kitshn account. Both sites also need a **use** Wire to **Anyone who signs in**. That needs [Kitshn support](https://github.com/Yarden-zamir/kitshn/pull/762), which is in review. Until then, only registered people can sign in. **Everyone** has view, so anonymous visitors can browse. They cannot read or send requests.
+Since 22 December 2026 at 19:42 UTC both sites have a permanent **use** Wire to **Anyone who signs in**, which needs [this Kitshn feature](https://github.com/Yarden-zamir/kitshn/pull/762). The login rule of each site in Cloudflare allows everyone who signs in, beside the named people. Each new person takes one of 50 sign-in seats, and new sign-ins stop at 40. **Everyone** has view, so anonymous visitors can browse. They cannot read or send requests.
 
 A submission by someone without a Kitshn account is not verified live yet.
 
