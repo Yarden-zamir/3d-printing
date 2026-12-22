@@ -81,13 +81,13 @@ test('published designs have one model, their own credits, history and discussio
 });
 test('photos lead every card and record, and a drawing never does', () => {
   const media = prints.flatMap((p) => p.media);
-  for (const p of prints) assert.notEqual(p.media[0].id, 'illustration', p.id);
+  for (const p of prints) assert.notEqual(p.media[0]?.id, 'illustration', p.id);
   for (const id of ['cat-phone-stand', 'pop-up-card-holder', 'infinity-cube'])
     assert.equal(prints.find((p) => p.id === id).media.at(-1).id, 'illustration');
   for (const m of models.filter((x) => sources[x.source].standalone)) {
-    // A design we have not printed yet has no photo to lead with.
+    // Without a photo in its print records, the 3D model leads.
     if (!m.photo) {
-      assert.ok(!prints.some((p) => Object.hasOwn(p.outcomes, m.id)), m.id);
+      assert.ok(!prints.some((p) => Object.hasOwn(p.outcomes, m.id) && p.media.length), m.id);
       continue;
     }
     const item = media.find((x) => x.file === m.photo);
@@ -103,7 +103,7 @@ test('photos lead every card and record, and a drawing never does', () => {
 test('linked designs without geometry use reviewed pictures and keep one record across repeated attempts', () => {
   const linked = linkedDesigns(prints, sources);
   assert.equal(linked.length, new Set(prints.flatMap((p) => Object.keys(p.outcomes)).filter((id) => sources[id]?.standalone)).size);
-  for (const card of linked) {
+  for (const card of linked.filter((x) => prints.find((p) => p.id === x.printId).media.length)) {
     assert.ok(statSync('media/' + card.image).size > 1000);
     assert.ok(load('published')[card.image]);
     assert.ok(!card.illustrated);
@@ -144,7 +144,7 @@ test('unknown outcomes, duplicate IDs, non-HTTPS sources and private paths preve
     (d) => (d.models.at(-1).photo = 'approved/upright.jpg'),
     (d) => (d.models.at(-1).source = 'guard'),
     (d) => d.prints.find((p) => p.id === 'cat-phone-stand').media.reverse(),
-    (d) => (d.prints[0].media[0].file = 'approved/../raw.mp4'),
+    (d) => (d.prints.find((p) => p.media.length).media[0].file = 'approved/../raw.mp4'),
     (d) => (d.sources.wave.url = 'file:///example'),
     (d) => (d.sources.daybreak = { ...d.sources['makerworld-545133'] }),
     (d) => delete d.sources['makerworld-545133'].url,

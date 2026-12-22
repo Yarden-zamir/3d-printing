@@ -455,6 +455,16 @@ footer a:not(.brand):hover {
 .log:hover img {
   transform: scale(1.035);
 }
+/* Without a photo the render stands in, whole and on the light card background. */
+.log .photo.render,
+.feature.render {
+  background: #e9e8e3;
+}
+.log .photo.render img,
+.feature.render img {
+  object-fit: contain;
+  padding: 6%;
+}
 .log .photo.illustration,
 .feature.illustration {
   width: 100%;

@@ -166,7 +166,7 @@ function logCard(p) {
   const m = p.media.find((x) => !x.poster) || p.media[0],
     photo = m?.poster || m?.file;
   return `<article class="log">
-    <a href="#print/${p.id}" class="photo${m?.id === 'illustration' ? ' illustration' : ''}" aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}${m?.by ? `<span class="picture-label">Photo by ${esc(m.by)}</span>` : ''}</a>
+    <a href="#print/${p.id}" class="photo${!m ? ' render' : m.id === 'illustration' ? ' illustration' : ''}" aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}${m?.by ? `<span class="picture-label">Photo by ${esc(m.by)}</span>` : ''}</a>
     <div><div class="meta">${printResult(p)} ${fullDate(p.date)}</div>
     <h3><a href="#print/${p.id}">${esc(p.title)}</a></h3><p>${esc(p.summary)}</p>
     <div class="record-links"><a class="text-link" href="#print/${p.id}">View print ${icon('arrow')}</a>
@@ -470,7 +470,7 @@ function printPage(p, id) {
   main.innerHTML =
     back('prints', 'Print history') +
     `<section class="detail print-detail">
-    <div><figure class="feature${media?.id === 'illustration' ? ' illustration' : ''}">${
+    <div><figure class="feature${!media ? ' render' : media.id === 'illustration' ? ' illustration' : ''}">${
       !media
         ? art(byId.get(entries[0][0]))
         : media.file.endsWith('.mp4')

@@ -29,6 +29,8 @@ const sources = JSON.parse(readFileSync('data/sources.json'));
 const linkedKeys = Object.keys(sources).filter(
   (key) => sources[key].standalone && log.some((p) => key in p.outcomes),
 );
+// A printed design without a photo yet leads with its 3D model.
+const photoKeys = linkedKeys.filter((key) => log.some((p) => key in p.outcomes && p.media.length));
 const testOut = resolve('test-results');
 mkdirSync(testOut, { recursive: true });
 execFileSync(process.execPath, ['tools/build.mjs'], {
@@ -259,18 +261,21 @@ async function browserChecks(browser, role) {
       await page.locator('.search').waitFor();
       assert.equal(await page.locator('#results .model').count(), targets);
       assert.equal(await page.locator('#results [data-spin]').count(), targets);
-      assert.equal(await page.locator('#results .cover-photo').count(), linkedKeys.length);
+      assert.equal(await page.locator('#results .cover-photo').count(), photoKeys.length);
       await page.locator('[data-state="printed"]').click();
       assert.equal(await page.locator('#results .model').count(), 1 + linkedKeys.length);
       for (const key of linkedKeys) {
         const src = sources[key];
         const job = log.find((p) => p.outcomes[key] === 'printed');
         const record = page.locator('#results .published-card').filter({ hasText: src.by });
-        await record.locator('.cover-photo').evaluate((img) => img.decode());
+        if (photoKeys.includes(key)) await record.locator('.cover-photo').evaluate((img) => img.decode());
+        else assert.equal(await record.locator('.cover-photo').count(), 0);
         assert.equal(await record.locator('.record-link').getAttribute('href'), '#model/' + key);
-        assert.equal(await record.locator('.picture-label').innerText(),
-          job.media[0].by ? 'Photo by ' + job.media[0].by : 'Our print',
-        );
+        if (photoKeys.includes(key))
+          assert.equal(
+            await record.locator('.picture-label').innerText(),
+            job.media[0].by ? 'Photo by ' + job.media[0].by : 'Our print',
+          );
         const link = record.locator('.original');
         assert.equal(await link.getAttribute('href'), src.url);
         assert.equal(await link.getAttribute('target'), '_blank');
@@ -338,6 +343,7 @@ async function browserChecks(browser, role) {
         assert.ok((await page.locator('.source').innerText()).includes(sources[key].by));
         assert.equal(await page.locator('.print-detail .original').getAttribute('href'), sources[key].url);
         assert.equal(await page.locator('.plate-list a').getAttribute('href'), '#model/' + key);
+        if (job.media.length)
         assert.equal(
           await page.locator('.gallery a').last().getAttribute('href'),
           `#print/${job.id}/${job.media.at(-1).id}`,

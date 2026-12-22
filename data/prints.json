@@ -1,5 +1,18 @@
 [
   {
+    "id":"flexi-pangolin",
+    "title":"Flexi Pangolin",
+    "date":"2026-12-22",
+    "summary":"A pangolin with overlapping scales and a body that bends, printed in one piece.",
+    "story":"The scales, body and tail print already linked, so there is nothing to assemble. We printed it in black PETG with red details. Studio estimated 8 hours 14 minutes. The print finished well. We have no photo of it yet.",
+    "outcomes":{"makerworld-1090887":"printed"},
+    "material":"PETG",
+    "printer":"Bambu Lab P2S",
+    "weight":117.82,
+    "setup":"One pangolin · Flat on the plate",
+    "media":[]
+  },
+  {
     "id":"flexi-dragon",
     "title":"Flexi Dragon",
     "date":"2026-12-22",
