@@ -34,5 +34,28 @@
     "image": "models/makerworld-545133.webp",
     "mm": [42.4, 85.11, 21],
     "photo": "approved/infinity-cube-listing.webp"
+  },
+  {
+    "id": "makerworld-2207601",
+    "name": "Flexi Dragon",
+    "series": "Published designs",
+    "source": "makerworld-2207601",
+    "device": "Fidget toy",
+    "variant": "D3Craft",
+    "description": "A spiky dragon with a jointed body, legs and tail. It prints in one piece without supports. The view shows the curled print position.",
+    "image": "models/makerworld-2207601.webp",
+    "mm": [125.41, 128.98, 23],
+    "photo": "approved/dragon-railing.webp"
+  },
+  {
+    "id": "makerworld-1090887",
+    "name": "Flexi Pangolin",
+    "series": "Published designs",
+    "source": "makerworld-1090887",
+    "device": "Fidget toy",
+    "variant": "FilliFuu",
+    "description": "A pangolin covered in overlapping scales, with a body that bends. It prints in one piece without supports. The view shows the flat print position.",
+    "image": "models/makerworld-1090887.webp",
+    "mm": [173.07, 165.57, 36.64]
   }
 ]

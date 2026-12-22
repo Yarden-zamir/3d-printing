@@ -338,7 +338,10 @@ async function browserChecks(browser, role) {
         assert.ok((await page.locator('.source').innerText()).includes(sources[key].by));
         assert.equal(await page.locator('.print-detail .original').getAttribute('href'), sources[key].url);
         assert.equal(await page.locator('.plate-list a').getAttribute('href'), '#model/' + key);
-        assert.equal(await page.locator('.gallery a').last().getAttribute('href'), `#print/${job.id}/illustration`);
+        assert.equal(
+          await page.locator('.gallery a').last().getAttribute('href'),
+          `#print/${job.id}/${job.media.at(-1).id}`,
+        );
         assert.equal(await page.locator('.repeat').getAttribute('href'), '#requests/' + key);
         if (job.media.length) {
           await page.locator('.feature img').evaluate((img) => img.decode());

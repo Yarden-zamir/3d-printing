@@ -55,7 +55,7 @@ export async function materialPages(browser, base, output) {
     await page.waitForFunction(() =>
       [...document.querySelectorAll('.cover-photo')].every((x) => getComputedStyle(x).opacity === '0'),
     );
-    assert.equal((await covers()).length, 3);
+    assert.equal((await covers()).length, 4);
     await blue('[data-spin="makerworld-2094802"]');
     await page.screenshot({ path: join(output, 'published-painted.png') });
     // The list opens at the current choice and offers a one-step reset.

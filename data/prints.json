@@ -1,5 +1,22 @@
 [
   {
+    "id":"flexi-dragon",
+    "title":"Flexi Dragon",
+    "date":"2026-12-22",
+    "summary":"A jointed dragon that came off the plate in one piece, ready to bend.",
+    "story":"Every segment of the body, legs and tail is linked during the print, so there is nothing to assemble. The dragon wraps around a hand and drapes over a plant. It finished overnight. We have not recorded the print time or weight.",
+    "outcomes":{"makerworld-2207601":"printed"},
+    "material":"PLA",
+    "printer":"Bambu Lab P2S",
+    "setup":"One dragon · Curled on the plate",
+    "media":[
+      {"id":"railing","file":"approved/dragon-railing.webp","caption":"Our finished dragon in blue PLA, stretched along a railing."},
+      {"id":"hand","file":"approved/dragon-hand.webp","caption":"The body and tail wrap around a hand."},
+      {"id":"plant","file":"approved/dragon-plant.webp","caption":"The dragon draped over a plant, with its tail hanging down."},
+      {"id":"plate","file":"approved/dragon-plate.webp","caption":"The finished dragon on the plate, seen by the printer camera."}
+    ]
+  },
+  {
     "id":"daybreak-solo",
     "title":"Daybreak",
     "date":"2026-12-20",

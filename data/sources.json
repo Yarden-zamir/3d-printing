@@ -51,6 +51,22 @@
     "creditTitle": "Customizable Textured Infinity Cube",
     "device": "Fidget toy"
   },
+  "makerworld-2207601": {
+    "standalone": true,
+    "title": "Flexi Dragon",
+    "by": "D3Craft",
+    "url": "https://makerworld.com/en/models/2207601-flexi-dragon",
+    "license": "MakerWorld Standard Digital File License",
+    "device": "Fidget toy"
+  },
+  "makerworld-1090887": {
+    "standalone": true,
+    "title": "Flexi Pangolin",
+    "by": "FilliFuu",
+    "url": "https://makerworld.com/en/models/1090887-flexi-pangolin",
+    "license": "MakerWorld Standard Digital File License",
+    "device": "Fidget toy"
+  },
   "workshop": {
     "title": "Two to one",
     "by": "Yarden’s workshop",

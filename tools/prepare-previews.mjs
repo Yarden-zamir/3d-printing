@@ -87,14 +87,16 @@ function shared(group) {
   return common;
 }
 
+const MAX_TRIANGLES = 120000;
 function save(id, positions, ix, diameter, reduce) {
   let indices = ix;
   if (reduce) {
     // Absolute error in mm. Lock the seams where each design meets the shared part.
-    [indices] = MeshoptSimplifier.simplify(ix, positions, 3, 3 * Math.floor((ix.length / 3) * 0.15), 0.04, [
-      'ErrorAbsolute',
-      'LockBorder',
-    ]);
+    const simplify = (target, error) =>
+      MeshoptSimplifier.simplify(ix, positions, 3, 3 * Math.floor(target), error, ['ErrorAbsolute', 'LockBorder'])[0];
+    indices = simplify((ix.length / 3) * 0.15, 0.04);
+    // A dense model gets a looser target, so a phone can still load and turn it.
+    if (indices.length / 3 > MAX_TRIANGLES) indices = simplify(MAX_TRIANGLES, 0.15);
   }
   assert(indices.length > 0, id);
   const [map, count] = MeshoptEncoder.reorderMesh(indices, true, true);

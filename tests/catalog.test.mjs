@@ -63,7 +63,6 @@ test('published designs have one model, their own credits, history and discussio
     assert.ok(topics.includes('model-' + id));
     assert.match(load('published-geometry')[id], /^[0-9a-f]{64}$/);
     const jobs = prints.filter((p) => Object.hasOwn(p.outcomes, id));
-    assert.ok(jobs.length);
     for (const p of jobs) {
       assert.ok(topics.includes('print-' + p.id));
       for (const x of p.media) assert.ok(topics.includes('media-' + p.id + '-' + x.id));
@@ -86,6 +85,11 @@ test('photos lead every card and record, and a drawing never does', () => {
   for (const id of ['cat-phone-stand', 'pop-up-card-holder', 'infinity-cube'])
     assert.equal(prints.find((p) => p.id === id).media.at(-1).id, 'illustration');
   for (const m of models.filter((x) => sources[x.source].standalone)) {
+    // A design we have not printed yet has no photo to lead with.
+    if (!m.photo) {
+      assert.ok(!prints.some((p) => Object.hasOwn(p.outcomes, m.id)), m.id);
+      continue;
+    }
     const item = media.find((x) => x.file === m.photo);
     assert.ok(item);
     // A designer's photo names the designer, in the field and the caption.
@@ -98,7 +102,7 @@ test('photos lead every card and record, and a drawing never does', () => {
 });
 test('linked designs without geometry use reviewed pictures and keep one record across repeated attempts', () => {
   const linked = linkedDesigns(prints, sources);
-  assert.equal(linked.length, Object.values(sources).filter((s) => s.standalone).length);
+  assert.equal(linked.length, new Set(prints.flatMap((p) => Object.keys(p.outcomes)).filter((id) => sources[id]?.standalone)).size);
   for (const card of linked) {
     assert.ok(statSync('media/' + card.image).size > 1000);
     assert.ok(load('published')[card.image]);
