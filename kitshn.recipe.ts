@@ -32,6 +32,7 @@ export default defineApps({
           fields: {
             model: text,
             details: text,
+            contact: optionalText,
             filamentRef: optionalText,
             filament: optionalText,
             supply: optionalText,

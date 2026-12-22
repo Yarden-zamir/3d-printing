@@ -45,9 +45,9 @@ Link cards preserve the original URL. Sketchfab, Tinkercad and Printables load i
 
 ## Permissions
 
-Print Lab is in the **Family and friends (public)** Room. The **Everyone** grant allows public viewing. The direct **People** grant gives current and future Kitshn people use on Print Lab only. They can submit private requests and see their own records. No group membership is required beyond a registered Kitshn person identity. Controllers can see the inbox. If Kitshn signals a passkey upgrade, the request page offers it without fetching protected rows before authorization.
+Print Lab is in the **Family and friends (public)** Room. The **Everyone** grant allows public viewing. A request needs a login, and any login works. On each of the two sites, a **use** Wire to **Anyone who signs in** gives that access, with or without a Kitshn account. The Wires live in Kitshn, not in the recipe. Kitshn closes the login to new people at 40 of the 50 sign-in seats of the Cloudflare account. They can submit private requests and see their own records. Kitshn hides the email of a person without an account, so the form asks them how to reach them. Controllers can see the inbox. If Kitshn signals a passkey upgrade, the request page offers it without fetching protected rows before authorization.
 
-The sibling discussion site also grants public view and the built-in **People** set use for comments. The public query omits account identifiers. Nicknames are chosen by visitors. Authors and controllers can remove a comment. Use Kitshn to moderate an invalid row that the public query hides.
+The sibling discussion site also grants public view and accepts comments from any login. The public query omits account identifiers. Nicknames are chosen by visitors. Authors and controllers can remove a comment. Use Kitshn to moderate an invalid row that the public query hides.
 
 Sign-in on each host uses Kitshn. Keep both sites on the same registrable domain. They have separate storage and clients accept only the expected origin. Giving **Everyone** use disables Kitshn login, including the owner sign-in. Keep **Everyone** at view so the sign-in link reaches Cloudflare Access.
 

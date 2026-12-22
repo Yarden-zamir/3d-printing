@@ -17,9 +17,11 @@ Six jobs finished. The [Flexi Pangolin](https://prints.yarden-zamir.com/#print/f
 
 ## Request access
 
-Kitshn applied both approved changes to Print Lab. **Everyone** has view and **People** has use. This includes current and future registered people without changing group memberships or other sites. The room name **Family and friends (public)** no longer describes the request audience. Anonymous visitors can browse. Kitshn denied anonymous access to private requests, attachments and the owner inbox.
+Yarden wants a login for each request, and any login to be enough. On 22 December 2026 a friend signed in with GitHub and Cloudflare Access refused them, because Kitshn admitted only registered people.
 
-The earlier family-only rule could exclude outsiders at the provider. The exact screen reported by the visitor is unknown. A later temporary grant of use to Everyone disabled the sign-in application. Both login links returned to the unsigned request page. After the approved changes, both reached Cloudflare Access. The app now explains that handoff and shows the selected model and filament. A live submission by a newly eligible member and owner inbox sign-in remain unverified.
+The source is ready for people without a Kitshn account. Both sites also need a **use** Wire to **Anyone who signs in**. That needs [Kitshn support](https://github.com/Yarden-zamir/kitshn/pull/762), which is in review. Until then, only registered people can sign in. **Everyone** has view, so anonymous visitors can browse. They cannot read or send requests.
+
+A submission by someone without a Kitshn account is not verified live yet.
 
 ## Live interaction checks
 

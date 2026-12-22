@@ -547,14 +547,14 @@ async function requests(id, status = '', filament) {
         ? 'requests/' + id
         : 'requests';
     main.innerHTML = `<section class="page request-page"><h1>Print requests</h1>
-      <p class="lead">This offline copy is read-only. Sign in with Kitshn on the live site to request a print.</p>
+      <p class="lead">This offline copy is read-only. Sign in on the live site to request a print.</p>
       <div class="actions">${external(archive + '/#' + path, 'Open Print Lab online')}
       <a href="#models">Browse offline</a></div></section>`;
     return;
   }
   const ticket = ++revision;
-  main.innerHTML = `<section class="page request-page"><p class="kicker">Open to all Kitshn members</p><h1>Print requests</h1>
-   <p class="lead">Choose a model, share a link or describe your idea. Yarden reviews each request before printing.</p>
+  main.innerHTML = `<section class="page request-page"><p class="kicker">Open to everyone</p><h1>Print requests</h1>
+   <p class="lead">Choose a model, share a link or describe your idea. Yarden reviews each request before printing. Sign in with any account to send one.</p>
    <div id="access"><p role="status">Checking access…</p></div></section>`;
   const box = $('#access');
   // Invalidate an unfinished history request before a hidden tab can change identity.
@@ -606,9 +606,9 @@ async function requests(id, status = '', filament) {
              ? 'Kitshn needs your passkey to open print requests. Your selection will be here when you return.'
              : me.signedIn
                ? 'You are signed in, but Kitshn has not enabled requests for this account. Check again or sign out to use another account.'
-               : 'Use your Kitshn email at Cloudflare Access. You’ll return here to finish your request.'
+               : 'Use any email address or your GitHub account. You’ll return here to finish your request.'
        }</p>
-       <div class="actions"><button class="btn" id="sign">${challenge ? 'Continue with passkey' : me.signedIn || unavailable ? 'Check access again' : 'Sign in with Kitshn'} ${icon('arrow')}</button>
+       <div class="actions"><button class="btn" id="sign">${challenge ? 'Continue with passkey' : me.signedIn || unavailable ? 'Check access again' : 'Sign in'} ${icon('arrow')}</button>
        ${me.signedIn ? '<button class="link" id="out">Sign out</button>' : `<a class="text-link" href="#models">Explore models ${icon('arrow')}</a>`}</div></div>`;
       if (model) {
         bindSpins(box, byId);
@@ -652,6 +652,7 @@ async function requests(id, status = '', filament) {
       ${attachmentMarkup(catalog.fileLimits)}
       <fieldset id="picker" aria-label="Choose filament"></fieldset>
       <label>What do you have in mind?<textarea name="details" maxlength="1000" placeholder="Describe your idea or add notes about size, fit or use."></textarea></label>
+      ${me.kind === 'visitor' ? '<label>How can Yarden reach you?<input name="contact" maxlength="200" autocomplete="email" placeholder="Name and email or phone" required></label>' : ''}
       <div class="sub">Only you and the archive’s managers can read your request.</div><p role="status">${esc(status)}</p>
       <div class="actions"><button class="btn" type="submit">Send request ${icon('arrow')}</button><button class="link" id="out" type="button">Sign out</button></div></form>
       <h2>${me.canControl ? 'Recent requests' : 'Your requests'}</h2><section id="requests"></section>`;
@@ -714,8 +715,10 @@ async function requests(id, status = '', filament) {
         const source = parseModelLink(url);
         if (url && !source) return;
         const files = filePicker.refs();
+        const contact = data.get('contact')?.trim();
+        if (me.kind === 'visitor' && !contact) return;
         if ((details || model || source || files.file1) && material && (!model || requestChoices.has(model)))
-          return { model, details, ...material, ...(source ? { modelUrl: source.href } : {}), ...files };
+          return { model, details, ...(contact ? { contact } : {}), ...material, ...(source ? { modelUrl: source.href } : {}), ...files };
       },
       refresh,
       filePicker,
@@ -726,7 +729,7 @@ async function requests(id, status = '', filament) {
         choice = requestChoices.get(row.model);
       article.className = 'post';
       article.innerHTML = `<b>${choice ? `<a href="#${choice.path}">${esc(choice.label)}</a>` : row.model ? 'Unknown model' : 'New idea'}</b>
-      <time>${stamp(row.at)}${me.canControl ? ' · Member ' + esc(row.by) : ''}</time>
+      <time>${stamp(row.at)}${me.canControl ? ' · ' + (row.contact ? 'Contact: ' + esc(row.contact) : 'Member ' + esc(row.by)) : ''}</time>
       ${
         row.filament
           ? `<div class="saved-filament">${icon('reel', 16)} ${esc(row.filament)}${

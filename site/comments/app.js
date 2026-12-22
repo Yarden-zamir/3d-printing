@@ -19,7 +19,7 @@ function login() {
   a.target = '_top';
   a.href = '/_kitshn/login?next=' + encodeURIComponent(back);
   a.className = 'btn';
-  a.textContent = 'Sign in with Kitshn';
+  a.textContent = 'Sign in';
   return a;
 }
 function showError(e) {
@@ -43,7 +43,7 @@ async function render(status = '') {
   if (ticket !== generation) return;
   const rows = kit.collection('comments');
   if (!me.signedIn || !me.canUse) {
-    compose.innerHTML = '<p>Sign in to share a public comment on this page.</p>';
+    compose.innerHTML = '<p>Sign in with any email address or GitHub to share a public comment.</p>';
     compose.append(login());
   } else {
     compose.innerHTML = `<form>

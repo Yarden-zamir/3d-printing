@@ -511,7 +511,7 @@ async function browserChecks(browser, role) {
         });
         await page.reload();
         await page.getByText('Sign-in unavailable', { exact: true }).waitFor();
-        assert.equal(await page.getByText('Sign in with Kitshn', { exact: false }).count(), 0);
+        assert.equal(await page.getByRole('button', { name: 'Sign in' }).count(), 0);
         assert.equal(await page.locator('form').count(), 0);
       }
     }
@@ -546,6 +546,31 @@ async function browserChecks(browser, role) {
     await page.close();
   }
 }
+// Someone with a login and no Kitshn account. Kitshn gives them no name, so the form asks for a contact.
+async function visitorRequest() {
+  const browser = await chromium.launch({ executablePath: process.env.TEST_CHROMIUM || undefined });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+    page.setDefaultTimeout(18000);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(base('archive') + '/#requests/daybreak');
+    await page.locator('textarea').waitFor();
+    assert.equal(await page.locator('[name=model]').inputValue(), 'daybreak');
+    await page.fill('textarea', 'A visitor would like this one');
+    await page.click('form [type=submit]');
+    assert.equal(await page.evaluate(() => document.activeElement.name), 'contact');
+    assert.equal(await page.locator('article').count(), 0);
+    await page.fill('[name=contact]', 'Dana, dana@example.com');
+    await page.click('form [type=submit]');
+    await page.locator('article').filter({ hasText: 'A visitor would like this one' }).waitFor();
+    await page.screenshot({ path: join(testOut, 'visitor-request.png'), fullPage: true });
+    assert.deepEqual(errors, []);
+    console.log('A login without an account can send a request and see it');
+  } finally {
+    await browser.close();
+  }
+}
 const run = async (role) => {
   if (role === 'quota') return checkUploadBudget();
   const stop = [];
@@ -576,6 +601,10 @@ const run = async (role) => {
         await browser.close();
       }
       return;
+    }
+    if (role === 'visitor') {
+      stop.push(await start('archive', role));
+      return await visitorRequest();
     }
     if (role === 'switch') {
       stop.push(await start('archive', 'use'));
@@ -641,6 +670,7 @@ const roles =
         'anonymous',
         'use',
         'mixed',
+        'visitor',
         'switch',
         'filaments',
         'passkey',
