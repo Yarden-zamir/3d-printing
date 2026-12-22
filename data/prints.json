@@ -12,7 +12,7 @@
     "weight":53.08,
     "setup":"Artwork up · 0.4 mm nozzle · Textured PEI",
     "media":[
-      {"id":"film","file":"approved/daybreak.mp4","poster":"approved/daybreak-finished.webp","caption":"The full layer timelapse, from the first lines to the raised rays."},
+      {"id":"film","file":"approved/daybreak.mp4","poster":"approved/daybreak-progress.webp","caption":"The full layer timelapse, from the first lines to the raised rays."},
       {"id":"finish","file":"approved/daybreak-finished.webp","caption":"The finished back, with a fine strand near the buttons."},
       {"id":"steps","file":"approved/highlights.webp","caption":"The first layers, support grid and finished back."},
       {"id":"bridge","file":"approved/transition.webp","caption":"The strand appears as the nozzle bridges the open interior."},
@@ -34,6 +34,8 @@
     "setup":"On edge · 0.4 mm nozzle · Textured PEI",
     "media":[
       {"id":"photo","file":"approved/upright.jpg","caption":"The two unfinished cases and the remaining tree supports."},
+      {"id":"daybreak-hand","file":"approved/upright-daybreak.webp","caption":"The unfinished Daybreak case on the phone, photographed on 20 December 2026."},
+      {"id":"superbloom-hand","file":"approved/upright-superbloom.webp","caption":"The unfinished Superbloom case on the phone, photographed on 20 December 2026."},
       {"id":"selection","file":"approved/panel.jpg","caption":"The two long, parallel footprints on the printer’s object selection screen."},
       {"id":"slice","file":"approved/upright-paths.webp","caption":"The slicer preview shows how tall the supports had to be."}
     ]
@@ -51,6 +53,9 @@
     "weight":73.41,
     "setup":"Two stands · Textured PEI",
     "media":[
+      {"id":"pair","file":"approved/cat-stands-pair.webp","caption":"Our two finished cats in black PETG."},
+      {"id":"angle","file":"approved/cat-stands-angle.webp","caption":"Both cats from the side, with their tails curled over their backs."},
+      {"id":"phone","file":"approved/cat-stand-phone.webp","caption":"One cat holding up a phone."},
       {"id":"illustration","file":"approved/cat-phone-stand.webp","caption":"Illustration of the two stretching cats on this plate."}
     ]
   },
@@ -67,6 +72,7 @@
     "weight":90.32,
     "setup":"All parts · Textured PEI",
     "media":[
+      {"id":"listing","by":"Nicolai Kilhof","file":"approved/card-holder-listing.webp","caption":"The designer’s own photo of this holder. We have no photo of our print yet."},
       {"id":"illustration","file":"approved/pop-up-card-holder.webp","caption":"Illustration of the assembled holder with the cards raised."}
     ]
   },
@@ -83,6 +89,7 @@
     "weight":35.71,
     "setup":"One cube · Textured PEI",
     "media":[
+      {"id":"listing","by":"Ninjake 3Designs","file":"approved/infinity-cube-listing.webp","caption":"The designer’s own photo of this cube. We have no photo of our print yet."},
       {"id":"illustration","file":"approved/infinity-cube.webp","caption":"Illustration of the eight linked blocks before folding."}
     ]
   }

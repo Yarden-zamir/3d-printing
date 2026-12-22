@@ -21,8 +21,9 @@ import { chromium } from 'playwright';
 import { setTimeout as pause } from 'node:timers/promises';
 const ports = { archive: 8911, comments: 8912 };
 const base = (app) => 'http://127.0.0.1:' + ports[app];
-const targets =
-  JSON.parse(readFileSync('data/cases.json')).length + JSON.parse(readFileSync('data/studies.json')).length;
+const targets = ['cases', 'studies', 'published-models'].flatMap((name) =>
+  JSON.parse(readFileSync('data/' + name + '.json')),
+).length;
 const log = JSON.parse(readFileSync('data/prints.json'));
 const sources = JSON.parse(readFileSync('data/sources.json'));
 const linkedKeys = Object.keys(sources).filter(
@@ -103,6 +104,7 @@ async function checkUploadBudget() {
       'site/shared/core.js',
       'data/cases.json',
       'data/studies.json',
+      'data/published-models.json',
       'data/prints.json',
     ]) {
       mkdirSync(dirname(join(dir, file)), { recursive: true });
@@ -255,18 +257,20 @@ async function browserChecks(browser, role) {
       await page.setViewportSize({ width: 390, height: 850 });
       await page.locator('nav a[href="#models"]').click();
       await page.locator('.search').waitFor();
-      assert.equal(await page.locator('#results .model').count(), targets + linkedKeys.length);
+      assert.equal(await page.locator('#results .model').count(), targets);
       assert.equal(await page.locator('#results [data-spin]').count(), targets);
-      assert.equal(await page.locator('#results .published-card canvas').count(), 0);
+      assert.equal(await page.locator('#results .cover-photo').count(), linkedKeys.length);
       await page.locator('[data-state="printed"]').click();
       assert.equal(await page.locator('#results .model').count(), 1 + linkedKeys.length);
       for (const key of linkedKeys) {
         const src = sources[key];
         const job = log.find((p) => p.outcomes[key] === 'printed');
         const record = page.locator('#results .published-card').filter({ hasText: src.by });
-        await record.locator('img').evaluate((img) => img.decode());
-        assert.equal(await record.locator('.record-link').getAttribute('href'), '#print/' + job.id);
-        assert.equal(await record.locator('.picture-label').innerText(), 'Photo by ' + src.by);
+        await record.locator('.cover-photo').evaluate((img) => img.decode());
+        assert.equal(await record.locator('.record-link').getAttribute('href'), '#model/' + key);
+        assert.equal(await record.locator('.picture-label').innerText(),
+          job.media[0].by ? 'Photo by ' + job.media[0].by : 'Our print',
+        );
         const link = record.locator('.original');
         assert.equal(await link.getAttribute('href'), src.url);
         assert.equal(await link.getAttribute('target'), '_blank');
@@ -275,10 +279,12 @@ async function browserChecks(browser, role) {
       await shot('printed-designs-mobile');
       await page.setViewportSize({ width: 1380, height: 910 });
       await shot('printed-designs');
-      await page.fill('.search input', 'cats');
+      await page.fill('.search input', 'liora');
       assert.equal(await page.locator('#results .model').count(), 1);
       await page.locator('#results .record-link').click();
-      await page.locator('.print-detail .original').waitFor();
+      await page.locator('.model-full.view-ready').waitFor();
+      assert.equal(await page.locator('.logs .log').count(), 1);
+      await shot('published-model');
       assert.equal(await page.locator('h1').innerText(), 'Cat Phone Stand');
       await go('models');
       await page.fill('.search input', '');
@@ -331,7 +337,8 @@ async function browserChecks(browser, role) {
         assert.equal(await page.locator('.source strong a').getAttribute('href'), sources[key].url);
         assert.ok((await page.locator('.source').innerText()).includes(sources[key].by));
         assert.equal(await page.locator('.print-detail .original').getAttribute('href'), sources[key].url);
-        assert.equal(await page.locator('.plate-list a').count(), 0);
+        assert.equal(await page.locator('.plate-list a').getAttribute('href'), '#model/' + key);
+        assert.equal(await page.locator('.gallery a').last().getAttribute('href'), `#print/${job.id}/illustration`);
         assert.equal(await page.locator('.repeat').getAttribute('href'), '#requests/' + key);
         if (job.media.length) {
           await page.locator('.feature img').evaluate((img) => img.decode());
@@ -479,6 +486,11 @@ async function browserChecks(browser, role) {
       await page.locator('.request-selection .view-ready').waitFor();
       await shot(role + '-guest-requests');
       if (role === 'anonymous') {
+        await go('requests/not-a-model/GFT02-black');
+        await page.locator('.unknown-model').waitFor();
+        await go('requests/daybreak/10601');
+        await page.locator('.request-selection .view-ready').waitFor();
+        assert.equal(await page.locator('.unknown-model').count(), 0);
         await page.setViewportSize({ width: 320, height: 568 });
         await shot('guest-small');
         await page.route('**/_kitshn/me', async (route) => {

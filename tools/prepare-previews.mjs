@@ -8,7 +8,13 @@ import { decodePart } from '../site/geometry/codec.js';
 
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const read = (name) => JSON.parse(readFileSync('data/' + name + '.json'));
-const models = [...read('cases'), ...read('studies')];
+const all = [...read('cases'), ...read('studies'), ...read('published-models')];
+// Pass IDs to export only those models. A split family must be exported as a whole.
+const only = process.argv.slice(2);
+for (const id of only) assert(all.some((m) => m.id === id), 'Unknown model ' + id);
+const models = all.filter((m) => !only.length || only.includes(m.id));
+for (const m of models)
+  assert(all.every((x) => x.source !== m.source || models.includes(x)), 'Export the whole ' + m.source + ' family');
 const root = '.local/preview-proofs';
 mkdirSync(root, { recursive: true });
 const manifest = {};

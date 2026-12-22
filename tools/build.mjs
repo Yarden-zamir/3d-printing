@@ -17,14 +17,14 @@ import { approvedParts, viewerBundle } from './preview-build.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const json = (name) => JSON.parse(read('data/' + name + '.json', 'utf8'));
-const models = [...json('cases'), ...json('studies')];
+const models = ['cases', 'studies', 'published-models'].flatMap(json);
 const colors = json('view-colors');
 const prints = json('prints').sort((a, b) => b.date.localeCompare(a.date));
 const sources = json('sources');
 const filaments = { ...json('filaments'), shades: json('filament-colors'), spools: json('spools') };
 checkFilaments(filaments);
 validate({ models, prints, sources });
-const linked = linkedDesigns(prints, sources);
+const linked = linkedDesigns(prints, sources, models);
 const assets = new Set([
   ...linked.map((m) => m.image).filter(Boolean),
   ...models.map((m) => m.image),
@@ -62,7 +62,7 @@ const safe = (value, keys) => {
   for (const k of Object.keys(value)) if (!keys.includes(k)) throw Error('Unexpected public field ' + k);
 };
 for (const m of models) {
-  safe(m, ['id', 'name', 'series', 'source', 'device', 'variant', 'description', 'image', 'estimate', 'mm']);
+  safe(m, ['id', 'name', 'series', 'source', 'device', 'variant', 'description', 'image', 'photo', 'estimate', 'mm']);
   if (!/^#[0-9a-f]{6}$/i.test(colors[m.id])) throw Error('Missing or invalid preview color for ' + m.id);
   m.tone = colors[m.id];
   if (m.estimate) safe(m.estimate, ['minutes', 'grams', 'warning']);
@@ -82,7 +82,7 @@ for (const p of prints) {
     'weight',
     'media',
   ]);
-  for (const x of p.media) safe(x, ['id', 'file', 'poster', 'caption']);
+  for (const x of p.media) safe(x, ['id', 'file', 'poster', 'caption', 'by']);
 }
 for (const s of Object.values(sources))
   safe(s, [

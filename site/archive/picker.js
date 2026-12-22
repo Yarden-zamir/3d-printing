@@ -5,7 +5,7 @@ import {
   matchingShades,
   pickVariant,
   supplyFor,
-  messages,
+  materialWarning,
   supplyMessage,
 } from './filaments.js';
 
@@ -152,7 +152,7 @@ export function filamentPicker(root, index, { initial, page = false, request = f
       change(null);
       return;
     }
-    const hint = item.issue && supplyFor(item) !== 'review' ? messages[item.issue] : '';
+    const hint = supplyFor(item) !== 'review' ? materialWarning(item) : '';
     $('.chosen', root).innerHTML = `<div class="choice-line">${mark(item.paints, 23)}
       <b>${esc(item.label)}</b>${item.stock ? '<span class="on-hand">On hand</span>' : ''}
       ${!page && picked !== index.automatic ? '<button type="button" class="link" data-clear-filament>Reset</button>' : ''}

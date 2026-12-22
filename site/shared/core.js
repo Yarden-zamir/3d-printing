@@ -23,7 +23,8 @@ export function validate({ models, prints, sources }) {
   const published = Object.entries(sources).filter(([, s]) => s.standalone);
   const publishedIds = unique(published.map(([id]) => ({ id })));
   for (const [id, source] of published) {
-    if (source.standalone !== true || ids.has(id) || !source.url)
+    // A design with geometry has one model under the same key. It never shares a key with workshop models.
+    if (source.standalone !== true || !source.url || models.some((m) => (m.id === id) !== (m.source === id)))
       throw Error('Invalid standalone design ' + id);
   }
   unique(prints);
@@ -38,7 +39,9 @@ export function validate({ models, prints, sources }) {
       !Array.isArray(m.mm) ||
       m.mm.length !== 3 ||
       !m.mm.every((x) => Number.isFinite(x) && x > 0) ||
-      m.image !== 'models/' + m.id + '.webp'
+      m.image !== 'models/' + m.id + '.webp' ||
+      (m.photo !== undefined &&
+        !prints.some((p) => m.id in p.outcomes && p.media.some((x) => x.file === m.photo && !x.poster)))
     )
       throw Error('Incomplete model ' + m.id);
     if (m.estimate && !(m.estimate.minutes > 0 && m.estimate.grams > 0))
@@ -74,9 +77,12 @@ export function validate({ models, prints, sources }) {
         throw Error('Unknown model or outcome ' + id);
     }
     unique(p.media);
+    if (p.media[0]?.id === 'illustration' && p.media.length > 1)
+      throw Error('Put the drawing after the photos in ' + p.id);
     for (const item of p.media) {
       if (
         !item.caption ||
+        (item.by !== undefined && !(typeof item.by === 'string' && item.by)) ||
         item.id.length + p.id.length > 55 ||
         (item.file?.endsWith('.mp4') && !item.poster?.endsWith('.webp'))
       )

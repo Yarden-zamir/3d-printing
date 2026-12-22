@@ -1,0 +1,38 @@
+[
+  {
+    "id": "makerworld-2094802",
+    "name": "Cat Phone Stand",
+    "series": "Published designs",
+    "source": "makerworld-2094802",
+    "device": "Phone stand",
+    "variant": "Liora",
+    "description": "A cat in a deep stretch. Its front paws form a ledge for a phone and its tail curls over its back.",
+    "image": "models/makerworld-2094802.webp",
+    "mm": [102.8, 76.63, 46.38],
+    "photo": "approved/cat-stands-pair.webp"
+  },
+  {
+    "id": "makerworld-2478547",
+    "name": "Slim Pop Up Card Holder",
+    "series": "Published designs",
+    "source": "makerworld-2478547",
+    "device": "Card holder",
+    "variant": "Nicolai Kilhof",
+    "description": "A pocket wallet with a lever that lifts the cards in steps. The parts print separately. We put them together here to show the closed holder.",
+    "image": "models/makerworld-2478547.webp",
+    "mm": [61, 94.29, 13.1],
+    "photo": "approved/card-holder-listing.webp"
+  },
+  {
+    "id": "makerworld-545133",
+    "name": "Infinity Cube",
+    "series": "Published designs",
+    "source": "makerworld-545133",
+    "device": "Fidget toy",
+    "variant": "Ninjake 3Designs",
+    "description": "Eight hinged blocks that print flat, fold into a cube and keep turning inside out. The view shows the flat print position.",
+    "image": "models/makerworld-545133.webp",
+    "mm": [42.4, 85.11, 21],
+    "photo": "approved/infinity-cube-listing.webp"
+  }
+]

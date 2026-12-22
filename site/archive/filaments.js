@@ -233,6 +233,10 @@ export const messages = {
   review: 'Check nozzle wear, drying and feed requirements with Yarden.',
   external: 'This grade may need an external spool.',
 };
+// Anything beyond the usual "will we have a spool" question, such as a nozzle that cannot print it.
+export function materialWarning(item) {
+  return item?.issue ? messages[item.issue] : '';
+}
 export function supplyMessage(item) {
   const state = supplyFor(item);
   if (state === 'stock') return 'In the workshop. Yarden will check how much is left.';

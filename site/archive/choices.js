@@ -25,6 +25,15 @@ document.addEventListener('pointerdown', (e) => {
   )
     closeChoices(false);
 });
+// A floating list must not stay open over the page once the keyboard has moved on.
+document.addEventListener('focusin', (e) => {
+  if (
+    openChoice &&
+    !openChoice.panel.classList.contains('visual') &&
+    !openChoice.trigger.parentElement?.contains(e.target)
+  )
+    closeChoices(false);
+});
 export function setupChoice(id, title, items, selected, visual = false) {
   const field = document.getElementById(id);
   const filament = id === 'catalog-filament';
@@ -48,7 +57,7 @@ export function setupChoice(id, title, items, selected, visual = false) {
     panel.className = 'choice-panel' + (visual ? ' visual' : '');
     panel.setAttribute('aria-labelledby', 'pick-heading');
     panel.innerHTML = `<div class="pick-title"><h2 id="pick-heading">${visual ? 'Find a model' : esc(title)}</h2>
-      <button type="button" class="round" aria-label="Close picker">×</button></div>
+      ${filament && field.value !== 'auto' ? '<button type="button" class="link" data-original>Original colors</button>' : ''}<button type="button" class="round" aria-label="Close picker">×</button></div>
       <input type="search" class="choice-search" placeholder="${visual ? 'Search name, device or series' : filament ? 'Search material, color or code' : 'Filter options'}" aria-label="Search ${esc(title)}"
         role="combobox" aria-autocomplete="list" autocomplete="off" aria-expanded="true" aria-controls="pick-results">
       ${visual ? '<div class="pick-sections" aria-label="Model group" role="group"><button type="button" data-scope="">All</button><button type="button" data-scope="cases">Cases</button><button type="button" data-scope="parts">Parts</button><button type="button" data-scope="printed">Printed</button></div>' : ''}
@@ -89,7 +98,12 @@ export function setupChoice(id, title, items, selected, visual = false) {
         b.setAttribute('aria-pressed', String(scope === b.dataset.scope));
       $('[role=status]', panel).textContent = results.length + ' of ' + items.length;
       list.scrollTop = 0;
-      focusAt(initial && !filament ? results.findIndex((item) => item.id === field.value) : 0, true);
+      focusAt(initial ? results.findIndex((item) => item.id === field.value) : 0, true);
+      if (initial) {
+        const row = list.children[activeIndex].getBoundingClientRect(),
+          frame = list.getBoundingClientRect();
+        list.scrollTop += row.top - frame.top - (frame.height - row.height) / 2;
+      }
     }
     function commit(index) {
       if (!results[index] || !button.isConnected || field.disabled) return;
@@ -97,8 +111,8 @@ export function setupChoice(id, title, items, selected, visual = false) {
       closeChoices();
       field.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    panel.onkeydown = (e) => {
-      if (e.key === 'Escape') {
+    button.parentElement.onkeydown = (e) => {
+      if (e.key === 'Escape' && openChoice?.panel === panel) {
         e.preventDefault();
         closeChoices();
       }
@@ -110,6 +124,10 @@ export function setupChoice(id, title, items, selected, visual = false) {
         scope = group.dataset.scope;
         draw();
       } else if (row) commit(Number(row.dataset.idx));
+      else if (e.target.closest('[data-original]')) {
+        results = items;
+        commit(items.findIndex((item) => item.id === 'auto'));
+      }
       else if (e.target.closest('.round')) closeChoices();
       else if (e.target === panel) {
         const r = panel.getBoundingClientRect();

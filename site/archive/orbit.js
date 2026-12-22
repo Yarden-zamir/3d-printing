@@ -355,6 +355,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function gestures(surface, state, draw, full, pause, reset) {
   const points = new Map();
   let moved = false,
+    strayed = false,
     start,
     lastSpan,
     suppressUntil = 0;
@@ -388,7 +389,7 @@ function gestures(surface, state, draw, full, pause, reset) {
     if (e.button !== 0 || (!full && !e.isPrimary) || points.size >= 2) return;
     pause();
     if (!points.size) {
-      moved = false;
+      moved = strayed = false;
       suppressUntil = 0;
     }
     points.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -404,7 +405,11 @@ function gestures(surface, state, draw, full, pause, reset) {
       dy = now.y - start.y;
     if (!moved && Math.hypot(dx, dy) < 6) return;
     const flat = !full || (e.pointerType === 'touch' && !surface.classList.contains('free-orbit'));
-    if (!moved && flat && Math.abs(dy) > Math.abs(dx)) return;
+    if (!moved && flat && Math.abs(dy) > Math.abs(dx)) {
+      // Leave the model still, but do not treat the release as a click.
+      strayed = true;
+      return;
+    }
     moved = true;
     surface.classList.add('dragging');
     if (points.size === 2 || (full && e.shiftKey)) {
@@ -424,7 +429,7 @@ function gestures(surface, state, draw, full, pause, reset) {
   });
   const finish = (e) => {
     if (!points.delete(e.pointerId)) return;
-    if (moved) suppressUntil = performance.now() + 550;
+    if (moved || strayed) suppressUntil = performance.now() + 550;
     if (points.size) updatePinch();
     else surface.classList.remove('dragging');
   };
@@ -498,6 +503,7 @@ export function bindSpins(container, byId) {
       surface,
       state,
       () => {
+        surface.classList.add('show-model');
         view.prepare();
         view.schedule();
       },
@@ -559,7 +565,9 @@ export function modelInspector(surface, model) {
   const isCase = ['oneplus', 'wave', 'pixel'].includes(model.source);
   $('.camera-tools', host).innerHTML = `
     <div class="view-tools">
-      <div class="view-row" role="group" aria-label="Preset views">
+      <div class="touch-row"><button type="button" data-free aria-pressed="false">Free orbit</button>
+        <p class="sub touch-instructions">Swipe sideways to turn. Use free orbit to tilt and pinch.</p></div>
+      <div class="view-row presets" role="group" aria-label="Preset views">
         <button data-view="0">${isCase ? 'Artwork' : 'Face'}</button><button data-view="180">${isCase ? 'Inside' : 'Back'}</button>
         <button data-view="90">Left</button><button data-view="270">Right</button><button data-view="top">Top</button><button data-view="base">Base</button>
       </div>
@@ -568,7 +576,6 @@ export function modelInspector(surface, model) {
         <button data-home>Reset</button><label>Light <input type="range" min="0" max="100" value="${Math.round(state.light * 100)}"></label>
       </div>
       <p class="sub desktop-instructions">Drag to rotate · Shift + drag to pan · Ctrl + scroll to zoom</p>
-      <p class="sub touch-instructions">Swipe sideways to turn. Use free orbit to tilt and pinch.</p>
     </div>`;
   const free = $('[data-free]', host),
     wide = $('[data-wide]', host);

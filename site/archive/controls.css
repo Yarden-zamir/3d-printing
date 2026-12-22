@@ -125,10 +125,6 @@
   background: #fffe;
   z-index: 2;
 }
-.viewer-box [data-free] {
-  left: 14px;
-  display: none;
-}
 .viewer-box [aria-pressed='true'] {
   background: var(--ink);
   color: white;
@@ -155,7 +151,7 @@
   width: min(100%, 720px);
   margin-inline: auto;
 }
-.touch-instructions {
+.touch-row {
   display: none;
 }
 @media (max-height: 640px) {
@@ -164,9 +160,20 @@
   }
 }
 @media (pointer: coarse), (max-width: 770px) {
-  .viewer-box [data-free],
-  .touch-instructions {
-    display: block;
+  .touch-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .view-tools .touch-row p {
+    text-align: left;
+  }
+  .caption-line .text-link,
+  .choice-line .link {
+    min-height: 40px;
+    padding-inline: 6px;
   }
   .desktop-instructions {
     display: none;
@@ -206,7 +213,9 @@
   gap: 6px;
   flex-wrap: wrap;
 }
-.view-row button {
+.view-row button,
+.touch-row button {
+  flex-shrink: 0;
   padding: 8px 13px;
   min-height: 39px;
   border: 1px solid var(--line);
@@ -218,7 +227,8 @@
 .view-row button:hover {
   border-color: #85887e;
 }
-.view-row button[aria-pressed='true'] {
+.view-row button[aria-pressed='true'],
+.touch-row button[aria-pressed='true'] {
   background: var(--ink);
   color: white;
 }
@@ -249,6 +259,11 @@
 @media (max-width: 580px) {
   .view-row {
     gap: 4px;
+  }
+  .view-row.presets {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
   }
   .view-row button {
     padding: 8px 9px;
@@ -842,6 +857,26 @@ a.file-summary:hover {
   height: 100%;
   object-fit: cover;
 }
+/* The live model waits under the photo. */
+.cover-photo {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.2s;
+}
+.show-model .cover-photo,
+.show-model .picture-label {
+  opacity: 0;
+}
+/* These stand on a table, so they stay level. */
+main .model-pose.upright {
+  transform: none;
+}
+main .art.landscape .model-pose.upright {
+  width: 112%;
+}
+.unknown-model {
+  margin-bottom: 18px;
+}
 .request-selection > img {
   object-fit: cover;
   width: 58px;
@@ -859,6 +894,10 @@ a.file-summary:hover {
   font-weight: 600;
   color: var(--ink);
   background: #fffc;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .record-link:hover h3,
 .record-link:focus-visible h3 {

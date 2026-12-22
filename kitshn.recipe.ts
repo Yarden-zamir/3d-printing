@@ -4,7 +4,7 @@ import { topicsFor } from './site/shared/core.js';
 import { defineApps, site } from 'kitshn';
 
 const load = (key: string) => JSON.parse(readFileSync('data/' + key + '.json', 'utf8'));
-const topics = topicsFor([...load('cases'), ...load('studies')], load('prints'));
+const topics = topicsFor(['cases', 'studies', 'published-models'].flatMap(load), load('prints'));
 if (topics.some((key: string) => !/^[-a-z0-9]{1,64}$/.test(key))) throw Error('Invalid topic');
 const allowedTopics = topics.map((key: string) => "'" + key + "'").join(',');
 const text = { type: 'string' } as const;

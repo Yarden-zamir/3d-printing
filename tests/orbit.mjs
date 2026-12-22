@@ -125,6 +125,21 @@ export async function testOrbit(browser, base, output) {
     await page.waitForFunction(([s, f]) => document.querySelector(s)?.dataset.frame !== f, [first, before]);
     assert.ok(page.url().endsWith('#models'), 'A swipe must not open the model');
     await shot('turned-card');
+    // A mouse drag in any direction must never open the model. A plain click still does, further down.
+    await drag(page, first, 4, 90);
+    await drag(page, first, 0, -70);
+    assert.ok(page.url().endsWith('#models'), 'A vertical drag must not open the model');
+    const covered = page.locator('[data-spin="makerworld-2094802"]');
+    const opacity = (value) =>
+      page.waitForFunction(
+        (v) => getComputedStyle(document.querySelector('[data-spin="makerworld-2094802"] .cover-photo')).opacity === v,
+        value,
+      );
+    await opacity('1');
+    await drag(page, '[data-spin="makerworld-2094802"]', 80, 0);
+    await opacity('0');
+    assert.ok(await covered.evaluate((el) => el.classList.contains('show-model')));
+    assert.ok(page.url().endsWith('#models'));
     const turned = await page.locator(first).getAttribute('data-frame');
     await page.locator('.search input').fill('Daybreak');
     assert.equal(await page.locator(first).getAttribute('data-frame'), turned);

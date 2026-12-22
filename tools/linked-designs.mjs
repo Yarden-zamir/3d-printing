@@ -2,10 +2,11 @@ import { statusFor } from '../site/shared/core.js';
 
 // A published design has one catalog card even when it appears on several plates.
 // The card reuses the print's gallery, request key and discussion.
-export function linkedDesigns(prints, sources) {
+// Designs with their own 3D model already have a catalog card.
+export function linkedDesigns(prints, sources, models = []) {
   const designs = [];
   for (const [id, source] of Object.entries(sources)) {
-    if (!source.standalone) continue;
+    if (!source.standalone || models.some((m) => m.id === id)) continue;
     const url = new URL(source.url);
     if (url.protocol !== 'https:' || url.username || url.password)
       throw Error('Expected a public HTTPS source for ' + id);

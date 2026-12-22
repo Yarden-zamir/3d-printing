@@ -24,7 +24,7 @@ if (mode === 'approve') {
 } else if (mode === 'approve-views') {
   if (!targets.length) throw Error('List each reviewed model ID.');
   const manifest = load('data/turntables.json');
-  const models = [...load('data/cases.json'), ...load('data/studies.json')];
+  const models = ['cases', 'studies', 'published-models'].flatMap((name) => load('data/' + name + '.json'));
   for (const id of targets) {
     if (!models.some((m) => m.id === id) || !/^[a-z0-9-]+$/.test(id)) throw Error('Unknown model ' + id);
     for (const kind of ['cover', 'spin', 'orbit', 'inspect']) {

@@ -6,7 +6,7 @@ import { decodePart } from '../site/geometry/codec.js';
 
 const read = (name) => JSON.parse(readFileSync('data/' + name + '.json'));
 test('every catalog entry uses only reviewed preview parts from its family', async () => {
-  const models = [...read('cases'), ...read('studies')],
+  const models = ['cases', 'studies', 'published-models'].flatMap(read),
     manifest = read('previews');
   const parts = await approvedParts(models, manifest);
   assert.equal(parts.size, new Set(Object.values(manifest)).size);
@@ -44,7 +44,7 @@ test('reject unrelated formats, excessive counts, nonfinite positions and indice
 });
 
 test('an offline export refuses a stale catalog after a preview changes', async () => {
-  const models = [...read('cases'), ...read('studies')],
+  const models = ['cases', 'studies', 'published-models'].flatMap(read),
     manifest = read('previews');
   await approvedParts(models, manifest);
   const stale = structuredClone(models);

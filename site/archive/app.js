@@ -1,7 +1,7 @@
 import { result, statusFor, fullDate, elapsed, matches, topicsFor } from './core.js';
 import { session, $, esc, stamp, wireForm, removeButton, notice, sameWriter } from './forms.js';
 import { archive, comments } from './origins.js';
-import { indexFilaments, filamentFields } from './filaments.js';
+import { indexFilaments, filamentFields, materialWarning } from './filaments.js';
 import { filamentPicker, shelfMarkup, previewFilaments } from './picker.js';
 import { bindSpins, modelInspector, spinColor } from './orbit.js';
 import { choiceMarkup, setupChoice, closeChoices } from './choices.js';
@@ -64,7 +64,7 @@ function art(m, loading = 'lazy') {
   return `<img src="/${m.image}" alt="${esc(m.name)} · ${esc(m.variant)} render" loading="${loading}" decoding="async">`;
 }
 function interactiveArt(m) {
-  return `<span class="model-pose" data-tone="${m.tone}" role="img" aria-label="${esc(m.name)} · ${esc(m.variant)} render"></span>`;
+  return `<span class="model-pose${sources[m.source].standalone ? ' upright' : ''}" data-tone="${m.tone}" role="img" aria-label="${esc(m.name)} · ${esc(m.variant)} render"></span>`;
 }
 function licenseLabel(source) {
   return source.license.replace('MakerWorld Standard Digital File License', 'MakerWorld Standard');
@@ -102,14 +102,43 @@ function linkedCard(m) {
     ${originalLink(source)}
   </article>`;
 }
+// The photo covers the live model until someone turns the card or picks a filament.
+function coverPhoto(m) {
+  if (!m.photo) return '';
+  const item = prints.flatMap((p) => p.media).find((x) => x.file === m.photo);
+  const label = item.by ? 'Photo by ' + item.by : 'Our print';
+  return `<img class="cover-photo" src="/${m.photo}" alt="${esc(item.caption)}" loading="lazy" decoding="async"><span class="picture-label">${esc(label)}</span>`;
+}
 function tile(m) {
   if (m.printId) return linkedCard(m);
+  const source = sources[m.source];
+  const surface = `<div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}" data-spin="${m.id}" title="Drag, swipe or scroll sideways to turn">${interactiveArt(m)}${coverPhoto(m)}<span class="corner">${icon('link')}</span></div>`;
+  if (source.standalone)
+    return `<article class="model published-card">
+    <a class="record-link" href="#model/${m.id}">${surface}
+      <div class="caption"><h3>${esc(m.name)}${badge(m.status, true)}</h3>
+      <p>By ${esc(source.by)}</p>
+      <small class="license-tag" title="${esc(source.license)}">${esc(licenseLabel(source))}</small></div>
+    </a>
+    ${originalLink(source)}
+  </article>`;
   return `<a class="model" href="#model/${m.id}">
-    <div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}" data-spin="${m.id}" title="Drag, swipe or scroll sideways to turn">${interactiveArt(m)}<span class="corner">${icon('link')}</span></div>
+    ${surface}
     <div class="caption"><h3>${esc(m.name)}${badge(m.status, true)}</h3>
     <p>${esc(m.device)} <i>·</i> ${esc(['Inset', 'Raised', 'Fit tests', 'Study'].includes(m.series) ? m.variant : m.series)}</p>
     <small class="license-tag" title="${esc(sources[m.source].license)}">${esc(licenseLabel(sources[m.source]))}</small></div>
   </a>`;
+}
+// Paint every card in a grid. A chosen filament always shows the model, never a photo.
+function paintCards(root, id) {
+  const item = materials.choices.get(id);
+  for (const surface of root.querySelectorAll('.model [data-spin]')) {
+    if (surface.dataset.paint === id) continue;
+    surface.dataset.paint = id;
+    surface.closest('a').href = '#model/' + surface.dataset.spin + (id === 'auto' ? '' : '/' + id);
+    surface.classList.toggle('show-model', id !== 'auto');
+    spinColor(surface, item);
+  }
 }
 function hero() {
   const p = findPrint('daybreak-solo');
@@ -133,10 +162,11 @@ function hero() {
 }
 function logCard(p) {
   const originals = Object.keys(p.outcomes).filter((key) => sources[key]?.standalone);
-  const m = p.media[0],
+  // Prefer a still, so the caption describes the picture on the card.
+  const m = p.media.find((x) => !x.poster) || p.media[0],
     photo = m?.poster || m?.file;
   return `<article class="log">
-    <a href="#print/${p.id}" class="photo${m?.id === 'illustration' ? ' illustration' : ''}" aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}</a>
+    <a href="#print/${p.id}" class="photo${m?.id === 'illustration' ? ' illustration' : ''}" aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}${m?.by ? `<span class="picture-label">Photo by ${esc(m.by)}</span>` : ''}</a>
     <div><div class="meta">${printResult(p)} ${fullDate(p.date)}</div>
     <h3><a href="#print/${p.id}">${esc(p.title)}</a></h3><p>${esc(p.summary)}</p>
     <div class="record-links"><a class="text-link" href="#print/${p.id}">View print ${icon('arrow')}</a>
@@ -275,19 +305,9 @@ function list() {
     previewFilaments(materials),
     catalogPaint,
   );
-  function paintCards() {
-    const item = materials.choices.get(catalogPaint);
-    for (const surface of main.querySelectorAll('#results [data-spin]')) {
-      if (surface.dataset.paint === catalogPaint) continue;
-      surface.dataset.paint = catalogPaint;
-      const suffix = catalogPaint === 'auto' ? '' : '/' + catalogPaint;
-      surface.closest('a').href = '#model/' + surface.dataset.spin + suffix;
-      spinColor(surface, item);
-    }
-  }
   paint.onchange = () => {
     catalogPaint = paint.value;
-    paintCards();
+    paintCards($('#results'), catalogPaint);
   };
   function update() {
     const found = cards.filter(
@@ -298,7 +318,7 @@ function list() {
     if (found.length) {
       // Keep the canvas and current turn of cards that survive a search or filter change.
       const existing = new Map(
-        [...results.querySelectorAll('[data-spin]')].map((s) => [s.dataset.spin, s.closest('a')]),
+        [...results.querySelectorAll('[data-spin]')].map((s) => [s.dataset.spin, s.closest('.model')]),
       );
       const template = document.createElement('template');
       results.replaceChildren(
@@ -312,7 +332,7 @@ function list() {
       results.innerHTML = `<div class="empty"><h3>No matching models</h3><button class="link" id="reset">Clear filters</button></div>`;
     }
     bindSpins(results, byId);
-    paintCards();
+    paintCards(results, catalogPaint);
     if ($('#reset'))
       $('#reset').onclick = () => {
         filterState = { query: '', device: '', state: '', series: '' };
@@ -382,7 +402,6 @@ function modelPage(m, filament) {
   <div class="model-panel">
     <div class="viewer-box">
       <div class="model-full orbit-surface" tabindex="0" id="zoom" role="group" aria-label="Interactive model. Arrow keys to rotate, plus or minus to zoom, zero to reset.">${interactiveArt(m)}</div>
-      <button type="button" data-free aria-pressed="false">Free orbit</button>
       <button type="button" data-wide aria-pressed="false" aria-label="Expand on page" title="Expand on page">${icon('expand', 19)}</button>
     </div>
     <div class="camera-tools"></div>
@@ -393,7 +412,7 @@ function modelPage(m, filament) {
   <h1>${esc(m.name)}</h1><p class="lead">${esc(m.description)}</p>
   ${terms([
     ['Object', m.device],
-    ['Variant', m.variant],
+    [sources[m.source].standalone ? 'Designer' : 'Variant', m.variant],
     ['Dimensions', m.mm.join(' × ') + ' mm'],
     ['Original slice', m.estimate ? elapsed(m.estimate.minutes) + ' · ' + m.estimate.grams + ' g' : null],
   ])}
@@ -401,14 +420,20 @@ function modelPage(m, filament) {
   <div class="actions"><a class="btn" id="request-model" href="#requests/${m.id}">${icon('plus')}Request this model</a>${discussion()}</div>
   </div></section>
   ${records.length ? `<section class="block"><div class="heading"><h2>Print history</h2></div><div class="logs">${records.map(logCard).join('')}</div></section>` : ''}
-  ${related.length ? `<section class="block"><div class="heading"><h2>Related models</h2></div><div class="grid">${related.map(tile).join('')}</div></section>` : ''}`;
+  ${related.length ? `<section class="block"><div class="heading"><h2>Related models</h2></div><div class="grid related">${related.map(tile).join('')}</div></section>` : ''}`;
   activeViewer = modelInspector($('#zoom'), m);
+  bindSpins(main, byId);
   filamentPicker($('#picker'), materials, {
-    initial: materials.choices.get(filament)?.paints.length ? filament : undefined,
+    initial: filament === 'custom' ? undefined : filament,
     change: (item) => {
       activeViewer.paint(item || materials.automatic);
       showFitNote(m, item);
       updateRequestLink($('#request-model'), m.id, item);
+      // Keep the address in step, so a copied link, a reload and Back all show this filament.
+      if (!item) return;
+      const choice = ['auto', 'custom'].includes(item.id) ? '' : '/' + item.id;
+      history.replaceState(null, '', '#model/' + m.id + choice);
+      if ($('.related')) paintCards($('.related'), item.paints.length ? item.id : 'auto');
     },
   });
 }
@@ -436,6 +461,7 @@ function printPage(p, id) {
   if (!p) return missing();
   const media = p.media.find((x) => x.id === id) || p.media[0];
   const explicit = media && media.id === id;
+  if (id && !explicit) history.replaceState(null, '', '#print/' + p.id);
   active = explicit ? 'media-' + p.id + '-' + id : 'print-' + p.id;
   title(p.title + (explicit ? ' · ' + media.id : ''));
   const entries = Object.entries(p.outcomes);
@@ -506,6 +532,10 @@ async function canUpgrade(kit, me) {
 function passkeyLogin() {
   location.assign('/_kitshn/login/passkey?next=' + encodeURIComponent('/' + location.hash));
 }
+function unknownModel(id) {
+  if (!id || id === 'idea' || requestChoices.has(id)) return '';
+  return '<p class="supply-note review unknown-model">The model in this link is not in the catalog. <a href="#models">Choose another model</a> or describe what you want.</p>';
+}
 async function requests(id, status = '', filament) {
   recheckAccess = null;
   title('Print requests');
@@ -560,6 +590,7 @@ async function requests(id, status = '', filament) {
         : chosen?.design
           ? linkedPicture(chosen.design)
           : icon('box', 28);
+      const warning = materialWarning(spool);
       const selection =
         chosen || spool
           ? `<div class="request-selection">
@@ -567,7 +598,7 @@ async function requests(id, status = '', filament) {
         <div><b>${esc(chosen?.label || 'A new idea')}</b>${spool ? '<p>' + esc(spool.label) + '</p>' : ''}</div>
       </div>`
           : '';
-      box.innerHTML = `<div class="box request-login">${selection}<h2>${unavailable ? 'Sign-in unavailable' : challenge ? 'Finish signing in' : me.signedIn ? 'Access needed' : 'Sign in to continue'}</h2>
+      box.innerHTML = `<div class="box request-login">${unknownModel(id)}${selection}${warning ? `<p class="supply-note review">${esc(warning)}</p>` : ''}<h2>${unavailable ? 'Sign-in unavailable' : challenge ? 'Finish signing in' : me.signedIn ? 'Access needed' : 'Sign in to continue'}</h2>
        <p>${
          unavailable
            ? 'Print Lab cannot sign you in right now. Check again later to send a private request.'
@@ -613,7 +644,7 @@ async function requests(id, status = '', filament) {
         '<p>Access changed. Reload to continue.</p><button class="link" id="retry">Reload</button>';
       return;
     }
-    box.innerHTML = `${challenge ? '<button class="text-link" id="inbox-login">Open the owner inbox with a passkey</button>' : ''}<form class="box">
+    box.innerHTML = `${unknownModel(id)}${challenge ? '<button class="text-link" id="inbox-login">Open the owner inbox with a passkey</button>' : ''}<form class="box">
       ${choiceMarkup('requested-model', 'Model', 'model')}
       <div class="request-source"><label>Model link <span><small>Optional</small></span>
         <input type="url" name="modelUrl" maxlength="1200" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://makerworld.com/…">
@@ -803,10 +834,16 @@ main.addEventListener('click', async (e) => {
     }
     return;
   }
+  // Remember where a list was, so its back link returns to the same row.
+  const [list] = location.hash.slice(1).split('/');
+  if (e.target.closest('#results a, .logs a') && list in listScroll) listScroll[list] = scrollY;
+  returning = Boolean(e.target.closest('a.back'));
   const topic = e.target.closest('[data-topic]');
   if (topic) openTopic(topic.dataset.topic);
   if (e.target.id === 'retry') router();
 });
+const listScroll = { models: 0, prints: 0 };
+let returning = false;
 function router() {
   revision++;
   closeChoices(false);
@@ -852,7 +889,8 @@ function router() {
     else link.removeAttribute('aria-current');
   }
   $('#discuss').hidden = !active;
-  window.scrollTo(0, 0);
+  window.scrollTo(0, (returning && listScroll[view]) || 0);
+  returning = false;
   main.focus({ preventScroll: true });
 }
 function resume(key) {
@@ -881,7 +919,9 @@ try {
   const order = (x) => (rank.includes(x.id) ? rank.indexOf(x.id) : rank.length);
   models = models.map((m) => ({ ...m, status: statusFor(m.id, prints) })).sort((a, b) => order(a) - order(b));
   byId = new Map(models.map((m) => [m.id, m]));
-  cards = [...models.slice(0, 3), ...catalog.linked, ...models.slice(3)];
+  const published = models.filter((m) => sources[m.source].standalone);
+  const workshop = models.filter((m) => !published.includes(m));
+  cards = [...workshop.slice(0, 3), ...published, ...catalog.linked, ...workshop.slice(3)];
   requestChoices = new Map(
     models.map((m) => [m.id, { path: 'model/' + m.id, label: [m.name, m.device, m.variant].join(' · ') }]),
   );

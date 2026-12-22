@@ -67,7 +67,7 @@ const policy =
   "; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'";
 const approved = await verifyExport(
   JSON.parse(file('catalog.json')).models,
-  ['cases', 'studies'].flatMap((name) => JSON.parse(read('data/' + name + '.json'))),
+  ['cases', 'studies', 'published-models'].flatMap((name) => JSON.parse(read('data/' + name + '.json'))),
   JSON.parse(read('data/previews.json')),
 );
 const shapes = [...approved.keys()]

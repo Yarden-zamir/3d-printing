@@ -5,7 +5,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { statusFor, result, validate, topicsFor, matches } from '../site/shared/core.js';
 
 const load = (name) => JSON.parse(readFileSync('data/' + name + '.json'));
-const models = [...load('cases'), ...load('studies')];
+const models = ['cases', 'studies', 'published-models'].flatMap(load);
 const prints = load('prints');
 const sources = load('sources');
 const data = { models, prints, sources };
@@ -53,13 +53,15 @@ test('all model, print and media targets resolve and have distinct comment ancho
       .sort(),
   );
 });
-test('published designs keep their own credits, history and discussions outside the generated catalog', () => {
+test('published designs have one model, their own credits, history and discussions', () => {
   const topics = topicsFor(models, prints);
   const standalone = Object.keys(sources).filter((id) => sources[id].standalone);
   assert.ok(standalone.length >= 3);
   for (const id of standalone) {
-    assert.ok(!models.some((m) => m.id === id));
-    assert.ok(!topics.includes('model-' + id));
+    const owned = models.filter((m) => m.source === id);
+    assert.deepEqual(owned.map((m) => m.id), [id]);
+    assert.ok(topics.includes('model-' + id));
+    assert.match(load('published-geometry')[id], /^[0-9a-f]{64}$/);
     const jobs = prints.filter((p) => Object.hasOwn(p.outcomes, id));
     assert.ok(jobs.length);
     for (const p of jobs) {
@@ -75,15 +77,31 @@ test('published designs keep their own credits, history and discussions outside 
   assert.equal(new URL(sources['makerworld-545133'].url).hash, '#profileId-462901');
   const copy = structuredClone(data);
   copy.prints.find((p) => p.id === cube.id).media = [];
+  delete copy.models.find((m) => m.id === 'makerworld-545133').photo;
   validate(copy);
 });
-test('linked designs use reviewed pictures and keep one record across repeated attempts', () => {
+test('photos lead every card and record, and a drawing never does', () => {
+  const media = prints.flatMap((p) => p.media);
+  for (const p of prints) assert.notEqual(p.media[0].id, 'illustration', p.id);
+  for (const id of ['cat-phone-stand', 'pop-up-card-holder', 'infinity-cube'])
+    assert.equal(prints.find((p) => p.id === id).media.at(-1).id, 'illustration');
+  for (const m of models.filter((x) => sources[x.source].standalone)) {
+    const item = media.find((x) => x.file === m.photo);
+    assert.ok(item);
+    // A designer's photo names the designer, in the field and the caption.
+    if (item.by) {
+      assert.equal(item.by, sources[m.source].by);
+      assert.match(item.caption, /designer/);
+    }
+  }
+  assert.deepEqual(linkedDesigns(prints, sources, models), []);
+});
+test('linked designs without geometry use reviewed pictures and keep one record across repeated attempts', () => {
   const linked = linkedDesigns(prints, sources);
   assert.equal(linked.length, Object.values(sources).filter((s) => s.standalone).length);
   for (const card of linked) {
     assert.ok(statSync('media/' + card.image).size > 1000);
     assert.ok(load('published')[card.image]);
-    assert.ok(card.makerPhoto);
     assert.ok(!card.illustrated);
     assert.equal(card.status, 'printed');
     assert.ok(prints.find((p) => p.id === card.printId).outcomes[card.id]);
@@ -97,10 +115,11 @@ test('linked designs use reviewed pictures and keep one record across repeated a
   };
   assert.deepEqual(linkedDesigns([failed, ...prints], sources), linked);
   const source = { ...sources[cat.id] };
-  delete source.photo;
+  const listing = { ...source, photo: 'models/' + cat.id + '.webp' };
+  assert.ok(linkedDesigns(prints, { [cat.id]: listing })[0].makerPhoto);
   const fallback = linkedDesigns(prints, { [cat.id]: source })[0];
   assert.equal(fallback.image, failed.media[0].file);
-  assert.ok(fallback.illustrated && !fallback.makerPhoto);
+  assert.ok(!fallback.illustrated && !fallback.makerPhoto);
   for (const invalid of [
     { illustration: '../secret.webp' },
     { photo: '../secret.webp' },
@@ -118,6 +137,9 @@ test('unknown outcomes, duplicate IDs, non-HTTPS sources and private paths preve
     (d) => d.prints.push(d.prints[0]),
     (d) => d.models.push(d.models[0]),
     (d) => (d.models[0].image = 'private/foo.stl'),
+    (d) => (d.models.at(-1).photo = 'approved/upright.jpg'),
+    (d) => (d.models.at(-1).source = 'guard'),
+    (d) => d.prints.find((p) => p.id === 'cat-phone-stand').media.reverse(),
     (d) => (d.prints[0].media[0].file = 'approved/../raw.mp4'),
     (d) => (d.sources.wave.url = 'file:///example'),
     (d) => (d.sources.daybreak = { ...d.sources['makerworld-545133'] }),

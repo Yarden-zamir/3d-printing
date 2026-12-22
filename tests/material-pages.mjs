@@ -29,16 +29,78 @@ export async function materialPages(browser, base, output) {
       await page.locator('.choice-search').press('Enter');
     };
     await choose('10601');
-    assert.equal(await locate('#results .model[href$="/10601"]').count(), total);
+    assert.equal(await locate('#results a[href$="/10601"]').count(), total);
     assert.ok((await locate('#results canvas').count()) < total);
     const blue = (selector) =>
       page.waitForFunction((sel) => {
         const c = document.querySelector(sel + ' canvas');
         if (!c) return false;
-        const [r, , b] = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
-        return b > r + 40;
+        // Average the painted pixels. The middle of a design can be an opening.
+        const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let n = 0,
+          red = 0,
+          blue = 0;
+        for (let i = 0; i < px.length; i += 4)
+          if (px[i + 3] > 200) {
+            n++;
+            red += px[i];
+            blue += px[i + 2];
+          }
+        return n && (blue - red) / n > 40;
       }, selector);
     await blue(card);
+    // Designs with a photo on the card switch to the painted model, and back.
+    const covers = () =>
+      page.evaluate(() => [...document.querySelectorAll('.cover-photo')].map((x) => getComputedStyle(x).opacity));
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('.cover-photo')].every((x) => getComputedStyle(x).opacity === '0'),
+    );
+    assert.equal((await covers()).length, 3);
+    await blue('[data-spin="makerworld-2094802"]');
+    await page.screenshot({ path: join(output, 'published-painted.png') });
+    // The list opens at the current choice and offers a one-step reset.
+    await click('[data-picker="catalog-filament"] .choice-button');
+    assert.ok(
+      await locate('.choice-results [aria-selected="true"]').evaluate((row) => {
+        const box = row.getBoundingClientRect(),
+          frame = row.parentElement.getBoundingClientRect();
+        return row.classList.contains('highlight') && box.top >= frame.top && box.bottom <= frame.bottom;
+      }),
+    );
+    await click('[data-original]');
+    assert.equal(await locate('#catalog-filament').inputValue(), 'auto');
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('.cover-photo')].every((x) => getComputedStyle(x).opacity === '1'),
+    );
+    // A floating list closes when the keyboard leaves it, and Escape returns to its button.
+    await click('[data-picker="series"] .choice-button');
+    await locate('[data-state=""]').focus();
+    assert.equal(await locate('.choice-panel').count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.state), '');
+    await click('[data-picker="series"] .choice-button');
+    await page.keyboard.press('Escape');
+    assert.equal(await locate('.choice-panel').count(), 0);
+    assert.ok(await page.evaluate(() => document.activeElement.matches('[data-picker="series"] .choice-button')));
+    await choose('10601');
+    // The back link returns to the row the visitor left.
+    const far = '#results .model[href^="#model/two-to-one-d2"]';
+    await locate(far).scrollIntoViewIfNeeded();
+    const depth = await page.evaluate(() => scrollY);
+    assert.ok(depth > 900);
+    await click(far + ' h3');
+    await blue('#zoom');
+    assert.ok(await locate('.related .model').count());
+    assert.equal(await locate('.related .model a[href$="/10601"], .related a.model[href$="/10601"]').count(), await locate('.related .model').count());
+    // The address follows the filament, so a reload and a shared link agree with the page.
+    await click('[data-spool="53200"]');
+    assert.ok(page.url().endsWith('#model/two-to-one-d2/53200'));
+    assert.equal(await locate('#request-model').getAttribute('href'), '#requests/two-to-one-d2/53200');
+    await page.locator('[data-clear-filament]').click();
+    assert.ok(page.url().endsWith('#model/two-to-one-d2'));
+    await click('a.back');
+    await locate('#results').waitFor();
+    assert.ok(Math.abs((await page.evaluate(() => scrollY)) - depth) < 60);
+    await page.evaluate(() => scrollTo(0, 0));
     await page.fill('.search input', 'assembly line');
     await blue('[data-spin="assembly-line"]');
     await page.fill('.search input', '');
@@ -52,7 +114,7 @@ export async function materialPages(browser, base, output) {
     await click('nav [href="#models"]');
     assert.equal(await locate('#catalog-filament').inputValue(), '10601');
     await choose('original colors');
-    assert.equal(await locate('#results .model[href$="/10601"]').count(), 0);
+    assert.equal(await locate('#results a[href$="/10601"]').count(), 0);
     assert.equal(await locate('#catalog-filament').inputValue(), 'auto');
     await page.goto(base + '/#filaments');
     await locate('.sample .view-ready canvas').waitFor();

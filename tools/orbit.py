@@ -18,7 +18,8 @@ from render import mesh, raster
 root = Path(__file__).resolve().parents[1]
 read = lambda key: json.loads((root / f"data/{key}.json").read_text())
 files = read("private-files")
-models = {m["id"]: m for m in [*read("cases"), *read("studies")]}
+published = read("published-geometry")
+models = {m["id"]: m for m in [*read("cases"), *read("studies"), *read("published-models")]}
 
 
 def original(key):
@@ -29,6 +30,12 @@ def original(key):
         if hashlib.sha256(path.read_bytes()).hexdigest() != spec["sha256"][rel]:
             raise ValueError("Unexpected private geometry for " + key)
         model = mesh(path, spec["objectId"])
+    elif key in published:
+        # Already posed for the viewer: X right, Y up, Z toward the camera.
+        path = root / f"private/published/{key}.stl"
+        if hashlib.sha256(path.read_bytes()).hexdigest() != published[key]:
+            raise ValueError("Unexpected private geometry for " + key)
+        model = mesh(path)
     else:
         sample = key.split("-")[-1].upper()
         rel = "runs/" + sample if key.startswith("two-to-one-") else "guard-" + sample
