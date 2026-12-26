@@ -15,7 +15,7 @@ Print Lab has served the [Flexi Dragon and Flexi Pangolin prints](https://github
 | [Print Lab](https://prints.yarden-zamir.com) | `20261222193458883-8d7f7868697a4cbd8ba449` | 671 files, 89 interactive models, 91 compressed preview parts, seven print jobs, filament catalog |
 | [Comments](https://print-comments.yarden-zamir.com) | `20261222193453905-9fc65844d5624373b3a285` | 13 files, 123 topics |
 
-Six jobs finished. The [Flexi Pangolin](https://prints.yarden-zamir.com/#print/flexi-pangolin) has no photo yet. The time and weight of the [Flexi Dragon](https://prints.yarden-zamir.com/#print/flexi-dragon) are unknown. The [canceled pair](https://prints.yarden-zamir.com/#print/upright-pair) remains in the history. [Daybreak](https://prints.yarden-zamir.com/#model/daybreak) shows its later success. [Superbloom](https://prints.yarden-zamir.com/#model/superbloom) still shows a failed attempt.
+Ten of the eleven recorded jobs finished, and the [canceled pair](https://prints.yarden-zamir.com/#print/upright-pair) remains in the history.
 
 ## Request access
 

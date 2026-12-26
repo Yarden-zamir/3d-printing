@@ -1,10 +1,77 @@
 [
   {
+    "id":"infinity-cubes",
+    "title":"Four Infinity Cubes",
+    "date":"2026-12-26",
+    "summary":"Four cubes on one plate, after a single one worked on 13 December.",
+    "story":"The same design as our first print, this time four at once. Each cube prints flat as eight linked blocks and folds up afterward. All four are blue PLA, and the plate used four times the filament of the first.",
+    "outcomes":{"makerworld-545133": "printed"},
+    "material":"PLA",
+    "printer":"Bambu Lab P2S",
+    "duration":"7h 29m",
+    "weight":142.68,
+    "setup":"Four cubes · Textured PEI",
+    "media":[]
+  },
+  {
+    "id":"curved-star",
+    "title":"Curved Star Fidget",
+    "date":"2026-12-26",
+    "summary":"Rings of a ten-pointed star that slide through each other. The handle turns a deep bowl into a tall cone.",
+    "story":"Every ring hangs in the next one, so pulling the handle raises the star and pushing it folds the star inside out. We printed it in blue PLA with a red TPU edge on each ring. A few fine red strands are left between the rings.",
+    "outcomes":{"makerworld-2034355": "printed"},
+    "material":"PLA and TPU for AMS",
+    "printer":"Bambu Lab P2S",
+    "duration":"1h 56m",
+    "weight":88.08,
+    "setup":"One star · Textured PEI",
+    "media":[
+      {"id":"raised","file":"approved/curved-star-raised.webp","caption":"Our star pulled up into a cone."},
+      {"id":"folded","file":"approved/curved-star-folded.webp","caption":"The same star pushed down into a bowl."},
+      {"id":"film","file":"approved/curved-star.mp4","poster":"approved/curved-star-poster.webp","caption":"The star moving up, down and around on its handle."},
+      {"id":"plate","file":"approved/curved-star-plate.webp","caption":"The blue rings on the plate, before the handle."}
+    ]
+  },
+  {
+    "id":"articulated-axolotl",
+    "title":"Articulated Axolotl",
+    "date":"2026-12-25",
+    "summary":"A black axolotl with red gills, feet and tail tip. The body bends between its segments.",
+    "story":"The segments print already linked, so there is nothing to assemble. We used black PETG for the body and red TPU for the gills, feet, eyes and tail tip.",
+    "outcomes":{"makerworld-2825204": "printed"},
+    "material":"PETG and TPU for AMS",
+    "printer":"Bambu Lab P2S",
+    "duration":"4h 46m",
+    "weight":59.68,
+    "setup":"One axolotl · Textured PEI",
+    "media":[
+      {"id":"face","file":"approved/axolotl-face.webp","caption":"Our axolotl on the build plate, with its red gills and feet."},
+      {"id":"side","file":"approved/axolotl-side.webp","caption":"The linked segments from the side, before we took it off the plate."}
+    ]
+  },
+  {
+    "id":"draks-figure",
+    "title":"Draks",
+    "date":"2026-12-24",
+    "summary":"A warrior with two knives on a base of broken rock, printed in one color.",
+    "story":"The figure and its base are one piece of blue PLA. The armor, belts and face came out clear. One lower leg has a rougher surface.",
+    "outcomes":{"makerworld-2880284": "printed"},
+    "material":"PLA",
+    "printer":"Bambu Lab P2S",
+    "duration":"5h 36m",
+    "weight":118.59,
+    "setup":"One figure · Textured PEI",
+    "media":[
+      {"id":"front","file":"approved/draks-front.webp","caption":"Our finished figure in blue PLA."},
+      {"id":"side","file":"approved/draks-side.webp","caption":"The figure and its round base against the light."}
+    ]
+  },
+  {
     "id":"flexi-pangolin",
     "title":"Flexi Pangolin",
     "date":"2026-12-22",
     "summary":"A pangolin with overlapping scales and a body that bends, printed in one piece.",
-    "story":"The scales, body and tail print already linked, so there is nothing to assemble. We printed it in black PETG with red details. Studio estimated 8 hours 14 minutes. The print finished well. We have no photo of it yet.",
+    "story":"The scales, body and tail print already linked, so there is nothing to assemble. We printed it in black PETG with red details. A first start was canceled after 9 seconds. The second ran for about 8.7 hours and finished well. We have no photo of it yet.",
     "outcomes":{"makerworld-1090887":"printed"},
     "material":"PETG",
     "printer":"Bambu Lab P2S",
@@ -15,12 +82,14 @@
   {
     "id":"flexi-dragon",
     "title":"Flexi Dragon",
-    "date":"2026-12-22",
+    "date":"2026-12-21",
     "summary":"A jointed dragon that came off the plate in one piece, ready to bend.",
-    "story":"Every segment of the body, legs and tail is linked during the print, so there is nothing to assemble. The dragon wraps around a hand and drapes over a plant. It finished overnight. We have not recorded the print time or weight.",
+    "story":"Every segment of the body, legs and tail is linked during the print, so there is nothing to assemble. The dragon wraps around a hand and drapes over a plant. It finished overnight.",
     "outcomes":{"makerworld-2207601":"printed"},
     "material":"PLA",
     "printer":"Bambu Lab P2S",
+    "duration":"3h 49m",
+    "weight":43.35,
     "setup":"One dragon · Curled on the plate",
     "media":[
       {"id":"railing","file":"approved/dragon-railing.webp","caption":"Our finished dragon in blue PLA, stretched along a railing."},

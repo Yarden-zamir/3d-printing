@@ -53,16 +53,22 @@ test('all model, print and media targets resolve and have distinct comment ancho
       .sort(),
   );
 });
-test('published designs have one model, their own credits, history and discussions', () => {
+test('published designs have one card, their own credits, history and discussions', () => {
   const topics = topicsFor(models, prints);
   const standalone = Object.keys(sources).filter((id) => sources[id].standalone);
   assert.ok(standalone.length >= 3);
   for (const id of standalone) {
     const owned = models.filter((m) => m.source === id);
-    assert.deepEqual(owned.map((m) => m.id), [id]);
-    assert.ok(topics.includes('model-' + id));
-    assert.match(load('published-geometry')[id], /^[0-9a-f]{64}$/);
     const jobs = prints.filter((p) => Object.hasOwn(p.outcomes, id));
+    if (owned.length) {
+      assert.deepEqual(owned.map((m) => m.id), [id]);
+      assert.ok(topics.includes('model-' + id));
+      assert.match(load('published-geometry')[id], /^[0-9a-f]{64}$/);
+    } else {
+      // Without a model, the card leads to a print record with our own photo.
+      assert.ok(!load('published-geometry')[id]);
+      assert.ok(jobs[0].media[0] && !jobs[0].media[0].by, id);
+    }
     for (const p of jobs) {
       assert.ok(topics.includes('print-' + p.id));
       for (const x of p.media) assert.ok(topics.includes('media-' + p.id + '-' + x.id));
@@ -98,7 +104,10 @@ test('photos lead every card and record, and a drawing never does', () => {
       assert.match(item.caption, /designer/);
     }
   }
-  assert.deepEqual(linkedDesigns(prints, sources, models), []);
+  assert.deepEqual(
+    linkedDesigns(prints, sources, models).map((m) => m.id),
+    Object.keys(sources).filter((id) => sources[id].standalone && !models.some((m) => m.id === id)),
+  );
 });
 test('linked designs without geometry use reviewed pictures and keep one record across repeated attempts', () => {
   const linked = linkedDesigns(prints, sources);

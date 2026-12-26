@@ -86,7 +86,7 @@ function linkedPicture(m) {
     : icon('box', 30);
 }
 function pictureLabel(m) {
-  const label = m.makerPhoto ? 'Photo by ' + sources[m.id].by : m.illustrated ? 'Illustration' : '';
+  const label = m.makerPhoto ? 'Photo by ' + sources[m.id].by : m.illustrated ? 'Illustration' : m.image ? 'Our print' : '';
   return label && `<span class="picture-label">${esc(label)}</span>`;
 }
 function linkedCard(m) {

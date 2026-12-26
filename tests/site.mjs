@@ -26,11 +26,14 @@ const targets = ['cases', 'studies', 'published-models'].flatMap((name) =>
 ).length;
 const log = JSON.parse(readFileSync('data/prints.json'));
 const sources = JSON.parse(readFileSync('data/sources.json'));
+const published = new Set(JSON.parse(readFileSync('data/published-models.json')).map((m) => m.id));
 const linkedKeys = Object.keys(sources).filter(
   (key) => sources[key].standalone && log.some((p) => key in p.outcomes),
 );
 // A printed design without a photo yet leads with its 3D model.
-const photoKeys = linkedKeys.filter((key) => log.some((p) => key in p.outcomes && p.media.length));
+// These designs have no 3D model here. Their card opens the print record.
+const pageless = linkedKeys.filter((key) => !published.has(key));
+const photoKeys = linkedKeys.filter((key) => published.has(key) && log.some((p) => key in p.outcomes && p.media.length));
 const testOut = resolve('test-results');
 mkdirSync(testOut, { recursive: true });
 execFileSync(process.execPath, ['tools/build.mjs'], {
@@ -259,18 +262,18 @@ async function browserChecks(browser, role) {
       await page.setViewportSize({ width: 390, height: 850 });
       await page.locator('nav a[href="#models"]').click();
       await page.locator('.search').waitFor();
-      assert.equal(await page.locator('#results .model').count(), targets);
+      assert.equal(await page.locator('#results .model').count(), targets + pageless.length);
       assert.equal(await page.locator('#results [data-spin]').count(), targets);
       assert.equal(await page.locator('#results .cover-photo').count(), photoKeys.length);
       await page.locator('[data-state="printed"]').click();
       assert.equal(await page.locator('#results .model').count(), 1 + linkedKeys.length);
       for (const key of linkedKeys) {
         const src = sources[key];
-        const job = log.find((p) => p.outcomes[key] === 'printed');
+        const job = log.find((p) => p.outcomes[key] === 'printed' && (p.media.length || !photoKeys.includes(key)));
         const record = page.locator('#results .published-card').filter({ hasText: src.by });
         if (photoKeys.includes(key)) await record.locator('.cover-photo').evaluate((img) => img.decode());
         else assert.equal(await record.locator('.cover-photo').count(), 0);
-        assert.equal(await record.locator('.record-link').getAttribute('href'), '#model/' + key);
+        assert.equal(await record.locator('.record-link').getAttribute('href'), pageless.includes(key) ? '#print/' + job.id : '#model/' + key);
         if (photoKeys.includes(key))
           assert.equal(
             await record.locator('.picture-label').innerText(),
@@ -331,7 +334,10 @@ async function browserChecks(browser, role) {
       assert.equal(await page.locator('.log').count(), log.length);
       await shot('history-mobile');
       await page.setViewportSize({ width: 1380, height: 1240 });
-      assert.equal(await page.locator('.logs .original').count(), linkedKeys.length);
+      assert.equal(
+        await page.locator('.logs .original').count(),
+        log.filter((p) => linkedKeys.some((key) => key in p.outcomes)).length,
+      );
       await shot('history-desktop');
       for (const job of log) {
         const key = Object.keys(job.outcomes).find((k) => sources[k]?.standalone);
@@ -342,7 +348,8 @@ async function browserChecks(browser, role) {
         assert.equal(await page.locator('.source strong a').getAttribute('href'), sources[key].url);
         assert.ok((await page.locator('.source').innerText()).includes(sources[key].by));
         assert.equal(await page.locator('.print-detail .original').getAttribute('href'), sources[key].url);
-        assert.equal(await page.locator('.plate-list a').getAttribute('href'), '#model/' + key);
+        if (!pageless.includes(key))
+          assert.equal(await page.locator('.plate-list a').getAttribute('href'), '#model/' + key);
         if (job.media.length)
         assert.equal(
           await page.locator('.gallery a').last().getAttribute('href'),
