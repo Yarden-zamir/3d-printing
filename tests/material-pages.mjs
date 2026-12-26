@@ -28,7 +28,16 @@ export async function materialPages(browser, base, output) {
       await page.fill('.choice-search', query);
       await page.locator('.choice-search').press('Enter');
     };
-    await choose('10601');
+    // Color first, then type. The list stays empty until there is a color.
+    await click('[data-picker="catalog-filament"] .choice-button');
+    assert.equal(await locate('.choice-results [role=option]').count(), 0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await click('.pick-tones [data-tone="blue"]');
+    await page.screenshot({ path: join(output, 'catalog-steps-390.png') });
+    await page.setViewportSize({ width: 1380, height: 1090 });
+    assert.match(await locate('.choice-results [role=option]').first().textContent(), /PLA.*On hand/s);
+    await page.screenshot({ path: join(output, 'catalog-steps.png') });
+    await locate('.choice-results [role=option]').first().click();
     assert.equal(await locate('#results a[href$="/10601"]').count(), total);
     assert.ok((await locate('#results canvas').count()) < total);
     const blue = (selector) =>
@@ -92,11 +101,26 @@ export async function materialPages(browser, base, output) {
     assert.ok(await locate('.related .model').count());
     assert.equal(await locate('.related .model a[href$="/10601"], .related a.model[href$="/10601"]').count(), await locate('.related .model').count());
     // The address follows the filament, so a reload and a shared link agree with the page.
-    await click('[data-spool="53200"]');
+    assert.equal(await locate('[data-tone="blue"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await locate('[data-type="any-pla"]').getAttribute('aria-pressed'), 'true');
+    await click('[data-type="any-tpu"]');
+    assert.ok(page.url().endsWith('#model/two-to-one-d2/any-tpu-blue'));
+    await click('[data-tone="red"]');
+    assert.match(await locate('[data-type="any-tpu"]').textContent(), /On hand/);
     assert.ok(page.url().endsWith('#model/two-to-one-d2/53200'));
     assert.equal(await locate('#request-model').getAttribute('href'), '#requests/two-to-one-d2/53200');
     await page.locator('[data-clear-filament]').click();
     assert.ok(page.url().endsWith('#model/two-to-one-d2'));
+    // The color shows on the model at once. The type completes the choice.
+    assert.ok(await locate('[data-type="any-pla"]').isDisabled());
+    await click('[data-tone="blue"]');
+    await blue('#zoom');
+    assert.equal(await locate('#request-model').getAttribute('href'), null);
+    assert.match(await locate('.chosen').textContent(), /Now choose a filament type/);
+    await click('[data-all-types]');
+    await click('[data-type="any-asa"]');
+    assert.match(await locate('.choice-line').textContent(), /ASA · Blue/);
+    await page.locator('[data-clear-filament]').click();
     await click('a.back');
     await locate('#results').waitFor();
     assert.ok(Math.abs((await page.evaluate(() => scrollY)) - depth) < 60);
@@ -128,7 +152,7 @@ export async function materialPages(browser, base, output) {
     await page.fill('.choice-search', 'Two to one D2');
     await page.keyboard.press('Enter');
     await locate('.sample .view-ready canvas').waitFor();
-    await click('[data-choice="bambu"]');
+    await click('.more-options');
     assert.equal(await locate('[data-line]').count(), 51);
     await page.fill('.filament-search', 'PLA Basic white');
     await click('[data-line="GFA00"]');
@@ -160,7 +184,15 @@ export async function materialPages(browser, base, output) {
     assert.equal(await locate('[name=model]').inputValue(), 'two-to-one-d2');
     assert.match(await locate('.choice-line').textContent(), /Cobalt Blue/);
     await snapshot('supply', 390);
+    // A color without a type cannot be sent. The form leads to the missing step.
     await page.fill('textarea', 'Blue test');
+    await click('[data-tone="white"]');
+    await click('form [type=submit]');
+    assert.ok(await page.evaluate(() => document.activeElement.matches('[data-type]')));
+    assert.equal(await locate('.post').count(), 0);
+    await click('.more-options');
+    await page.fill('.filament-search', '10604');
+    await click('[data-line="GFA00"]');
     await click('form [type=submit]');
     await locate('.post .saved-filament').waitFor();
     assert.match(await locate('.post .saved-filament').first().textContent(), /Cobalt Blue.*supply/);
@@ -181,14 +213,21 @@ export async function materialPages(browser, base, output) {
     assert.ok(!page.url().includes('Pearl'));
     assert.ok(!(await page.evaluate(() => JSON.stringify(sessionStorage))).includes('Pearl'));
     await page.goto(base + '/#model/daybreak');
-    await click('[data-spool="esun-petg-hs-black"]');
+    await click('[data-tone="black"]');
+    await click('[data-type="any-petg"]');
+    assert.match(await locate('.choice-line').textContent(), /eSUN PETG\+HS · Black/);
+    // Every picture of a print stands on the page of its object, and only of that object.
+    const captions = () => locate('.pictures figcaption').allTextContents();
+    assert.equal((await captions()).length, 10);
+    assert.ok(!(await captions()).some((text) => text.includes('Superbloom case on the phone')));
     await locate('#zoom.view-ready canvas').waitFor();
     await page.waitForFunction(() => {
       const c = document.querySelector('#zoom canvas');
       const [r, g, b, a] = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
       return a && Math.max(r, g, b) < 80;
     });
-    await click('[data-spool="10601"]');
+    await click('[data-tone="blue"]');
+    await click('[data-type="any-pla"]');
     await page.waitForFunction(() => {
       const c = document.querySelector('#zoom canvas');
       const [r, , b] = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
@@ -200,11 +239,11 @@ export async function materialPages(browser, base, output) {
     assert.match(await locate('.choice-line').textContent(), /PLA Basic · Blue/);
     await snapshot('blue', 1380);
     await click('.more-options');
-    await click('[data-choice="bambu"]');
     await page.fill('.filament-search', 'PPS-CF');
     await click('[data-line="GFT02"]');
     assert.match(await locate('.supply-note').textContent(), /cannot print/);
-    await click('[data-spool="53200"]');
+    await click('[data-tone="red"]');
+    await click('[data-type="any-tpu"]');
     await click('#request-model');
     await locate('form').waitFor();
     assert.match(await locate('.choice-line').textContent(), /TPU for AMS · Red/);

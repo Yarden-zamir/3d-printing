@@ -131,7 +131,8 @@ export async function testThree(browser, base, output) {
       await page.waitForFunction(() => document.querySelector('#zoom canvas').toDataURL() !== window.prior);
     };
     await change(() => turn('#zoom'));
-    await change(() => page.click('[data-spool="10601"]'));
+    await change(() => page.click('[data-tone="blue"]'));
+    await page.click('[data-type="any-pla"]');
     await change(() => page.locator('.camera-tools input').press('End'));
     await change(() => page.click('[data-view="180"]'));
     await change(() => page.click('[data-home]'));

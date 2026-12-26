@@ -64,8 +64,8 @@
     "setup":"On edge · 0.4 mm nozzle · Textured PEI",
     "media":[
       {"id":"photo","file":"approved/upright.jpg","caption":"The two unfinished cases and the remaining tree supports."},
-      {"id":"daybreak-hand","file":"approved/upright-daybreak.webp","caption":"The unfinished Daybreak case on the phone, photographed on 20 December 2026."},
-      {"id":"superbloom-hand","file":"approved/upright-superbloom.webp","caption":"The unfinished Superbloom case on the phone, photographed on 20 December 2026."},
+      {"id":"daybreak-hand","of":"daybreak","file":"approved/upright-daybreak.webp","caption":"The unfinished Daybreak case on the phone, photographed on 20 December 2026."},
+      {"id":"superbloom-hand","of":"superbloom","file":"approved/upright-superbloom.webp","caption":"The unfinished Superbloom case on the phone, photographed on 20 December 2026."},
       {"id":"selection","file":"approved/panel.jpg","caption":"The two long, parallel footprints on the printer’s object selection screen."},
       {"id":"slice","file":"approved/upright-paths.webp","caption":"The slicer preview shows how tall the supports had to be."}
     ]

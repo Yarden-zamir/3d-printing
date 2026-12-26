@@ -1,16 +1,19 @@
 import { $, esc } from './forms.js';
 import {
+  basicTypes,
   customMaterial,
   findLines,
+  genericColors,
   matchingShades,
   pickVariant,
+  stepsTo,
   supplyFor,
   materialWarning,
   supplyMessage,
 } from './filaments.js';
 
 const optionLabel = (s) => (s.color ? s.color + (/^\d{5}$/.test(s.id) ? ' · ' + s.id : '') : s.name);
-function mark(paints, width = 24) {
+export function mark(paints, width = 24) {
   const n = paints.length || 1;
   return `<svg aria-hidden="true" width="${width}" height="${width}" viewBox="0 0 24 24" class="paint">${
     paints.length
@@ -75,12 +78,16 @@ export function previewFilaments(index) {
   const shades = new Set([...index.stock, ...index.choices.values()]);
   for (const item of shades) {
     if (!item.paints.length) continue;
+    const { tone, line } = stepsTo(index, item);
     const code = /^\d{5}$/.test(item.id) ? item.id : '';
     options.push({
       id: item.id,
       name: item.name + ' · ' + item.color,
       note: [item.stock ? 'On hand' : '', item.brand || 'Common', code].filter(Boolean).join(' · '),
       terms: item.group,
+      tone,
+      type: line?.name,
+      onHand: Boolean(item.stock),
       preview: mark(item.paints, 22),
     });
   }
@@ -90,25 +97,25 @@ export function previewFilaments(index) {
 // A free-text name is entered only inside the private request form.
 export function filamentPicker(root, index, { initial, page = false, request = false, change }) {
   let picked = index.choices.get(initial) || index.automatic;
-  let line = index.lines.find((f) => f.id === picked.family);
-  let tab = picked === index.custom ? 'custom' : line?.bucket || 'common';
-  root.innerHTML = `<div class="pick-head">
-    <b>${page ? 'Choose a filament' : 'Filament'}</b>
-    ${page ? '' : '<button type="button" class="link more-options" aria-expanded="false">All filaments</button>'}
-  </div>
-  ${
-    page
-      ? ''
-      : `<div class="quick">${index.stock
-          .map(
-            (s) =>
-              `<button type="button" data-spool="${s.id}" title="${esc(s.label)}">${mark(s.paints, 17)}${esc(s.color)} ${esc(s.group)}</button>`,
-          )
-          .join('')}</div>`
-  }
-  <div class="options-panel" ${page ? '' : 'hidden'}>
+  let { tone, line: type } = stepsTo(index, picked);
+  const familyOf = (item) => index.lines.find((f) => f.bucket === 'bambu' && f.id === item?.family);
+  let line = familyOf(picked);
+  let tab = picked === index.custom ? 'custom' : 'bambu';
+  let allTypes = false;
+  const types = index.lines.filter((f) => f.tones);
+  root.innerHTML = `<div class="pick-head"><b>${page ? 'Choose a filament' : 'Filament'}</b></div>
+  <div class="pick-step"><span class="step-name">1. Color</span>
+    <div class="tones" role="group" aria-label="Color">${genericColors
+      .map(
+        ([id, name, ...paints]) =>
+          `<button type="button" data-tone="${id}">${mark(paints, 26)}<span>${esc(name)}</span></button>`,
+      )
+      .join('')}</div></div>
+  <div class="pick-step"><span class="step-name">2. Filament type</span>
+    <div class="types" role="group" aria-label="Filament type"></div></div>
+  <button type="button" class="link more-options" aria-expanded="false">Exact shade or product</button>
+  <div class="options-panel" hidden>
     <div class="picker-tabs" role="group" aria-label="Filament options">
-      <button type="button" data-choice="common">Common</button>
       <button type="button" data-choice="bambu">Bambu Lab</button>
       <button type="button" data-choice="custom">By name</button>
     </div>
@@ -133,23 +140,41 @@ export function filamentPicker(root, index, { initial, page = false, request = f
     picked === index.custom && request ? customMaterial(index, customInput.value) : picked;
   function expand(open) {
     panel.hidden = !open;
-    if (more) {
-      more.textContent = open ? 'Close options' : 'All filaments';
-      more.setAttribute('aria-expanded', String(open));
-    }
+    more.textContent = open ? 'Close exact shades' : 'Exact shade or product';
+    more.setAttribute('aria-expanded', String(open));
   }
+  function drawSteps() {
+    for (const b of root.querySelectorAll('[data-tone]'))
+      b.setAttribute('aria-pressed', String(b.dataset.tone === tone));
+    const shown = types.filter((f) => allTypes || f === type || basicTypes.has(f.name));
+    $('.types', root).innerHTML =
+      shown
+        .map((f) => {
+          const note = tone && f.tones.get(tone).stock ? 'On hand' : basicTypes.get(f.name) || '';
+          return `<button type="button" data-type="${f.id}" aria-pressed="${f === type}" ${tone ? '' : 'disabled'}>
+            <b>${esc(f.name)}</b>${note ? `<small class="${note === 'On hand' ? 'on-hand' : ''}">${esc(note)}</small>` : ''}</button>`;
+        })
+        .join('') +
+      `<button type="button" class="link" data-all-types aria-expanded="${allTypes}">${allTypes ? 'Fewer types' : 'More types'}</button>`;
+  }
+  // Until both steps are done, the model already shows the color.
+  const look = () => {
+    const paints = genericColors.find(([id]) => id === tone)?.slice(2);
+    return paints?.length ? { ...index.custom, paints } : null;
+  };
   function summary() {
+    drawSteps();
     const item = current() || picked;
     const byName = picked === index.custom;
     $('.custom-line', root).hidden = !byName;
     if (customInput) customInput.required = byName;
     for (const b of root.querySelectorAll('[data-spool]'))
       b.setAttribute('aria-pressed', String(b.dataset.spool === item?.id));
-    search.setCustomValidity(item ? '' : 'Choose a color for this filament.');
+    search.setCustomValidity(item ? '' : 'Choose a filament.');
     if (!item) {
       $('.chosen', root).innerHTML =
-        '<div class="choice-line"><b>Choose a color to continue</b><button type="button" class="link" data-clear-filament>Reset</button></div>';
-      change(null);
+        `<div class="choice-line"><b>${tone ? 'Now choose a filament type' : byName ? 'Enter a filament name' : 'Choose a color to continue'}</b><button type="button" class="link" data-clear-filament>Reset</button></div>`;
+      change(null, look());
       return;
     }
     const hint = supplyFor(item) !== 'review' ? materialWarning(item) : '';
@@ -206,6 +231,7 @@ export function filamentPicker(root, index, { initial, page = false, request = f
   function chooseFamily(f, v) {
     line = f;
     picked = v;
+    ({ tone, line: type } = stepsTo(index, v));
     for (const b of results.querySelectorAll('button'))
       b.setAttribute('aria-pressed', String(b.dataset.line === line.id));
     paintChoices();
@@ -213,10 +239,11 @@ export function filamentPicker(root, index, { initial, page = false, request = f
   }
   function chooseStock(id) {
     picked = index.choices.get(id) || index.automatic;
-    line = index.lines.find((f) => f.id === picked.family);
-    tab = line?.bucket || 'common';
+    ({ tone, line: type } = stepsTo(index, picked));
+    line = familyOf(picked);
+    tab = 'bambu';
     search.value = '';
-    if (!page) expand(false);
+    expand(false);
     drawList();
     summary();
   }
@@ -227,6 +254,20 @@ export function filamentPicker(root, index, { initial, page = false, request = f
     if (b === more) {
       expand(panel.hidden);
       if (!panel.hidden && tab !== 'custom') search.focus({ preventScroll: true });
+    } else if (key.tone || key.type) {
+      if (key.tone) tone = key.tone;
+      else type = types.find((f) => f.id === key.type);
+      picked = type?.tones.get(tone) || null;
+      line = familyOf(picked);
+      tab = 'bambu';
+      search.value = '';
+      drawList();
+      summary();
+      if (key.type) $('[data-type="' + key.type + '"]', root).focus({ preventScroll: true });
+    } else if (key.allTypes !== undefined) {
+      allTypes = !allTypes;
+      drawSteps();
+      $('[data-all-types]', root).focus({ preventScroll: true });
     } else if (key.spool) chooseStock(key.spool);
     else if (key.clearFilament !== undefined) chooseStock('auto');
     else if (key.choice) {
@@ -234,7 +275,7 @@ export function filamentPicker(root, index, { initial, page = false, request = f
       search.value = '';
       if (tab === 'custom') {
         picked = index.custom;
-        line = undefined;
+        line = tone = type = undefined;
       } else if (!picked || picked === index.custom) {
         picked = index.automatic;
       }
@@ -251,7 +292,11 @@ export function filamentPicker(root, index, { initial, page = false, request = f
     }
   });
   if (customInput) customInput.oninput = summary;
-  search.oninvalid = () => expand(true);
+  search.oninvalid = (event) => {
+    if (!tone) return expand(true);
+    event.preventDefault();
+    $('[data-type]', root).focus();
+  };
   search.oninput = drawList;
   search.onkeydown = (e) => {
     if (e.key === 'Enter' && !e.isComposing) {

@@ -43,7 +43,8 @@ export async function attachmentChecks(browser, base, output, owner) {
     await shot('pick-a-model');
     await locate('.choice-results [role=option]').click();
     assert.equal(await locate('[name=model]').inputValue(), 'daybreak');
-    await locate('[data-spool="53200"]').click();
+    await locate('[data-tone="red"]').click();
+    await locate('[data-type="any-tpu"]').click();
     const url = 'https://www.printables.com/model/1482697-test-print';
     await locate('[name=modelUrl]').fill(url);
     assert.equal(await locate('iframe').count(), 0);

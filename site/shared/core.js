@@ -80,6 +80,7 @@ export function validate({ models, prints, sources }) {
     if (p.media[0]?.id === 'illustration' && p.media.length > 1)
       throw Error('Put the drawing after the photos in ' + p.id);
     for (const item of p.media) {
+      if (item.of && !(item.of in p.outcomes)) throw Error('Unknown object in ' + p.id);
       if (
         !item.caption ||
         (item.by !== undefined && !(typeof item.by === 'string' && item.by)) ||

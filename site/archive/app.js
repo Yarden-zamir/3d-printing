@@ -228,8 +228,10 @@ function filamentPage(ref) {
     </section>`;
   const select = setupChoice('sample-model', 'Preview model', modelOptions(false), models[0].id, true);
   let selected;
-  const render = (item) => {
+  let look;
+  const render = (item, partial) => {
     selected = item;
+    look = partial;
     const model = byId.get(select.value);
     if ($('.sample').dataset.model !== model.id) {
       $('.sample').dataset.model = model.id;
@@ -238,14 +240,14 @@ function filamentPage(ref) {
       $('#sample-credit').innerHTML = previewCredits(model);
       bindSpins($('.sample'), byId);
     }
-    spinColor($('.swipe-sample'), item || materials.automatic);
+    spinColor($('.swipe-sample'), item || look || materials.automatic);
     showFitNote(model, item);
     for (const button of main.querySelectorAll('.stock-card'))
       button.setAttribute('aria-pressed', String(item?.id === button.dataset.spool));
     updateRequestLink($('#sample-request'), model.id, item);
     updateRequestLink($('#other-request'), '', item);
   };
-  select.onchange = () => render(selected);
+  select.onchange = () => render(selected, look);
   const picker = filamentPicker($('#picker'), materials, {
     page: true,
     initial: materials.choices.has(ref) ? ref : materials.stock[0]?.id,
@@ -387,11 +389,19 @@ function credits(source, heading = 'Design source') {
   return `<div class="source"><h3>${heading}</h3><strong>${external(source.url, source.title)}</strong>
     <p>${esc(source.by)} · ${external(source.licenseUrl || source.url, source.license)}</p>${note ? `<p>${note}</p>` : ''}</div>`;
 }
+const pictureRank = (x) => (x.id === 'illustration' ? 2 : x.by ? 1 : 0);
+const pictureLink = ({ p, x }) => `<figure><a href="#print/${p.id}/${x.id}" aria-label="${esc(x.caption)}">
+    <img src="/${x.poster || x.file}" alt="" loading="lazy" decoding="async">${x.poster ? icon('film', 26) : ''}</a>
+    <figcaption>${esc(x.caption)}<small>${esc(p.title)} · ${fullDate(p.date)}</small></figcaption></figure>`;
 function modelPage(m, filament) {
   if (!m) return missing();
   title(m.name + ' · ' + m.variant);
   active = 'model-' + m.id;
   const records = prints.filter((p) => m.id in p.outcomes);
+  // Every picture of its prints, ours first. A picture of another object on the same plate stays out.
+  const pictures = records
+    .flatMap((p) => p.media.filter((x) => !x.of || x.of === m.id).map((x) => ({ p, x })))
+    .sort((a, b) => pictureRank(a.x) - pictureRank(b.x));
   const related = models
     .filter((x) => x !== m && (x.name === m.name || x.series === m.series))
     .sort((a, b) => Number(b.name === m.name) - Number(a.name === m.name))
@@ -419,14 +429,15 @@ function modelPage(m, filament) {
   <div class="model-picker" id="picker"></div>
   <div class="actions"><a class="btn" id="request-model" href="#requests/${m.id}">${icon('plus')}Request this model</a>${discussion()}</div>
   </div></section>
+  ${pictures.length ? `<section class="block"><div class="heading"><h2>Pictures <sup>${pictures.length}</sup></h2></div><div class="pictures">${pictures.map(pictureLink).join('')}</div></section>` : ''}
   ${records.length ? `<section class="block"><div class="heading"><h2>Print history</h2></div><div class="logs">${records.map(logCard).join('')}</div></section>` : ''}
   ${related.length ? `<section class="block"><div class="heading"><h2>Related models</h2></div><div class="grid related">${related.map(tile).join('')}</div></section>` : ''}`;
   activeViewer = modelInspector($('#zoom'), m);
   bindSpins(main, byId);
   filamentPicker($('#picker'), materials, {
     initial: filament === 'custom' ? undefined : filament,
-    change: (item) => {
-      activeViewer.paint(item || materials.automatic);
+    change: (item, look) => {
+      activeViewer.paint(item || look || materials.automatic);
       showFitNote(m, item);
       updateRequestLink($('#request-model'), m.id, item);
       // Keep the address in step, so a copied link, a reload and Back all show this filament.

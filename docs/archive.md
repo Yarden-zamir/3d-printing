@@ -14,7 +14,7 @@ Generate and check [interactive views](views.md) for the new model before buildi
 
 Add one entry to `data/prints.json`. Use an ISO local start date, printer, material, setup, what happened and a stable ID. Every model on the plate has its own outcome, `printed` or `failed`. Keep an interrupted print in the history. A confirmed success always wins on a model card. A fit test is separate from a completed job. Keep uncertain records out of the public results until there is evidence.
 
-Link photos and clips to the attempt. Assign stable media IDs. Comments use these IDs, so renaming one disconnects its earlier discussion. A print without media can use an empty list.
+Link photos and clips to the attempt. Assign stable media IDs. Comments use these IDs, so renaming one disconnects its earlier discussion. The page of each object shows the pictures of all its prints. When a picture shows only one object of a shared plate, set `of` to that object so that the others leave it out. A print without media can use an empty list.
 
 For a design printed directly from another maker, add a credit to `data/sources.json` with `standalone: true`, the original listing, designer, license and exact profile link. Link the listing itself when the printed profile is unknown. Use its stable key in the print outcomes. Then add its 3D model to `data/published-models.json`. Use the source key as both `id` and `source`. The card opens the model page, credits the designer and links to the original in a new tab. Include a `creditTitle` with any `creditUrl` for a remix.
 

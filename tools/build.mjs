@@ -82,7 +82,7 @@ for (const p of prints) {
     'weight',
     'media',
   ]);
-  for (const x of p.media) safe(x, ['id', 'file', 'poster', 'caption', 'by']);
+  for (const x of p.media) safe(x, ['id', 'file', 'poster', 'caption', 'by', 'of']);
 }
 for (const s of Object.values(sources))
   safe(s, [

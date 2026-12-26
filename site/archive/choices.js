@@ -1,4 +1,6 @@
 import { $, esc } from './forms.js';
+import { genericColors } from './filaments.js';
+import { mark } from './picker.js';
 
 const chevron =
   '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 8 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -61,6 +63,7 @@ export function setupChoice(id, title, items, selected, visual = false) {
       <input type="search" class="choice-search" placeholder="${visual ? 'Search name, device or series' : filament ? 'Search material, color or code' : 'Filter options'}" aria-label="Search ${esc(title)}"
         role="combobox" aria-autocomplete="list" autocomplete="off" aria-expanded="true" aria-controls="pick-results">
       ${visual ? '<div class="pick-sections" aria-label="Model group" role="group"><button type="button" data-scope="">All</button><button type="button" data-scope="cases">Cases</button><button type="button" data-scope="parts">Parts</button><button type="button" data-scope="printed">Printed</button></div>' : ''}
+      ${filament ? `<div class="pick-sections pick-tones" aria-label="Color" role="group">${genericColors.filter(([, , paint]) => paint).map(([id, name, paint]) => `<button type="button" data-tone="${id}">${mark([paint], 18)}${esc(name)}</button>`).join('')}</div>` : ''}
       <div class="choice-results" id="pick-results" role="listbox" aria-label="${esc(title)}"></div>
       <div class="pick-footer"><span role="status"></span><span>↑ ↓ to browse · Enter to choose</span></div>`;
     button.after(panel);
@@ -68,7 +71,8 @@ export function setupChoice(id, title, items, selected, visual = false) {
       list = $('#pick-results', panel);
     let activeIndex = 0,
       results,
-      scope = '';
+      scope = '',
+      tone = items.find((item) => item.id === field.value)?.tone;
     function focusAt(index, scroll) {
       for (const el of list.querySelectorAll('.highlight')) el.classList.remove('highlight');
       activeIndex = Math.max(0, Math.min(index, results.length - 1));
@@ -81,25 +85,33 @@ export function setupChoice(id, title, items, selected, visual = false) {
     }
     function draw(initial = false) {
       const query = search.value.toLowerCase().trim().split(/\s+/);
+      // Color first, then type. A search looks through every exact shade as well.
+      const byType = filament && tone && !search.value.trim();
+      const asking = filament && !tone && !search.value.trim() && field.value === 'auto';
       results = items.filter(
         (item) =>
+          !asking &&
+          (!byType || item.tone === tone) &&
           (!scope || (scope === 'printed' ? item.status === 'printed' : item.group === scope)) &&
           query.every((q) => [item.name, item.note, item.terms].join(' ').toLowerCase().includes(q)),
       );
+      if (byType) results.sort((a, b) => Number(b.onHand) - Number(a.onHand));
       list.innerHTML =
         results
           .map(
             (item, i) =>
               `<div id="pick-result-${i}" role="option" data-idx="${i}" aria-selected="${field.value === item.id}">
-          ${label(item)}${item.badge || ''}<span class="chosen-check" aria-hidden="true">✓</span></div>`,
+          ${label(byType ? { ...item, name: item.type, note: item.onHand ? 'On hand · ' + item.name : '' } : item)}${item.badge || ''}<span class="chosen-check" aria-hidden="true">✓</span></div>`,
           )
-          .join('') || '<p class="sub">No matches. Try a shorter name or another group.</p>';
+          .join('') || `<p class="sub">${asking ? 'Choose a color. Then choose the filament type.' : 'No matches. Try a shorter name or another group.'}</p>`;
       for (const b of panel.querySelectorAll('[data-scope]'))
         b.setAttribute('aria-pressed', String(scope === b.dataset.scope));
+      for (const b of panel.querySelectorAll('[data-tone]'))
+        b.setAttribute('aria-pressed', String(tone === b.dataset.tone));
       $('[role=status]', panel).textContent = results.length + ' of ' + items.length;
       list.scrollTop = 0;
       focusAt(initial ? results.findIndex((item) => item.id === field.value) : 0, true);
-      if (initial) {
+      if (initial && results.length) {
         const row = list.children[activeIndex].getBoundingClientRect(),
           frame = list.getBoundingClientRect();
         list.scrollTop += row.top - frame.top - (frame.height - row.height) / 2;
@@ -119,7 +131,13 @@ export function setupChoice(id, title, items, selected, visual = false) {
     };
     panel.onclick = (e) => {
       const group = e.target.closest('[data-scope]'),
+        shade = e.target.closest('[data-tone]'),
         row = e.target.closest('[data-idx]');
+      if (shade) {
+        tone = shade.dataset.tone;
+        search.value = '';
+        return draw();
+      }
       if (group) {
         scope = group.dataset.scope;
         draw();
@@ -149,6 +167,8 @@ export function setupChoice(id, title, items, selected, visual = false) {
         focusAt(activeIndex + delta, true);
       }
     };
+    // Rows take no focus. Without this, a mouse press focuses the page behind and closes the list before its click.
+    list.onmousedown = (event) => event.preventDefault();
     list.onpointermove = (event) => {
       const row = event.target.closest('[data-idx]');
       if (row && event.pointerType === 'mouse' && (event.movementX || event.movementY))

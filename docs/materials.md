@@ -8,9 +8,13 @@ Update [spools.json](../data/spools.json) when a spool arrives or runs out. Use 
 
 A named grade and color match stock exactly. Generic PLA, PETG or TPU can suggest a matching spool from the shelf. Check the displayed grade before submitting. Outside stock, the visitor is asked to buy Yarden a spool only after confirmation. Hardware conflicts, discontinued grades and support-only materials prompt a review. No request places an order.
 
+## Choose a filament
+
+Every picker asks for a color first and then a filament type. The model shows the color at once. A request needs both, or **Let Yarden choose** as it stands before any choice. A type says **On hand** when the shelf has it in that color. **Exact shade or product** opens the full Bambu Lab list and a field for a filament by name.
+
 ## Catalog
 
-In the [model catalog](https://prints.yarden-zamir.com/#models), **Preview filament** recolors every 3D preview. Published designs with a still picture keep their original artwork. On-hand spools appear first. Search for a color, material or code. Opening a model carries that choice through to the request form. **Original colors** restores the individual previews. Only filaments with a known color appear in this picker.
+In the [model catalog](https://prints.yarden-zamir.com/#models), **Preview filament** recolors every 3D preview. Published designs with a still picture keep their original artwork. Choose a color, then a type. On-hand spools appear first. A search covers every exact shade by color, material or code. Opening a model carries that choice through to the request form. **Original colors** restores the individual previews. Only filaments with a known color appear in this picker.
 
 Search by material, shade or color code. A partial shade like “PLA Basic cobalt” finds Cobalt Blue. If multiple shades fit, choose one by name. On the request form, typing an exact catalog label under **By name** shows the same availability and compatibility advice.
 

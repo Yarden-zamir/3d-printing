@@ -8,7 +8,7 @@ const norm = (s) =>
 const short = (s) => norm(s).replaceAll(' ', '');
 const labelKey = (s) => s.toLowerCase().replace(/\s*·\s*/g, ' ');
 const swatchCode = /^#[0-9A-F]{6}$/i;
-const genericColors = [
+export const genericColors = [
   ['any', 'Any color'],
   ['white', 'White', '#F3F1E9'],
   ['black', 'Black', '#232526'],
@@ -93,7 +93,9 @@ export function indexFilaments(data) {
       );
       return match || add({ id: id + '-' + tag, family: id, name, group, color, paints, issue });
     });
-    lines.push({ id, name, group, bucket: 'common', variants: [...new Set(variants)] });
+    // The choice of each basic color. An exact spool in the workshop stands in for its generic color.
+    const tones = new Map(genericColors.map(([tone], i) => [tone, variants[i]]));
+    lines.push({ id, name, group, bucket: 'common', tones, variants: [...new Set(variants)] });
   }
   for (const f of lines) {
     // Product labels such as Gradient describe only specific variants of a Studio family.
@@ -118,6 +120,22 @@ export function indexFilaments(data) {
     );
   }
   return { choices, labels, lines, stock, automatic, custom };
+}
+
+// The types people know best. Every other common type sits behind "More types".
+export const basicTypes = new Map([
+  ['PLA', 'Rigid · most models'],
+  ['PETG', 'Tough · everyday parts'],
+  ['TPU', 'Flexible · phone cases'],
+  ['ABS', 'Heat resistant'],
+  ['ASA', 'Outdoor use'],
+]);
+// The basic color and type that lead to a filament, if there are any.
+export function stepsTo(index, item) {
+  for (const line of index.lines)
+    for (const [tone, variant] of line.tones || [])
+      if (variant === item && (tone !== 'any' || !item.stock)) return { tone, line };
+  return {};
 }
 
 export function findLines(index, bucket, query) {

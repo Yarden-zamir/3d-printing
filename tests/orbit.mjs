@@ -343,7 +343,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     for (const name of ['assembly-line', 'two-to-one-d2', 'pocket-guard-v']) {
       await page.evaluate((s) => (location.hash = 'model/' + s), name);
       await page.locator('#zoom[data-frame="mesh"]').waitFor({ timeout: 12000 });
-      await page.locator('[data-spool="10601"]').click();
+      await page.locator('[data-tone="blue"]').click();
+      await page.locator('[data-type="any-pla"]').click();
     }
     assert.deepEqual(errors, []);
     console.log('Local mesh rendering works for both phone types, a label and a guard with networking off.');
