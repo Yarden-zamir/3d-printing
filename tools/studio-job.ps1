@@ -35,6 +35,7 @@ try {
   [void][Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
   [void][Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
   [void][Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType = WindowsRuntime]
+  [void][Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]
   $asTask = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
     $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
   } | Select-Object -First 1
@@ -49,7 +50,7 @@ try {
   if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
   if (-not $engine) { Stop-With 'Windows has no English text recognition installed' }
   $found = (Wait-For ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])).Lines | ForEach-Object {
-    $box = $_.Words[0].BoundingRect
+    $box = @($_.Words | ForEach-Object { $_ })[0].BoundingRect
     [pscustomobject]@{ Text = $_.Text; X = $box.X; Y = $box.Y }
   }
   $stream.Dispose()
