@@ -11,7 +11,10 @@
     "duration":"7h 29m",
     "weight":142.68,
     "setup":"Four cubes · Textured PEI",
-    "media":[]
+    "media":[
+      {"id":"plate","file":"approved/infinity-cubes-plate.webp","caption":"The four finished cubes on the plate, seen by the printer camera."},
+      {"id":"timelapse","file":"approved/infinity-cubes-timelapse.mp4","poster":"approved/infinity-cubes-timelapse-poster.webp","caption":"Four cubes growing layer by layer."}
+    ]
   },
   {
     "id":"curved-star",
@@ -29,7 +32,8 @@
       {"id":"raised","file":"approved/curved-star-raised.webp","caption":"Our star pulled up into a cone."},
       {"id":"folded","file":"approved/curved-star-folded.webp","caption":"The same star pushed down into a bowl."},
       {"id":"film","file":"approved/curved-star.mp4","poster":"approved/curved-star-poster.webp","caption":"The star moving up, down and around on its handle."},
-      {"id":"plate","file":"approved/curved-star-plate.webp","caption":"The blue rings on the plate, before the handle."}
+      {"id":"plate","file":"approved/curved-star-plate.webp","caption":"The blue rings on the plate, before the handle."},
+      {"id":"timelapse","file":"approved/curved-star-timelapse.mp4","poster":"approved/curved-star-timelapse-poster.webp","caption":"The star printing: blue rings first, then the red edges and the handle."}
     ]
   },
   {
@@ -46,7 +50,8 @@
     "setup":"One axolotl · Textured PEI",
     "media":[
       {"id":"face","file":"approved/axolotl-face.webp","caption":"Our axolotl on the build plate, with its red gills and feet."},
-      {"id":"side","file":"approved/axolotl-side.webp","caption":"The linked segments from the side, before we took it off the plate."}
+      {"id":"side","file":"approved/axolotl-side.webp","caption":"The linked segments from the side, before we took it off the plate."},
+      {"id":"timelapse","file":"approved/axolotl-timelapse.mp4","poster":"approved/axolotl-timelapse-poster.webp","caption":"The axolotl printing beside the block that cleans the nozzle between colors."}
     ]
   },
   {
@@ -63,7 +68,8 @@
     "setup":"One figure · Textured PEI",
     "media":[
       {"id":"front","file":"approved/draks-front.webp","caption":"Our finished figure in blue PLA."},
-      {"id":"side","file":"approved/draks-side.webp","caption":"The figure and its round base against the light."}
+      {"id":"side","file":"approved/draks-side.webp","caption":"The figure and its round base against the light."},
+      {"id":"timelapse","file":"approved/draks-timelapse.mp4","poster":"approved/draks-timelapse-poster.webp","caption":"The figure rising inside its tree supports."}
     ]
   },
   {
@@ -71,13 +77,16 @@
     "title":"Flexi Pangolin",
     "date":"2026-12-22",
     "summary":"A pangolin with overlapping scales and a body that bends, printed in one piece.",
-    "story":"The scales, body and tail print already linked, so there is nothing to assemble. We printed it in black PETG with red details. A first start was canceled after 9 seconds. The second ran for about 8.7 hours and finished well. We have no photo of it yet.",
+    "story":"The scales, body and tail print already linked, so there is nothing to assemble. We printed it in black PETG with red details. A first start was canceled after 9 seconds. The second ran for about 8.7 hours and finished well.",
     "outcomes":{"makerworld-1090887":"printed"},
     "material":"PETG",
     "printer":"Bambu Lab P2S",
     "weight":117.82,
     "setup":"One pangolin · Flat on the plate",
-    "media":[]
+    "media":[
+      {"id":"plate","file":"approved/pangolin-plate.webp","caption":"Our finished pangolin on the plate, seen by the printer camera."},
+      {"id":"timelapse","file":"approved/pangolin-timelapse.mp4","poster":"approved/pangolin-timelapse-poster.webp","caption":"The pangolin printing, from its red claws to the last scales."}
+    ]
   },
   {
     "id":"flexi-dragon",
@@ -95,7 +104,8 @@
       {"id":"railing","file":"approved/dragon-railing.webp","caption":"Our finished dragon in blue PLA, stretched along a railing."},
       {"id":"hand","file":"approved/dragon-hand.webp","caption":"The body and tail wrap around a hand."},
       {"id":"plant","file":"approved/dragon-plant.webp","caption":"The dragon draped over a plant, with its tail hanging down."},
-      {"id":"plate","file":"approved/dragon-plate.webp","caption":"The finished dragon on the plate, seen by the printer camera."}
+      {"id":"plate","file":"approved/dragon-plate.webp","caption":"The finished dragon on the plate, seen by the printer camera."},
+      {"id":"timelapse","file":"approved/dragon-timelapse.mp4","poster":"approved/dragon-timelapse-poster.webp","caption":"The curled dragon printing in one piece."}
     ]
   },
   {
@@ -155,6 +165,7 @@
       {"id":"pair","file":"approved/cat-stands-pair.webp","caption":"Our two finished cats in black PETG."},
       {"id":"angle","file":"approved/cat-stands-angle.webp","caption":"Both cats from the side, with their tails curled over their backs."},
       {"id":"phone","file":"approved/cat-stand-phone.webp","caption":"One cat holding up a phone."},
+      {"id":"timelapse","file":"approved/cat-stands-timelapse.mp4","poster":"approved/cat-stands-timelapse-poster.webp","caption":"Both cats printing upright, up to the curled tails."},
       {"id":"illustration","file":"approved/cat-phone-stand.webp","caption":"Illustration of the two stretching cats on this plate."}
     ]
   },
@@ -171,7 +182,9 @@
     "weight":90.32,
     "setup":"All parts · Textured PEI",
     "media":[
-      {"id":"listing","by":"Nicolai Kilhof","file":"approved/card-holder-listing.webp","caption":"The designer’s own photo of this holder. We have no photo of our print yet."},
+      {"id":"plate","file":"approved/card-holder-plate.webp","caption":"Our finished parts on the plate, seen by the printer camera."},
+      {"id":"timelapse","file":"approved/card-holder-timelapse.mp4","poster":"approved/card-holder-timelapse-poster.webp","caption":"The shell and the levers of the holder printing on one plate."},
+      {"id":"listing","by":"Nicolai Kilhof","file":"approved/card-holder-listing.webp","caption":"The designer’s own photo of this holder."},
       {"id":"illustration","file":"approved/pop-up-card-holder.webp","caption":"Illustration of the assembled holder with the cards raised."}
     ]
   },
@@ -188,7 +201,9 @@
     "weight":35.71,
     "setup":"One cube · Textured PEI",
     "media":[
-      {"id":"listing","by":"Ninjake 3Designs","file":"approved/infinity-cube-listing.webp","caption":"The designer’s own photo of this cube. We have no photo of our print yet."},
+      {"id":"plate","file":"approved/infinity-cube-plate.webp","caption":"Our finished cube on the plate, before folding, seen by the printer camera."},
+      {"id":"timelapse","file":"approved/infinity-cube-timelapse.mp4","poster":"approved/infinity-cube-timelapse-poster.webp","caption":"The eight linked blocks printing flat."},
+      {"id":"listing","by":"Ninjake 3Designs","file":"approved/infinity-cube-listing.webp","caption":"The designer’s own photo of this cube."},
       {"id":"illustration","file":"approved/infinity-cube.webp","caption":"Illustration of the eight linked blocks before folding."}
     ]
   }

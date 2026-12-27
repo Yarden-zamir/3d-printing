@@ -429,7 +429,7 @@ function modelPage(m, filament) {
   <div class="model-picker" id="picker"></div>
   <div class="actions"><a class="btn" id="request-model" href="#requests/${m.id}">${icon('plus')}Request this model</a>${discussion()}</div>
   </div></section>
-  ${pictures.length ? `<section class="block"><div class="heading"><h2>Pictures <sup>${pictures.length}</sup></h2></div><div class="pictures">${pictures.map(pictureLink).join('')}</div></section>` : ''}
+  ${pictures.length ? `<section class="block"><div class="heading"><h2>${pictures.some(({ x }) => x.poster) ? 'Pictures and videos' : 'Pictures'} <sup>${pictures.length}</sup></h2></div><div class="pictures">${pictures.map(pictureLink).join('')}</div></section>` : ''}
   ${records.length ? `<section class="block"><div class="heading"><h2>Print history</h2></div><div class="logs">${records.map(logCard).join('')}</div></section>` : ''}
   ${related.length ? `<section class="block"><div class="heading"><h2>Related models</h2></div><div class="grid related">${related.map(tile).join('')}</div></section>` : ''}`;
   activeViewer = modelInspector($('#zoom'), m);

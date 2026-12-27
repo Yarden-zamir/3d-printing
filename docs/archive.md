@@ -24,6 +24,12 @@ For published geometry, orient the mesh with X right, Y up and Z toward the view
 
 Use Bambu Studio → Print History to check the result of each plate. Record its local start date, elapsed time between the displayed times and Studio’s filament estimate. Exclude account and job identifiers. A canceled plate counts as a failed attempt for each unfinished model. Leave out the duration and weight when Print History was not checked. All entries match the history visible on 27 December 2026, which shows the Flexi Pangolin with a rounded duration only. One finished job is missing here: a black Drax figurine of 23 December, because its designer and listing are not confirmed. MakerWorld may ask for a bot check. Do not work around it. Search engines often show the designer and license of a listing. The first three have original illustrations in `art/`. Label illustrations in the caption, use the media ID `illustration` and list them last. A drawing never leads a record that has a photo. When we have no photo of our print, the designer’s listing photo can lead. Set `by` to the designer and say in the caption that it is not our print. State its license position in `NOTICE.md`. Keep private Studio screenshots off the site.
 
+## Add the timelapse of a print
+
+Studio lists the timelapses of Carl under Device → Storage and downloads them. Originals stay in `private/archive/timelapses`. The time in a file name runs about six hours ahead of the local start in Print History, so match a video by its content too. Give each clip the media ID `timelapse` and put it after our photos. Its last frame can serve as our photo of the finished part.
+
+Two things must never show. The right edge of the frame shows the room, so keep the left 1560 of 1920 pixels. A QR label on the front of the bed shows below row 890 while the bed is high, so keep the top 870 rows. For a tall print move that window down only after the label has left the frame. Look at frames from the whole clip before you publish it.
+
 ## Publish only selected copies
 
 The local workspace keeps originals under `private/archive`. This is an ignored link to storage beside the checkout. The original case projects stay in private storage. The [interactive previews](views.md) include compressed geometry that visitors can extract and edit. Use `node tools/vault.mjs verify` to check every indexed file, or `node tools/vault.mjs locate daybreak` to locate a case. Set `PRINT_ARCHIVE` for an alternate local copy.

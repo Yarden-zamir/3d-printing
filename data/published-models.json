@@ -21,7 +21,7 @@
     "description": "A pocket wallet with a lever that lifts the cards in steps. The parts print separately. We put them together here to show the closed holder.",
     "image": "models/makerworld-2478547.webp",
     "mm": [61, 94.29, 13.1],
-    "photo": "approved/card-holder-listing.webp"
+    "photo": "approved/card-holder-plate.webp"
   },
   {
     "id": "makerworld-545133",
@@ -33,7 +33,7 @@
     "description": "Eight hinged blocks that print flat, fold into a cube and keep turning inside out. The view shows the flat print position.",
     "image": "models/makerworld-545133.webp",
     "mm": [42.4, 85.11, 21],
-    "photo": "approved/infinity-cube-listing.webp"
+    "photo": "approved/infinity-cube-plate.webp"
   },
   {
     "id": "makerworld-2207601",
@@ -56,6 +56,7 @@
     "variant": "FilliFuu",
     "description": "A pangolin covered in overlapping scales, with a body that bends. It prints in one piece without supports. The view shows the flat print position.",
     "image": "models/makerworld-1090887.webp",
-    "mm": [173.07, 165.57, 36.64]
+    "mm": [173.07, 165.57, 36.64],
+    "photo": "approved/pangolin-plate.webp"
   }
 ]
