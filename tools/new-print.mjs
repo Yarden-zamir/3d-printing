@@ -70,13 +70,14 @@ if (mode === 'prepare') {
   run('ffmpeg', '-v', 'error', '-y', '-i', clip, '-vf', `crop=1560:870:0:${down},hqdn3d=3:2:4:3,scale=1200:-2`, '-an',
     '-map_metadata', '-1', '-c:v', 'libx264', '-crf', '27', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', at(names.film)); // prettier-ignore
   const last = String(Math.max(0, seconds - 0.2));
-  run('ffmpeg', '-v', 'error', '-y', '-ss', last, '-i', at(names.film), '-frames:v', '1', at('last.png'));
-  run('ffmpeg', '-v', 'error', '-y', '-ss', last, '-i', clip, '-frames:v', '1', at('full.png'));
-  run('magick', at('last.png'), '-strip', '-quality', '82', at(names.poster));
+  // One still as WebP without metadata.
+  const still = (from, to, quality, ...filter) =>
+    run('ffmpeg', '-v', 'error', '-y', '-ss', last, '-i', from, '-frames:v', '1', ...filter, '-map_metadata', '-1', '-c:v', 'libwebp', '-quality', quality, to); // prettier-ignore
+  still(at(names.film), at(names.poster), '82');
   const box = job.plate || (job.tall ? '1300x1000+130+60' : '1300x800+130+130');
   const [w, h, x, y] = /^(\d+)x(\d+)\+(\d+)\+(\d+)$/.exec(box)?.slice(1).map(Number) ?? fail('plate is a crop such as 1300x800+130+130.');
   if (x + w > 1560 || y + h > 1080) fail('Keep the plate crop inside the left 1560 pixels.');
-  run('magick', at('full.png'), '-crop', box, '+repage', '-resize', '1400x1400>', '-strip', '-quality', '86', at(names.plate));
+  still(clip, at(names.plate), '86', '-vf', `crop=${w}:${h}:${x}:${y}`);
   run('ffmpeg', '-v', 'error', '-y', '-i', at(names.film), '-vf', `fps=24/${seconds},scale=400:-1,tile=6x4`, '-frames:v', '1', at('sheet.png'));
   console.log('Look at both before you go on:\n' + resolve(at('sheet.png')) + '\n' + resolve(at(names.plate)));
   console.log('No person, room, screen, label or serial number may show. Then run add.');
