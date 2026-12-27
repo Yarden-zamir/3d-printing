@@ -2,9 +2,13 @@
 
 A scheduled task in the Print Lab thread follows this runbook. It also works by hand. It reads Studio, never the printer controls. A new record never starts, repeats or queues a print.
 
+## Machine
+
+It needs Bambu Studio signed in and open on Carl’s Device page, a desktop that is signed in and unlocked, T3 Code, Node, Git, the `gh` login, `kitshn` and FFmpeg. ImageMagick is only needed when FFmpeg cannot write WebP. Clone with `core.autocrlf=false` on Windows, because the build compares file hashes. Run `npm ci` and `npx playwright install chromium-headless-shell` once. Publishing needs `release.deploy` and `site.configure` on both cards for the thread that runs it.
+
 ## 1. Is there anything new?
 
-Run `swift tools/studio-job.swift`. It reads the newest job from the Studio window without a click. Compare it with `latest` in [studio-jobs.json](../data/studio-jobs.json).
+Run `swift tools/studio-job.swift` on a Mac, or `powershell -NoProfile -ExecutionPolicy Bypass -File tools/studio-job.ps1` on Windows. It reads the newest job from the Studio window without a click. Compare it with `latest` in [studio-jobs.json](../data/studio-jobs.json).
 
 - Same title and `Finished`: stop. A repeat of the same design looks the same here, so read Print History once a week anyway.
 - `Printing` or `Paused`: stop. The next run adds it.
