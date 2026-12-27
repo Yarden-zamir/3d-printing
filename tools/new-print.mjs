@@ -70,9 +70,14 @@ if (mode === 'prepare') {
   run('ffmpeg', '-v', 'error', '-y', '-i', clip, '-vf', `crop=1560:870:0:${down},hqdn3d=3:2:4:3,scale=1200:-2`, '-an',
     '-map_metadata', '-1', '-c:v', 'libx264', '-crf', '27', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', at(names.film)); // prettier-ignore
   const last = String(Math.max(0, seconds - 0.2));
-  // One still as WebP without metadata.
-  const still = (from, to, quality, ...filter) =>
-    run('ffmpeg', '-v', 'error', '-y', '-ss', last, '-i', from, '-frames:v', '1', ...filter, '-map_metadata', '-1', '-c:v', 'libwebp', '-quality', quality, to); // prettier-ignore
+  // One still as WebP without metadata. Some FFmpeg builds cannot write WebP, then ImageMagick does.
+  const webp = /\blibwebp\b/.test(run('ffmpeg', '-hide_banner', '-encoders'));
+  const still = (from, to, quality, ...filter) => {
+    const frame = ['-v', 'error', '-y', '-ss', last, '-i', from, '-frames:v', '1', ...filter, '-map_metadata', '-1'];
+    if (webp) return run('ffmpeg', ...frame, '-c:v', 'libwebp', '-quality', quality, to);
+    run('ffmpeg', ...frame, at('still.png'));
+    run('magick', at('still.png'), '-strip', '-quality', quality, to);
+  };
   still(at(names.film), at(names.poster), '82');
   const box = job.plate || (job.tall ? '1300x1000+130+60' : '1300x800+130+130');
   const [w, h, x, y] = /^(\d+)x(\d+)\+(\d+)\+(\d+)$/.exec(box)?.slice(1).map(Number) ?? fail('plate is a crop such as 1300x800+130+130.');
