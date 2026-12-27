@@ -6,7 +6,7 @@ On 21 December 2026 Yarden confirmed on a call that he opened Print Lab and coul
 
 ## Last verified live
 
-On 27 December 2026 at 08:46 UTC both sites served the [prints of 24 to 26 December](https://github.com/Yarden-zamir/3d-printing/commit/101c4c5), the [picture sections and the color-first filament picker](https://github.com/Yarden-zamir/3d-printing/commit/83bd87d). `tools/live.mjs` compared all 680 and 13 public files, and all matched the build byte for byte. It also checked anonymous viewing and the login route.
+On 27 December 2026 at 18:41 UTC both sites served the [timelapses of nine more prints](https://github.com/Yarden-zamir/3d-printing/commit/c28e93e), beside the [prints of 24 to 26 December](https://github.com/Yarden-zamir/3d-printing/commit/101c4c5), the [picture sections and the color-first filament picker](https://github.com/Yarden-zamir/3d-printing/commit/83bd87d). `tools/live.mjs` compared all 702 and 13 public files, and all matched the build byte for byte. It also checked anonymous viewing and the login route.
 
 Requests from anyone who signs in work since the [release of 22 December](https://github.com/Yarden-zamir/3d-printing/commit/0f465fa).
 
@@ -14,8 +14,8 @@ Print Lab has served the [Flexi Dragon and Flexi Pangolin prints](https://github
 
 | Site | Active release | Verified content |
 | --- | --- | --- |
-| [Print Lab](https://prints.yarden-zamir.com) | `20261227062313766-8d67646261ac4611bafcae` | 680 files, 89 interactive models, 91 compressed preview parts, eleven print jobs, filament catalog |
-| [Comments](https://print-comments.yarden-zamir.com) | `20261227084510609-e28fd7207b99481b9786d1` | 13 files, 135 topics |
+| [Print Lab](https://prints.yarden-zamir.com) | `20261227184053791-ea1c4a6638ce4435b66bed` | 702 files, 89 interactive models, 91 compressed preview parts, eleven print jobs, filament catalog |
+| [Comments](https://print-comments.yarden-zamir.com) | `20261227184048023-fab7c90c3afa439781d5cd` | 13 files, 148 topics |
 
 Ten of the eleven recorded jobs finished, and the [canceled pair](https://prints.yarden-zamir.com/#print/upright-pair) remains in the history.
 
