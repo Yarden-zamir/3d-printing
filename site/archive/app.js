@@ -160,16 +160,20 @@ function hero() {
     </a>
   </section>`;
 }
+// Daybreak’s timelapse kept its first media ID, so old links and comments still work.
+const timelapse = (p) => p.media.find((x) => x.id === 'timelapse') || p.media.find((x) => x.poster);
 function logCard(p) {
   const originals = Object.keys(p.outcomes).filter((key) => sources[key]?.standalone);
   // Prefer a still, so the caption describes the picture on the card.
   const m = p.media.find((x) => !x.poster) || p.media[0],
-    photo = m?.poster || m?.file;
+    photo = m?.poster || m?.file,
+    film = timelapse(p);
   return `<article class="log">
     <a href="#print/${p.id}" class="photo${!m ? ' render' : m.id === 'illustration' ? ' illustration' : ''}" aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}${m?.by ? `<span class="picture-label">Photo by ${esc(m.by)}</span>` : ''}</a>
     <div><div class="meta">${printResult(p)} ${fullDate(p.date)}</div>
     <h3><a href="#print/${p.id}">${esc(p.title)}</a></h3><p>${esc(p.summary)}</p>
     <div class="record-links"><a class="text-link" href="#print/${p.id}">View print ${icon('arrow')}</a>
+      ${film ? `<a class="text-link" href="#print/${p.id}/${film.id}">${icon('film', 14)}Timelapse</a>` : ''}
       ${originals.map((key) => originalLink(sources[key])).join('')}</div></div>
   </article>`;
 }
@@ -179,11 +183,11 @@ function overview() {
   const selection = cards.slice(0, 10);
   main.innerHTML =
     hero() +
-    `<section class="block home-catalog">
+    `<section class="block home-prints"><div class="heading"><h2>Latest prints</h2><a href="#prints" class="text-link">All ${prints.length} prints ${icon('arrow')}</a></div>
+    <div class="logs">${prints.slice(0, 4).map(logCard).join('')}</div></section>
+    <section class="block home-catalog">
     <div class="heading"><h2>Model catalog <sup>${cards.length}</sup></h2><a class="text-link" href="#models">All models ${icon('arrow')}</a></div>
     <div class="grid">${selection.map(tile).join('')}</div></section>
-    <section class="block"><div class="heading"><h2>Print history <sup>${prints.length}</sup></h2><a href="#prints" class="text-link">All prints ${icon('arrow')}</a></div>
-    <div class="logs">${prints.slice(0, 2).map(logCard).join('')}</div></section>
     <section class="block"><div class="heading"><h2>In the workshop</h2><a class="text-link" href="#filaments">All filaments ${icon('arrow')}</a></div>
     ${shelfMarkup(materials)}</section>${discussion()}`;
   for (const card of main.querySelectorAll('.stock-card'))
@@ -367,7 +371,19 @@ function historyPage() {
   active = 'prints';
   main.innerHTML = `<section class="block page"><div class="heading"><h1>Print history <sup>${prints.length}</sup></h1>${discussion()}</div>
   <p class="lead">Every recorded attempt, including the ones that taught us what to change.</p>
+  ${totals()}
   <div class="logs">${prints.map(logCard).join('')}</div></section>`;
+}
+// Only what the records state. A print without a time or weight adds nothing.
+function totals() {
+  const minutes = prints.reduce((sum, p) => {
+    const [, h = 0, m = 0] = /^(?:(\d+)h)? ?(?:(\d+)m)?$/.exec(p.duration || '') || [];
+    return sum + h * 60 + +m;
+  }, 0);
+  const grams = prints.reduce((sum, p) => sum + (p.weight || 0), 0);
+  const finished = prints.filter((p) => Object.values(p.outcomes).every((x) => x === 'printed')).length;
+  return `<ul class="totals"><li><b>${finished} of ${prints.length}</b> finished</li>
+    <li><b>${Math.round(minutes / 60)} h</b> recorded</li><li><b>${(grams / 1000).toFixed(1)} kg</b> of filament</li></ul>`;
 }
 const terms = (pairs) =>
   `<dl>${pairs
@@ -429,9 +445,15 @@ function modelPage(m, filament) {
   <div class="model-picker" id="picker"></div>
   <div class="actions"><a class="btn" id="request-model" href="#requests/${m.id}">${icon('plus')}Request this model</a>${discussion()}</div>
   </div></section>
-  ${pictures.length ? `<section class="block"><div class="heading"><h2>${pictures.some(({ x }) => x.poster) ? 'Pictures and videos' : 'Pictures'} <sup>${pictures.length}</sup></h2></div><div class="pictures">${pictures.map(pictureLink).join('')}</div></section>` : ''}
+  ${pictures.length ? `<section class="block"><div class="heading"><h2>${pictures.some(({ x }) => x.poster) ? 'Pictures and videos' : 'Pictures'} <sup>${pictures.length}</sup></h2></div><div class="pictures${pictures.length > 6 ? ' short' : ''}">${pictures.map(pictureLink).join('')}</div>${pictures.length > 6 ? `<button type="button" class="link all-pictures">Show all ${pictures.length}</button>` : ''}</section>` : ''}
   ${records.length ? `<section class="block"><div class="heading"><h2>Print history</h2></div><div class="logs">${records.map(logCard).join('')}</div></section>` : ''}
   ${related.length ? `<section class="block"><div class="heading"><h2>Related models</h2></div><div class="grid related">${related.map(tile).join('')}</div></section>` : ''}`;
+  if ($('.all-pictures'))
+    $('.all-pictures').onclick = (e) => {
+      $('.pictures').classList.remove('short');
+      e.target.remove();
+      $('.pictures figure:nth-child(7) a').focus({ preventScroll: true });
+    };
   activeViewer = modelInspector($('#zoom'), m);
   bindSpins(main, byId);
   filamentPicker($('#picker'), materials, {
@@ -478,6 +500,10 @@ function printPage(p, id) {
   const entries = Object.entries(p.outcomes);
   const local = entries.filter(([key]) => byId.has(key));
   const published = entries.filter(([key]) => sources[key]?.standalone);
+  const place = prints.indexOf(p);
+  const step = (x, label) =>
+    x ? `<a href="#print/${x.id}"><small>${label}</small><b>${esc(x.title)}</b></a>` : '<span></span>';
+  const again = prints.filter((x) => x !== p && Object.keys(x.outcomes).some((key) => key in p.outcomes));
   main.innerHTML =
     back('prints', 'Print history') +
     `<section class="detail print-detail">
@@ -524,7 +550,9 @@ function printPage(p, id) {
       )
       .join('')}
     <div class="actions">${discussion('print-' + p.id, 'Discuss this print')}${permalink}</div>
-    </div></section>`;
+    </div></section>
+    ${again.length ? `<section class="block"><div class="heading"><h2>More prints of this design</h2></div><div class="logs">${again.map(logCard).join('')}</div></section>` : ''}
+    <div class="steps" role="navigation" aria-label="More prints">${step(prints[place - 1], 'Newer print')}${step(prints[place + 1], 'Older print')}</div>`;
   if ($('.image-open')) $('.image-open').onclick = () => zoom(media.file, media.caption);
   if ($('video')) loadFilm(media.file, explicit);
 }
@@ -935,7 +963,10 @@ try {
   byId = new Map(models.map((m) => [m.id, m]));
   const published = models.filter((m) => sources[m.source].standalone);
   const workshop = models.filter((m) => !published.includes(m));
-  cards = [...workshop.slice(0, 3), ...published, ...catalog.linked, ...workshop.slice(3)];
+  // What came off the printer last leads the catalog. The records are newest first.
+  const latest = (x) => prints.findIndex((p) => x.id in p.outcomes);
+  const designs = [...published, ...catalog.linked].sort((a, b) => latest(a) - latest(b));
+  cards = [...designs, ...workshop];
   requestChoices = new Map(
     models.map((m) => [m.id, { path: 'model/' + m.id, label: [m.name, m.device, m.variant].join(' · ') }]),
   );

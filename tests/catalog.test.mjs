@@ -171,3 +171,10 @@ test('keywords, device and result filters can be combined', () => {
   assert.ok(!matches(m, 'daybreak', 'OnePlus 12', ''));
   assert.ok(!matches(m, 'daybreak', '', 'failed'));
 });
+
+test('the job list for new prints covers every recorded print', () => {
+  const jobs = load('studio-jobs');
+  assert.match(jobs.until, /^\d{4}-\d\d-\d\d \d\d:\d\d$/);
+  assert.ok(prints.every((p) => p.date <= jobs.until.slice(0, 10)));
+  for (const job of jobs.held) assert.ok(job.start <= jobs.until && job.title && job.why);
+});

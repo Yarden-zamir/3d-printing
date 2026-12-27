@@ -148,6 +148,7 @@ const extra = [
   'filaments.js',
   'picker.js',
   'picker.css',
+  'share.jpg',
   'orbit.js',
   'controls.css',
   'choices.js',

@@ -271,6 +271,9 @@ export async function testOrbit(browser, base, output) {
   try {
     await mobile.goto(base + '/#models');
     await mobile.locator(first).waitFor();
+    // The newest prints lead the catalog, so the card starts further down the page.
+    await mobile.locator(first).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const start = await mobile.evaluate(() => scrollY);
     const box = await mobile.locator(first).boundingBox();
     const x = Math.floor(box.x + 25),
       y = Math.floor(box.y + box.height / 2);
@@ -282,7 +285,7 @@ export async function testOrbit(browser, base, output) {
     await gesture('touchStart', [[x, y]]);
     for (let i = 1; i <= 6; i++) await gesture('touchMove', [[x, y - i * 17]]);
     await gesture('touchEnd', []);
-    await mobile.waitForFunction(() => scrollY > 12);
+    await mobile.waitForFunction((from) => scrollY > from + 12, start);
     await mobile.goto(base + '/#model/daybreak');
     await mobile.locator('#zoom[data-frame="cover-0"]').waitFor();
     await mobile.locator('[data-free]').tap();

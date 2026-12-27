@@ -240,7 +240,7 @@ async function browserChecks(browser, role) {
       await document.fonts.ready;
       await Promise.all(
         [...document.images]
-          .filter((i) => i.getBoundingClientRect().top < innerHeight)
+          .filter((i) => i.getClientRects().length && i.getBoundingClientRect().top < innerHeight)
           .map((i) => i.decode().catch(() => {})),
       );
     });
@@ -255,6 +255,11 @@ async function browserChecks(browser, role) {
     await page.locator('.stage.view-ready canvas').waitFor();
     if (role === 'anonymous') {
       await shot('desktop');
+      // The newest prints and designs lead, so a print added later shows up first by itself.
+      assert.deepEqual(
+        await page.locator('.home-prints h3').allTextContents(),
+        log.slice(0, 4).map((p) => p.title),
+      );
       for (const width of [320, 390, 768, 900, 1120]) {
         await page.setViewportSize({ width, height: 860 });
         await shot('home-' + width);

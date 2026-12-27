@@ -219,6 +219,10 @@ export async function materialPages(browser, base, output) {
     // Every picture of a print stands on the page of its object, and only of that object.
     const captions = () => locate('.pictures figcaption').allTextContents();
     assert.equal((await captions()).length, 10);
+    // Six pictures show at first. One press shows them all.
+    assert.equal(await locate('.pictures figure:visible').count(), 6);
+    await click('.all-pictures');
+    assert.equal(await locate('.pictures figure:visible').count(), 10);
     assert.ok(!(await captions()).some((text) => text.includes('Superbloom case on the phone')));
     await locate('#zoom.view-ready canvas').waitFor();
     await page.waitForFunction(() => {

@@ -452,6 +452,9 @@ footer a:not(.brand):hover {
   object-fit: cover;
   transition: transform 0.35s ease;
 }
+.log .photo:not(.render, .illustration) img {
+  object-position: 50% 14%;
+}
 .log:hover img {
   transform: scale(1.035);
 }
@@ -734,6 +737,46 @@ dd {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
   gap: 22px;
+}
+/* An object with many pictures shows the first six until someone asks for the rest. */
+.pictures.short figure:nth-child(n + 7) {
+  display: none;
+}
+.all-pictures {
+  margin-top: 20px;
+  min-height: 44px;
+}
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 30px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 26px;
+  color: var(--muted);
+}
+.totals b {
+  color: var(--ink);
+}
+.steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  margin-top: 46px;
+  padding-top: 20px;
+}
+.steps a {
+  text-decoration: none;
+  display: grid;
+  gap: 3px;
+  padding: 6px 0;
+}
+.steps a:hover b {
+  text-decoration: underline;
+}
+.steps > :last-child {
+  text-align: right;
 }
 .pictures figure {
   margin: 0;
@@ -1155,6 +1198,13 @@ iframe {
   }
 }
 @media (max-width: 560px) {
+  .pictures {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 12px;
+  }
+  .pictures figcaption {
+    font-size: 0.82rem;
+  }
   .logs {
     grid-template-columns: 1fr;
   }
