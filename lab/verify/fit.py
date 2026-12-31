@@ -1,0 +1,366 @@
+"""Fit checks: overlap at rest, clearance, the chance that a real print is too tight or too loose, and a way to put the parts together."""
+
+import heapq
+from itertools import combinations
+
+import numpy as np
+from scipy.optimize import linprog
+
+from common import BOOK
+
+TOL = BOOK["tolerance"]
+PRESS = 0.35  # mm. The largest squeeze that our printed snaps used so far is 0.27
+MOVES = ("revolute", "prismatic", "ball")
+
+
+def near_pairs(v, reach=1.0):
+    for a, b in combinations(v.parts, 2):
+        A, B = v.parts[a], v.parts[b]
+        if A.context and B.context or not (A.good and B.good):
+            continue
+        if (A.mesh.bounds[0] - reach < B.mesh.bounds[1]).all() and (B.mesh.bounds[0] - reach < A.mesh.bounds[1]).all():
+            yield a, b
+
+
+def cloud(part, box, n):
+    """Surface points of a part inside a box: its vertices and evenly spread points."""
+    lo, hi = box
+    s, nrm, _ = part.samples(max(n, int(part.mesh.area * 4) if part.mesh.area < 20000 else n))
+    p = np.vstack([part.mesh.vertices, s])
+    k = np.vstack([part.mesh.vertex_normals, nrm])
+    ok = ((p > lo) & (p < hi)).all(1)
+    p, k = p[ok], k[ok]
+    if len(p) > n:
+        i = np.random.default_rng(0).choice(len(p), n, replace=False)
+        p, k = p[i], k[i]
+    return p, k
+
+
+class Zone:
+    """The places where part A and part B are close. `gap` is negative in an overlap. Moving A by u changes a gap by grad . u."""
+
+    def __init__(self, A, B, reach=0.8, n=20000):
+        lo = np.maximum(A.mesh.bounds[0], B.mesh.bounds[0]) - reach
+        hi = np.minimum(A.mesh.bounds[1], B.mesh.bounds[1]) + reach
+        P, Q, G, D = [], [], [], []
+        for X, Y, s in ((A, B, 1), (B, A, -1)):
+            p, _ = cloud(X, (lo, hi), n)
+            if not len(p):
+                continue
+            d = Y.field(p)
+            k = d < reach
+            p, d = p[k], d[k]
+            if not len(p):
+                continue
+            q, f = Y.field.closest(p)
+            g = p - q
+            L = np.linalg.norm(g, axis=1)
+            face = Y.mesh.face_normals[f]
+            g = np.where(L[:, None] > 0.02, g / np.maximum(L, 1e-9)[:, None] * np.sign(d)[:, None], face)
+            P.append(p if s > 0 else q)
+            Q.append(q if s > 0 else p)
+            G.append(s * g)
+            D.append(d)
+        self.p, self.q, self.grad, self.gap = (np.concatenate(x) if x else np.zeros((0, 3)[: 2 - (i == 3)]) for i, x in enumerate((P, Q, G, D)))
+        self.A, self.B = A, B
+
+    def __len__(self):
+        return len(self.gap)
+
+    def thin(self, n=220):
+        """Fewer points that keep the tightest ones in each direction."""
+        if len(self) <= n:
+            return np.arange(len(self))
+        key = np.round(self.grad * 1.5).astype(int) @ [1, 7, 49]
+        cell = np.floor(self.p / max(1.0, np.ptp(self.p, 0).max() / 6)).astype(int) @ [1, 97, 97 * 97]
+        order = np.lexsort((self.gap, cell * 1000 + key))
+        _, first = np.unique((cell * 1000 + key)[order], return_index=True)
+        k = order[first]
+        return k[np.argsort(self.gap[k])[:n]]
+
+
+def centred(z, k, change=0.0, room=0.5):
+    """Best even gap when A may shift and turn a little inside B: a small linear program. `room` back means that nothing holds it."""
+    g, G = z.gap[k] + change, z.grad[k]
+    r = z.p[k] - z.p[k].mean(0)
+    size = max(np.abs(r).max(), 1.0)
+    A = np.hstack([-G, -np.cross(r / size, G), np.ones((len(k), 1))])
+    s = linprog([0] * 6 + [-1], A_ub=A, b_ub=g, bounds=[(-room, room)] * 6 + [(None, room)], method="highs")
+    return float(s.x[6]) if s.status == 0 else np.nan
+
+
+def drift(z, k, rng=None, face=None):
+    """Change of each gap for one random print of both parts, or for a fixed growth of all printed faces."""
+    out = np.zeros(len(k))
+    shrink = rng.uniform(*TOL["shrink"]) if rng else 0
+    for X, x, s in ((z.A, z.p[k], 1), (z.B, z.q[k], -1)):
+        if X.context or (X.material and X.material.rigid):
+            continue
+        n = -s * z.grad[k]  # outward normal of this part
+        if rng is None:
+            out -= face * np.sqrt(np.maximum(1 - (n @ X.up) ** 2, 0))
+            continue
+        out -= rng.normal(TOL["face_mean"], TOL["face_sd"])
+        e = shrink * rng.uniform(0.85, 1.15)
+        out += (z.grad[k] * (-e * (x - X.mesh.bounds.mean(0)))).sum(1) * s
+        h = (x @ X.up) - (X.mesh.vertices @ X.up).min()
+        out -= np.where((h < TOL["foot_height"]) & (abs(n @ X.up) < 0.7), rng.uniform(*TOL["foot"]), 0)
+    return out
+
+
+def groups(v):
+    """Parts that are printed together in a moving joint stay together."""
+    g = {k: {k} for k in v.printed if v.parts[k].good}
+    for j in v.assembly.get("joints", []):
+        if j["type"] in MOVES and j["parent"] in g and j["child"] in g:
+            u = g[j["parent"]] | g[j["child"]]
+            for k in u:
+                g[k] = u
+    return list({id(x): frozenset(x) for x in g.values()}.values())
+
+
+class Mover:
+    """How deep a moved group presses into the parts around it."""
+
+    def __init__(self, v, move, rest, n=2500):
+        self.M, self.R = [v.parts[k] for k in move], [v.parts[k] for k in rest]
+        lo = np.min([p.mesh.bounds[0] for p in self.M], 0)
+        hi = np.max([p.mesh.bounds[1] for p in self.M], 0)
+        rl = np.min([p.mesh.bounds[0] for p in self.R], 0)
+        rh = np.max([p.mesh.bounds[1] for p in self.R], 0)
+        self.away = float(np.linalg.norm(np.minimum(hi - lo, rh - rl)) + 2)
+        self.size = np.maximum(rh - lo, hi - rl)
+        near = [p for p in self.R if (p.mesh.bounds[0] < hi + 60).all() and (p.mesh.bounds[1] > lo - 60).all()]
+        self.R = near
+        self.own = [(cloud(p, (rl - 1, rh + 1), n // len(self.M) + 300)[0]) for p in self.M]
+        self.other = [cloud(p, (lo - 60, hi + 60), n // max(len(near), 1) + 300)[0] for p in near]
+
+    def depth(self, T):
+        """T: shifts (n, 3). Returns the greatest press of each."""
+        T = np.atleast_2d(T)
+        worst = np.full(len(T), -np.inf)
+        for part, cl, s in [(r, np.vstack(self.own), 1) for r in self.R] + [(m, np.vstack(self.other), -1) for m in self.M]:
+            lo, hi = part.mesh.bounds
+            q = cl[None] + s * T[:, None]
+            inside = ((q > lo) & (q < hi)).all(2)
+            if not inside.any():
+                continue
+            d = np.zeros(inside.shape)
+            d[inside] = -part.field(q[inside])
+            worst = np.maximum(worst, np.where(inside, d, -np.inf).max(1))
+        return np.maximum(worst, 0)
+
+    def out(self, d):
+        """Distance along d until the boxes part."""
+        with np.errstate(divide="ignore"):
+            t = np.where(d > 1e-6, self.size_pos / np.maximum(d, 1e-9), np.where(d < -1e-6, self.size_neg / np.maximum(-d, 1e-9), np.inf))
+        return float(t.min()) + 0.5
+
+    def prepare(self):
+        lo = np.min([p.mesh.bounds[0] for p in self.M], 0)
+        hi = np.max([p.mesh.bounds[1] for p in self.M], 0)
+        rl = np.min([p.mesh.bounds[0] for p in self.R], 0) if self.R else lo
+        rh = np.max([p.mesh.bounds[1] for p in self.R], 0) if self.R else hi
+        self.size_pos, self.size_neg = np.maximum(rh - lo, 0), np.maximum(hi - rl, 0)
+        return self
+
+
+def free_directions(v, move, rest, most=8):
+    """Directions that the near faces block least. A flat slot or a peg shows its own axis here."""
+    k = np.arange(600) + 0.5
+    phi, th = np.arccos(1 - 2 * k / 600), np.pi * (1 + 5**0.5) * k
+    S = np.vstack([np.eye(3), -np.eye(3), np.c_[np.cos(th) * np.sin(phi), np.sin(th) * np.sin(phi), np.cos(phi)]])
+    block = np.zeros(len(S))
+    for a in move:
+        for b in rest:
+            A, B = v.parts[a], v.parts[b]
+            if (A.mesh.bounds[0] - 1 < B.mesh.bounds[1]).all() and (B.mesh.bounds[0] - 1 < A.mesh.bounds[1]).all():
+                z = Zone(A, B, 0.6, 3000)
+                if len(z):
+                    w = np.sort(np.maximum(-(z.grad @ S.T), 0), 0)[-max(1, len(z) // 50) :]
+                    block += np.maximum(-(z.grad @ S.T), 0).mean(0) + 0.3 * w.mean(0)
+    # A finer look around the best ones, because a slot allows only a degree or two.
+    pick = []
+    for i in np.argsort(block):
+        if all(S[i] @ S[j] < 0.93 for j in pick):
+            pick.append(i)
+        if len(pick) == most:
+            break
+    return np.vstack([np.eye(3), -np.eye(3), S[pick]])
+
+
+def polish(mover, d, step=0.5, reach=6.0):
+    """Turn a direction by small angles towards the least press on the first millimetres."""
+    s = np.arange(step, reach, step)
+    best, score = d, mover.depth(s[:, None] * d).max()
+    for angle in (4, 2, 1, 0.5):
+        a = np.cross(best, [1, 0, 0] if abs(best[0]) < 0.9 else [0, 1, 0])
+        a /= np.linalg.norm(a)
+        b = np.cross(best, a)
+        for t in np.linspace(0, 2 * np.pi, 8, endpoint=False):
+            e = best + np.tan(np.radians(angle)) * (np.cos(t) * a + np.sin(t) * b)
+            e /= np.linalg.norm(e)
+            q = mover.depth(s[:, None] * e).max()
+            if q < score - 1e-4:
+                best, score = e, q
+    return best
+
+
+def escape(v, move, rest, budget=0, step=0.25):
+    """The way out of an assembly with the least press: straight first, then with turns when `budget` poses are allowed.
+    Returns press in mm, the path as shifts, and where the greatest press is on that path."""
+    m = Mover(v, move, rest).prepare()
+    if not m.R:
+        return 0.0, np.zeros((1, 3)), None
+    best = (np.inf, None)
+    dirs = free_directions(v, move, [p.id for p in m.R])
+    trial = [(m.depth(np.array([0.5, 1, 2, 3])[:, None] * d).max(), i) for i, d in enumerate(dirs)]
+    for _, i in sorted(trial)[: 6 if budget else 4]:
+        d = polish(m, dirs[i])
+        for e in (d, dirs[i]):
+            L = m.out(e)
+            s = np.concatenate([np.arange(step, min(8, L), step), np.arange(min(8, L), L, 2 * step)])
+            q = m.depth(s[:, None] * e)
+            if q.max() < best[0] - 1e-3:
+                best = (float(q.max()), s[:, None] * e)
+        if best[0] < 0.02:
+            break
+    if best[0] > 0.02 and budget:
+        got = wander(m, dirs, budget, best[0])
+        if got:
+            best = got
+    return best[0], best[1], m
+
+
+def wander(m, dirs, budget, limit, step=0.6):
+    """Best-first search over shifts. It always follows the way with the least press so far."""
+    start = (0, 0, 0)
+    heap, seen, parent = [(0.0, 0.0, start)], {start: 0.0}, {}
+    D = np.array([d for i, d in enumerate(dirs) if i < 6 or True])
+    used = 0
+    while heap and used < budget:
+        press, _, k = heapq.heappop(heap)
+        if press > seen[k]:
+            continue
+        x = np.array(k) * step / 4
+        if (x > m.size_pos).any() or (-x > m.size_neg).any():
+            path = [x]
+            while k in parent:
+                k = parent[k]
+                path.append(np.array(k) * step / 4)
+            return press, np.array(path[::-1])
+        nxt = x + step * D
+        q = np.maximum(m.depth(nxt), press)
+        used += len(D)
+        for y, p in zip(nxt, q, strict=True):
+            j = tuple(np.round(y / step * 4).astype(int))
+            p = round(float(p), 2)
+            if p < limit - 0.01 and p < seen.get(j, np.inf):
+                seen[j], parent[j] = p, k
+                heapq.heappush(heap, (p, -float(np.abs(y).max()), j))
+    return None
+
+
+def take_apart(v, full):
+    """Take the parts off one by one. The reverse is a way to assemble them."""
+    left, order = groups(v), []
+    contact = {frozenset(p) for p in near_pairs(v)}
+    touch = lambda a, b: any(frozenset((x, y)) in contact for x in a for y in b)
+    while len(left) > 1:
+        found = []
+        singles = [(g,) for g in left]
+        for trial in (singles, [c for c in combinations(left, 2) if touch(*c)] if len(left) > 2 else []):
+            for c in trial:
+                move = frozenset().union(*c)
+                rest = frozenset().union(*(g for g in left if g not in c))
+                press, path, m = escape(v, move, rest, budget=6000 if full else 1500)
+                found.append((press, len(move), sorted(move), path, c))
+                if press < 0.02:
+                    break
+            if found and min(f[0] for f in found) <= PRESS:
+                break
+        press, _, names, path, c = min(found, key=lambda f: (round(f[0], 2), f[1]))
+        order.append({"parts": names, "press_mm": round(press, 3), "first_move": None if len(path) < 2 else path[min(3, len(path) - 1)] / np.linalg.norm(path[min(3, len(path) - 1)]), "straight": bool(np.linalg.norm(np.cross(path[0], path[-1])) < 0.3 * np.linalg.norm(path[-1])), "path": path})
+        if len(c) > 1:  # they left together: part them on their own afterwards
+            sub, _, _ = escape(v, c[0], c[1], budget=6000 if full else 1500)
+            order.append({"parts": sorted(c[0]), "from": sorted(c[1]), "press_mm": round(sub, 3)})
+        left = [g for g in left if g not in c]
+    return order
+
+
+def run(v, rep, full=False):
+    mates = {frozenset((m["a"], m["b"])): m for m in v.assembly.get("mates", [])}
+    joints = {frozenset((j["parent"], j["child"])): j for j in v.assembly.get("joints", []) if j["type"] in MOVES}
+    skipped = [k for k, p in v.parts.items() if not p.good]
+    if skipped:
+        rep.assume(f"Not tested for fit because the mesh is not a closed solid: {', '.join(skipped)}.")
+    if not mates:
+        rep.assume("No mates are declared. No overlap is allowed, and an overlap up to 0.35 mm deep is reported as a press fit to confirm.")
+    rows, over, presses = [], [], []
+    rng = np.random.default_rng(7)
+    draws = 200 if full else 60
+    for a, b in near_pairs(v):
+        A, B = v.parts[a], v.parts[b]
+        z = Zone(A, B, n=20000 if full else 8000)
+        if not len(z):
+            continue
+        key = frozenset((a, b))
+        allowed = float(mates.get(key, {}).get("allowed_overlap_mm") or 0)
+        vol = (A.solid ^ B.solid).volume()
+        depth = max(0.0, -float(z.gap.min())) if vol > 1e-3 else 0.0
+        i = int(z.gap.argmin())
+        row = {"a": a, "b": b, "overlap_mm3": vol, "overlap_depth_mm": depth, "gap_mm": float(max(z.gap.min(), 0)), "at": z.p[i], "allowed_mm": allowed, "declared": key in mates}
+        rigid = any(p.context or (p.material and p.material.rigid) for p in (A, B))
+        if vol > 0.05 and depth > allowed + 0.02:
+            row["kind"] = "thread or pad" if rigid and depth <= 0.5 else "press fit?" if depth <= PRESS and not allowed else "clash"
+            over.append(row)
+            hit = z.gap < -0.02
+            rep.points("fit.overlap", "Overlap", z.p[hit], -z.gap[hit], "mm", 0, None, f"{a}/{b}", 600)
+        # Variation: only where at least one printed face holds the other part on several sides.
+        k = z.thin()
+        m0 = centred(z, k)
+        row["centred_gap_mm"] = m0
+        if m0 < 0.45 and not rigid:
+            fits = mates.get(key, {}).get("clearance_mm") or ([-allowed, 0.0] if allowed else [0.0, None])
+            tight, loose = fits[0], fits[1]
+            m = np.array([centred(z, k, drift(z, k, rng)) for _ in range(draws)])
+            row["cases_mm"] = {f"{x:+.1f}": centred(z, k, drift(z, k, face=x)) for x in (-0.2, -0.1, 0.1, 0.2)}
+            row["gap_low_high_mm"] = np.percentile(m, [5, 95])
+            row["chance_too_tight"] = float((m < tight - 0.02).mean())
+            if loose is not None:
+                row["chance_too_loose"] = float((m > loose).mean())
+            row["kind_of_fit"] = "moving joint" if key in joints else "press" if allowed else "loose fit"
+            presses.append(row)
+            near = z.gap < 0.5
+            rep.points("fit.gap", "Gap between parts", z.p[near], z.gap[near], "mm", 0, 0.5, f"{a}/{b}", 500)
+        rows.append(row)
+    clash = [r for r in over if r["kind"] == "clash"]
+    maybe = [r for r in over if r["kind"] == "press fit?"]
+    for r in clash:
+        rep.problem(85, "fit.overlap", f"{r['a']} / {r['b']}", f"they share {r['overlap_mm3']:.1f} mm3, {r['overlap_depth_mm']:.2f} mm deep", f"Take {r['overlap_depth_mm'] - r['allowed_mm'] + 0.15:.2f} mm off one of the faces.", r["at"], r["overlap_depth_mm"])
+    for r in maybe:
+        rep.problem(40, "fit.overlap", f"{r['a']} / {r['b']}", f"undeclared press of {r['overlap_depth_mm']:.2f} mm, {r['overlap_mm3']:.1f} mm3", "Declare a mate with allowed_overlap_mm if this is a press fit. If not, take the overlap off.", r["at"], r["overlap_depth_mm"])
+    worst = max(over, key=lambda r: r["overlap_depth_mm"] - r["allowed_mm"], default=None)
+    rep.check("fit.overlap", "fail" if clash else "warn" if maybe else "pass" if rows else "unknown", worst["overlap_depth_mm"] if worst else 0, worst["allowed_mm"] if worst else 0, "mm", "Volume from manifold3d. Depth is the greatest distance of a surface point inside the other part (Open3D).", "Parts are rigid here. A pair with a steel or rubber part up to 0.5 mm deep counts as a thread or pad.", pairs=rows)
+    bad = [r for r in presses if r["chance_too_tight"] > 0.05 or r.get("chance_too_loose", 0) > 0.05]
+    for r in bad:
+        t, lo = r["chance_too_tight"], r.get("chance_too_loose", 0)
+        need = max(0.0, -r["gap_low_high_mm"][0])
+        rep.problem(55 * max(t, lo) + 10, "fit.variation", f"{r['a']} / {r['b']}", f"{t:.0%} chance of too tight" + (f", {lo:.0%} of too loose" if lo else ""), f"Open the fit by {need + 0.02:.2f} mm per side." if t >= lo else "Close the fit or make the press deeper.", r["at"], need)
+    top = max(presses, key=lambda r: max(r["chance_too_tight"], r.get("chance_too_loose", 0)), default=None)
+    chance = max(top["chance_too_tight"], top.get("chance_too_loose", 0)) if top else None
+    rep.check("fit.variation", "unknown" if top is None else "fail" if chance > 0.5 else "warn" if chance > 0.05 else "pass", None if top is None else 100 * chance, 5, "%", f"{draws} random prints of both parts: face error, shrinkage and elephant's foot. In each, the part may shift and turn to its best place (linear program).", "The spread is from published test prints and assumptions, not from Carl. A chance is a rank, not a promise.", worst=top and f"{top['a']} / {top['b']}", tolerance=TOL)
+    if len(groups(v)) < 2:
+        return rep.check("fit.assembly", "unknown", method="Needs two or more printed parts.")
+    order = take_apart(v, full)
+    stuck = [o for o in order if o["press_mm"] > PRESS]
+    for o in stuck:
+        rep.problem(90, "fit.assembly", " + ".join(o["parts"]), f"cannot be put in without {o['press_mm']:.2f} mm of press", "Open a way in, split the part, or make the blocking lip springy.", v.parts[o["parts"][0]].mesh.bounds.mean(0), o["press_mm"])
+    for n, o in enumerate(order):
+        if "path" in o:
+            p = o.pop("path")
+            k = np.unique(np.linspace(0, len(p) - 1, 16).astype(int))[::-1]
+            rep.motions.append({"id": f"assemble-{len(order) - n}", "kind": "assembly", "title": f"Step {len(order) - n}: " + ", ".join(o["parts"]), "parts": o["parts"], "frames": [{"value": i, "shift": np.round(p[j], 2).tolist()} for i, j in enumerate([*k, 0])]})
+    rep.motions[-1]["frames"][-1]["shift"] = [0, 0, 0]
+    big = max(o["press_mm"] for o in order)
+    rep.check("fit.assembly", "fail" if stuck else "pass", big, PRESS, "mm", "Take the parts off one after the other along the way with the least press: straight ways first, then a search with turns.", "Shifts only, no rotation on the way. Parts do not bend. Screws, pads and existing devices are left out. The order given is reversed for assembly.", take_apart=order)

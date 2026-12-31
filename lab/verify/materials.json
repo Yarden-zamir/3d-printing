@@ -1,0 +1,58 @@
+{
+  "_": "Printed specimens only. xy = along layers, z = across layers. Pairs are mean and spread (one standard deviation, or the plus-minus of the sheet). MPa, elongation in %. low = lowest mean minus spread, high = highest mean plus spread. A value that no source gives is null.",
+  "petg": {
+    "names": ["petg", "petg hf", "petg basic", "generic petg"], "nu": 0.38, "density": 1.27,
+    "sources": [
+      {"name": "UltiMaker PETG TDS v1.00, 100% infill", "url": "https://um-support-files.ultimaker.com/materials/2.85mm/tds/PETG/Ultimaker-PETG-TDS-v1.00.pdf", "e_xy": [1939, 28], "e_z": [1711, 45], "s_xy": [46.2, 0.8], "s_z": [19.0, 6.4], "strain_xy": [5.9, 0.1], "strain_z": [1.8, 0.8], "bend_z": [50, 3.5]},
+      {"name": "Bambu PETG HF TDS V1.0", "url": "https://store.bblcdn.com/3a230e260a3a47c2b0db0156e07eef91.pdf", "e_xy": [1810, 190], "e_z": [1540, 130], "s_xy": [34, 4], "s_z": [23, 4], "strain_xy": [8.6, 1.2], "strain_z": [5.1, 0.8], "bend_z": [48, 4]},
+      {"name": "Prusament PETG TDS 1.1, printed bars", "url": "https://prusament.com/wp-content/uploads/2022/10/PETG_Prusament_TDS_2021_10_EN.pdf", "e_xy": [1500, 100], "s_xy": [47, 2], "strain_xy": [5.1, 0.1]}
+    ]
+  },
+  "pla": {
+    "names": ["pla", "pla basic", "pla matte"], "nu": 0.35, "density": 1.24,
+    "sources": [
+      {"name": "UltiMaker PLA TDS v5.00, 100% infill", "url": "https://www.alloys.com.au/Documents/Ultimaker-PLA-TDS-v5.00.pdf", "e_xy": [3250, 119], "e_z": [3071, 181], "s_xy": [52.5, 0.9], "s_z": [33.1, 2.8], "strain_xy": [3.4, 0.1], "strain_z": [2.0, 0.2]},
+      {"name": "Prusament PLA TDS 1.1, printed bars", "url": "https://prusament.com/wp-content/uploads/2022/10/PLA_Prusament_TDS_2021_10_EN.pdf", "e_xy": [2300, 100], "s_xy": [51, 3], "strain_xy": [2.9, 0.3]}
+    ]
+  },
+  "tpu-ams": {
+    "names": ["tpu for ams", "tpu-ams", "tpu 68d"], "nu": 0.45, "density": 1.22, "soft": true,
+    "warning": "One source. Its spread of 0.4 MPa on 1190 MPa cannot be right, and 1190 MPa is close to a hard plastic. Measure a printed strip before you trust a force.",
+    "sources": [
+      {"name": "Bambu TPU for AMS TDS V1.0", "url": "https://store.bblcdn.com/s5/default/0a98353dce6d486ca848b21d2b19a207.pdf", "e_xy": [1190, 0.4], "e_z": [600, 0.5], "s_xy": [22.4, 0.6], "s_z": [11.2, 0.5], "strain_xy": [650, 0], "strain_z": [31, 0]}
+    ]
+  },
+  "tpu-95a": {
+    "names": ["tpu 95a", "tpu95a"], "nu": 0.45, "density": 1.22, "soft": true,
+    "sources": [
+      {"name": "UltiMaker TPU 95A TDS V2.01, 100% infill", "url": "https://um-support-files.ultimaker.com/materials/2.85mm/tds/TPU-95A/TDS-TPU95A-V2.01-250915.pdf", "e_xy": [67, 6], "e_z": [56, 3], "s_xy": [23.7, 2.1], "s_z": [6.4, 0.5], "strain_xy": [560, 0], "strain_z": [82.3, 18.4]}
+    ]
+  },
+  "tpu-95a-hf": {
+    "names": ["tpu 95a hf"], "nu": 0.45, "density": 1.22, "soft": true,
+    "warning": "The sheet gives 9.8 MPa where another 95A sheet gives 67 MPa. The test range is not stated, so the small-strain stiffness may be much higher.",
+    "sources": [
+      {"name": "Bambu TPU 95A HF TDS V1.0", "url": "https://store.bblcdn.eu/s8/default/16df21baf482453999b3dbb61cc110e7/Bambu_TPU_95A_HF_Technical_Data_Sheet.pdf", "e_xy": [9.8, 0.7], "e_z": [7.4, 0.6], "s_xy": [27.3, 0.8], "s_z": [22.3, 0.6], "strain_xy": [650, 0], "strain_z": [480, 0]}
+    ]
+  },
+  "tpu": {"names": ["tpu"], "like": ["tpu-95a", "tpu-95a-hf", "tpu-ams"], "nu": 0.45, "density": 1.22, "soft": true, "warning": "The kind of TPU is not named. The sheets differ by more than 100 times in stiffness. Name the filament."},
+  "steel": {"names": ["steel"], "nu": 0.3, "density": 7.85, "rigid": true, "sources": []},
+  "rubber": {"names": ["rubber"], "nu": 0.45, "density": 1.1, "rigid": true, "sources": []},
+  "existing device": {"names": ["existing device"], "nu": 0.3, "density": 1.2, "rigid": true, "sources": []},
+  "friction": {
+    "low": 0.15, "nominal": 0.4, "high": 0.6,
+    "why": "PETG on steel 0.14 to 0.17 slow and dry, up to 0.55 to 0.64 in other tests. No test of PETG on PETG found.",
+    "sources": ["https://www.revmaterialeplastice.ro/pdf/6%20BRAILEANU%20%203%2023.pdf", "https://www.mdpi.com/2076-3417/14/16/7161", "https://journal.ump.edu.my/index.php/ijame/article/download/11091/3694/51756"],
+    "tpu": {"low": 0.2, "nominal": 0.6, "high": 1.2, "why": "TPU on steel 0.2 to 0.89, unfilled TPU 0.3 to over 1.2", "sources": ["https://www.mdpi.com/1996-1944/19/23/5024/pdf", "https://doi.org/10.3390/polym18212747"]}
+  },
+  "infill": {
+    "why": "Stiffness of the infill = walls x C x density^n. Published n runs from 0.6 to 2.2 for gyroid. No source found at 10%.",
+    "low": [0.9, 2.2], "nominal": [0.9, 1.58], "high": [0.9, 1.0], "strength_exponent": 1.5,
+    "sources": ["https://www.mdpi.com/2079-3197/12/12/248"]
+  },
+  "tolerance": {
+    "why": "PLA and PETG test prints were off by 0.03 to 0.09 mm (mean per size). Shrinkage left after the slicer and elephant's foot are assumed.",
+    "face_sd": 0.05, "face_mean": 0.02, "shrink": [0.0, 0.004], "foot": [0.0, 0.2], "foot_height": 0.4,
+    "sources": ["https://mt.ujep.cz/artkey/mft-202602-0008_3d-printing-8211-dimensional-accuracy-and-stability-of-pla-and-petg-prints-using-the-fdm-technology.php"]
+  }
+}
