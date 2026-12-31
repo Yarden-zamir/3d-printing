@@ -69,6 +69,15 @@ CREATE TABLE IF NOT EXISTS marks (
   id INTEGER PRIMARY KEY, subject TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('favourite','verdict','public','comment')),
   value TEXT, note TEXT, by TEXT NOT NULL, at TEXT NOT NULL
 ) STRICT;
+-- What a predictor said about one file, and when. The store sets the time. Rows cannot change, so a later prediction can never pose as an earlier one.
+CREATE TABLE IF NOT EXISTS predictions (
+  id INTEGER PRIMARY KEY, slice TEXT NOT NULL REFERENCES slices(id), file TEXT NOT NULL, predictor TEXT NOT NULL, code TEXT NOT NULL,
+  alarm INTEGER NOT NULL CHECK (alarm IN (0,1)), chance REAL, score REAL, report TEXT NOT NULL, at TEXT NOT NULL, UNIQUE (slice, file, code)
+) STRICT;
+CREATE TRIGGER IF NOT EXISTS predictions_fixed BEFORE UPDATE ON predictions BEGIN SELECT RAISE(ABORT, 'A prediction never changes.'); END;
+CREATE TRIGGER IF NOT EXISTS predictions_once BEFORE INSERT ON predictions WHEN EXISTS (SELECT 1 FROM predictions WHERE id=NEW.id OR (slice=NEW.slice AND file=NEW.file AND code=NEW.code)) BEGIN SELECT RAISE(IGNORE); END;
+CREATE TRIGGER IF NOT EXISTS predictions_dated BEFORE INSERT ON predictions WHEN coalesce(abs(julianday(NEW.at)-julianday('now'))*86400>60, 1) BEGIN SELECT RAISE(ABORT, 'A prediction carries the time at which it is stored.'); END;
+CREATE TRIGGER IF NOT EXISTS predictions_kept BEFORE DELETE ON predictions BEGIN SELECT RAISE(ABORT, 'A prediction is never removed.'); END;
 CREATE INDEX IF NOT EXISTS marks_subject ON marks(subject, kind);
 CREATE INDEX IF NOT EXISTS events_job ON events(job, at);
 CREATE INDEX IF NOT EXISTS files_subject ON files(subject);
@@ -157,6 +166,19 @@ export function openStore(home = HOME()) {
     if (r.changes !== 1) throw Error('No valid go: it is missing, used, expired, for another file, or the plate was not confirmed empty.');
     return get('SELECT * FROM approvals WHERE id=?', id);
   }
+  // `report` is the JSON of the predictor and must name the file of the slice. The first answer of one version of the code stays; a repeat returns it.
+  function predict(slice, { predictor, code, report }) {
+    const s = get('SELECT file FROM slices WHERE id=?', slice), r = JSON.parse(report);
+    if (!s) throw Error(`Unknown slice: ${slice}`);
+    if (r.sha !== s.file) throw Error('This prediction is about another file.');
+    if (!predictor || !code || !['at risk', 'no serious risk'].includes(r.verdict)) throw Error('A prediction needs its version, its code and a verdict.');
+    const known = get('SELECT * FROM predictions WHERE slice=? AND file=? AND code=?', slice, s.file, code);
+    if (known) return { ...known, added: false };
+    const { sha } = keep(Buffer.from(report)), at = now();
+    const added = db.prepare('INSERT OR IGNORE INTO predictions (slice,file,predictor,code,alarm,chance,score,report,at) VALUES (?,?,?,?,?,?,?,?,?)')
+      .run(slice, s.file, predictor, code, Number(r.verdict === 'at risk'), r.p_fail ?? null, r.model_score ?? null, sha, at).changes === 1;
+    return { ...get('SELECT * FROM predictions WHERE slice=? AND file=? AND code=?', slice, s.file, code), added };
+  }
   // favourite: '1' or null. verdict: chosen, rejected or null, and also changes the status of the version.
   // public: a JSON list of {role,name,sha}, so a file that changes later is no longer selected.
   // comment: a remark, with the place on the model as JSON {part,at:[x,y,z]} in part coordinates, or null for the whole.
@@ -181,7 +203,7 @@ export function openStore(home = HOME()) {
   const filesOf = subject => all('SELECT * FROM files WHERE subject=? ORDER BY role,name', subject);
   const checksOf = subject => all('SELECT * FROM checks WHERE subject=? ORDER BY name', subject);
   return {
-    home, db, all, get, put, keep, attach, event, check, approve, consumeApproval, mark, marksOf, commentsOf, pathOf, filesOf, checksOf,
+    home, db, all, get, put, keep, attach, event, check, approve, consumeApproval, predict, mark, marksOf, commentsOf, pathOf, filesOf, checksOf,
     size: sha => statSync(pathOf(sha)).size,
     version: id => { const v = get('SELECT * FROM versions WHERE id=?', id); return v && { ...v, marks: marksOf(id), comments: commentsOf(id), files: filesOf(id), checks: checksOf(id), slices: all('SELECT * FROM slices WHERE version=? ORDER BY created_at', id), jobs: all('SELECT * FROM jobs WHERE version=? ORDER BY started_at', id) }; },
     design: id => { const d = get('SELECT * FROM designs WHERE id=?', id); return d && { ...d, versions: all('SELECT * FROM versions WHERE design=? ORDER BY created_at,id', id).map(v => ({ ...v, marks: marksOf(v.id) })) }; },
