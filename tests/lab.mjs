@@ -12,7 +12,7 @@ import { build } from './build.mjs';
 import { start, base } from './serve.mjs';
 import { openStore } from '../lab/store.mjs';
 import { archive, dense, preview, sync } from '../lab/web/sync.mjs';
-import { STEPS, check, cleanup } from '../lab/web/live-check.mjs';
+import { STEPS, check } from '../lab/web/live-check.mjs';
 import { apply } from '../lab/web/orders.mjs';
 import { copies } from '../lab/web/pictures.mjs';
 import { project as deskRows } from '../lab/web/desk.mjs';
@@ -316,7 +316,7 @@ try {
       await assert.rejects(check({ ...left, get: async (url) => (/json$/.test(url) ? left.get(url) : fetch(url)) }, ['7']), /webp answered 200|mp4 answered 200/);
       await check(left, ['7']);
       store.hide(record.job, false, 'test');
-      await cleanup(c); await run().pass();
+      await run().pass();
       for (const name of ['prints', 'pictures', 'desk', 'previews', 'orders']) assert.ok(!JSON.stringify((await http('GET', 'data/' + name)).body).includes('check-'), name + ' holds made-up data');
       assert.equal(store.all("SELECT id FROM jobs WHERE id LIKE 'check-%' UNION SELECT subject FROM hidden WHERE subject LIKE 'check-%' UNION SELECT subject FROM orders WHERE subject LIKE 'check-%'").length, 0);
       console.log('Second review: unverified hide, wrong name on Show, and the checklist for the live site');
