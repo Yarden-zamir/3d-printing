@@ -41,6 +41,7 @@ async function checkUploadBudget() {
     for (const file of [
       'kitshn.recipe.ts',
       'tools/attachment-queries.js',
+      'tools/conversation.js',
       'site/shared/core.js',
       'data/cases.json',
       'data/studies.json',
@@ -210,7 +211,10 @@ async function browserChecks(browser, role) {
       for (const key of linkedKeys) {
         const src = sources[key];
         const job = log.find((p) => p.outcomes[key] === 'printed' && (p.media.length || !photoKeys.includes(key)));
-        const record = page.locator('#results .published-card').filter({ hasText: src.by });
+        const record = page.locator('#results .published-card').filter({
+          has: page.locator(`a.original[href="${src.url}"]`),
+        });
+        assert.ok((await record.innerText()).includes(src.by));
         if (photoKeys.includes(key)) await record.locator('.cover-photo').evaluate((img) => img.decode());
         else assert.equal(await record.locator('.cover-photo').count(), 0);
         assert.equal(await record.locator('.record-link').getAttribute('href'), pageless.includes(key) ? '#print/' + job.id : '#model/' + key);
@@ -290,11 +294,15 @@ async function browserChecks(browser, role) {
         assert.equal(await page.locator('.print-detail .original').getAttribute('href'), sources[key].url);
         if (!pageless.includes(key))
           assert.equal(await page.locator('.plate-list a').getAttribute('href'), '#model/' + key);
-        if (job.media.length)
-        assert.equal(
-          await page.locator('.gallery a').last().getAttribute('href'),
-          `#print/${job.id}/${job.media.at(-1).id}`,
-        );
+        if (job.media.length) {
+          assert.equal(
+            await page.locator('.gallery a').last().getAttribute('href'),
+            `#print/${job.id}/${job.media.at(-1).id}`,
+          );
+        } else if (pageless.includes(key)) {
+          assert.equal(await page.locator('.feature .no-image').innerText(), 'No image yet');
+          assert.equal(await page.locator('.feature img, .feature video, .gallery a').count(), 0);
+        }
         assert.equal(await page.locator('.repeat').getAttribute('href'), '#requests/' + key);
         if (job.media.length) {
           await page.locator('.feature img').evaluate((img) => img.decode());

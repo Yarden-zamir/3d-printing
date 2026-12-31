@@ -1,12 +1,16 @@
 import { attachmentQueries } from './tools/attachment-queries.js';
-import { readFileSync } from 'node:fs';
+import { conversationSql } from './tools/conversation.js';
+import { existsSync, readFileSync } from 'node:fs';
 import { topicsFor } from './site/shared/core.js';
 import { defineApps, site } from 'kitshn';
 
 const load = (key: string) => JSON.parse(readFileSync('data/' + key + '.json', 'utf8'));
-const topics = topicsFor(['cases', 'studies', 'published-models'].flatMap(load), load('prints'));
-if (topics.some((key: string) => !/^[-a-z0-9]{1,64}$/.test(key))) throw Error('Invalid topic');
-const allowedTopics = topics.map((key: string) => "'" + key + "'").join(',');
+// A release's hashed topic manifest already excludes hidden prints and their media.
+// A fresh checkout can still run local checks before it has built dist.
+const manifest = 'dist/comments/topics.json';
+const topics = existsSync(manifest)
+  ? JSON.parse(readFileSync(manifest, 'utf8'))
+  : topicsFor(['cases', 'studies', 'published-models'].flatMap(load), load('prints'));
 const text = { type: 'string' } as const;
 const optionalText = { type: 'string', optional: true } as const;
 // Rows that only the workshop PC and Yarden may touch.
@@ -125,16 +129,7 @@ export default defineApps({
       conversation: {
         level: 'view',
         params: ['topic', 'before', 'tie'],
-        sql: `SELECT id, created_at AS at, json_extract(data_json,'$.body') AS body,
-          json_extract(data_json,'$.alias') AS alias, created_by=:me AS mine FROM rows
-          WHERE collection='comments' AND created_by IS NOT NULL
-          AND json_extract(data_json,'$.topic')=:topic AND :topic IN (${allowedTopics})
-          AND length(trim(json_extract(data_json,'$.body'),char(9,10,13,32))) BETWEEN 1 AND 800
-          AND length(json_extract(data_json,'$.body'))<=800
-          AND length(json_extract(data_json,'$.alias')) BETWEEN 1 AND 32
-          AND instr(json_extract(data_json,'$.alias'),'@')=0
-          AND (created_at<:before OR (created_at=:before AND id<:tie))
-          ORDER BY created_at DESC, id DESC LIMIT 31`,
+        sql: conversationSql(topics),
       },
     },
   }),
