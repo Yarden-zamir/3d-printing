@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-cad = ["build123d==0.15.0", "cadquery==2.8.0"]
+cad = ["build123d==0.15.0", "cadquery==2.8.0", "partup==0.2.31"]
 
 [tool.uv]
 package = false

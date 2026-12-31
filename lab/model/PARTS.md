@@ -2,6 +2,8 @@
 
 All gaps in [parts.py](parts.py) are radial or per side; all dimensions mm. Positives add material; pockets/holes are negatives. Translate cutters into assembled coordinates before subtraction. The checks below are geometry regressions, **not** printer clearances or a rating for any plastic. There is no printed, measured or fatigue evidence here.
 
+With `LAB_HOME` explicitly set to the intended private store, `node lab/model/library.mjs` checks the nominal geometry and adds missing [hole](examples/holes.py), [snap](examples/clip.py), [bearing](examples/bearing.py) and [ball](examples/ball.py) cards. It skips existing designs. Only the defaults have these checks; edited versions need fresh evidence. These are assembled sections, not plate layouts.
+
 | Function | Default design and measured geometry | Negative control / physical unknown |
 |---|---|---|
 | screw_hole(5) | M3 clearance Ø3.4, Ø6.5 × 2 flat seat. Ray diameters 3.4 and 6.5. | Ø3 fits, Ø3.6 collides. Check actual head height/drive and bore shrinkage. |

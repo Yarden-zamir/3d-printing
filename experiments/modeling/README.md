@@ -1,5 +1,7 @@
 # Choosing the workshop modeling skill
 
+> Historical comparison (20 December). For new jobs use the [workshop guide](../../lab/model/GUIDE.md). The [larger study](../../lab/model/RESULTS.md) measured assemblies, moving fits, organic surfaces and cold handoffs. The conclusions below apply only to the two original exercises.
+
 **Use [the 133-word Blender workflow](../../.agents/skills/model-for-print/SKILL.md).** The small gear kept one clear hexagonal opening. It was the easiest design to read when reduced and left 0.60 mm between gears in the estimated deposited paths. Its sensor cover kept the specified cavity and exit clear. The 73-word version passed both dimensional tests. Its label added more detail to the pinion and left 0.51 mm between gears. I kept the explicit advice about bevels, flat contact and repeating the slice.
 
 [Compare the designs and the instruction sizes](comparison.html) · [Original brief](brief.md) · [Second brief](holdout.md) · [Editable models](models)
