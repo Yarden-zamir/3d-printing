@@ -96,7 +96,9 @@ export async function testOrbit(browser, base, output) {
       [first, openingRoll],
     );
     assert.equal(loaded.length, 0);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    // The newest prints can push Daybreak outside the active viewport at scrollY = 0.
+    await page.locator(first).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.locator(first + '.in-view').waitFor();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await roll(), 'none');
     assert.equal(await animation(), 'none');
