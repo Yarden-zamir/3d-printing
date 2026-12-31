@@ -2,7 +2,7 @@
 // An unknown value stays null. `provenance` says where a value came from. Never fill a gap with a guess.
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 
@@ -51,6 +51,9 @@ CREATE TABLE IF NOT EXISTS files (
   id INTEGER PRIMARY KEY, subject TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, sha TEXT NOT NULL, bytes INTEGER NOT NULL,
   meta TEXT NOT NULL DEFAULT '{}', at TEXT NOT NULL, UNIQUE (subject, role, name)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS printer_state (
+  id TEXT PRIMARY KEY, meta TEXT NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS spools (
   id TEXT PRIMARY KEY, brand TEXT, material TEXT NOT NULL, color TEXT, hex TEXT, slot TEXT, remaining_g REAL,
   measured_at TEXT, provenance TEXT NOT NULL DEFAULT '{}', meta TEXT NOT NULL DEFAULT '{}'
@@ -70,7 +73,7 @@ CREATE INDEX IF NOT EXISTS events_job ON events(job, at);
 CREATE INDEX IF NOT EXISTS files_subject ON files(subject);
 `;
 const JSONS = new Set(['meta', 'assembly', 'provenance', 'filaments', 'settings', 'strategy', 'data', 'detail']);
-const KEYS = { designs: 'id', versions: 'id', slices: 'id', jobs: 'id', checks: 'id', spools: 'id' };
+const KEYS = { designs: 'id', versions: 'id', slices: 'id', jobs: 'id', checks: 'id', spools: 'id', printer_state: 'id' };
 const now = () => new Date().toISOString();
 const decode = row => row && Object.fromEntries(Object.entries(row).map(([k, v]) => [k, JSONS.has(k) ? JSON.parse(v) : v]));
 const encode = (k, v) => v === undefined ? null : JSONS.has(k) ? JSON.stringify(v) : typeof v === 'boolean' ? Number(v) : v;
@@ -99,17 +102,25 @@ export function openStore(home = HOME) {
     if (!old) db.prepare(`INSERT INTO ${name} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...values);
     return get(`SELECT * FROM ${name} WHERE id=?`, row.id);
   }
+  // Hash and copy in one pass, so the name always belongs to the stored bytes. A recording never fills the memory.
   function keep(bytesOrPath) {
-    const bytes = Buffer.isBuffer(bytesOrPath) ? bytesOrPath : readFileSync(bytesOrPath);
-    const sha = createHash('sha256').update(bytes).digest('hex');
-    const target = pathOf(sha);
-    if (!existsSync(target)) {
-      mkdirSync(join(home, 'files', sha.slice(0, 2)), { recursive: true });
-      const part = `${target}.${randomUUID()}`;
-      Buffer.isBuffer(bytesOrPath) ? writeFileSync(part, bytes) : copyFileSync(bytesOrPath, part);
-      renameSync(part, target);
-    }
-    return { sha, bytes: bytes.length };
+    const part = join(home, 'files', `part-${randomUUID()}`), hash = createHash('sha256');
+    const out = openSync(part, 'wx');
+    let source, bytes = 0;
+    try {
+      if (Buffer.isBuffer(bytesOrPath)) { writeFileSync(out, bytesOrPath); hash.update(bytesOrPath); bytes = bytesOrPath.length; }
+      else {
+        source = openSync(bytesOrPath, 'r');
+        const chunk = Buffer.allocUnsafe(1 << 20);
+        for (let n; (n = readSync(source, chunk)) > 0; bytes += n) { hash.update(chunk.subarray(0, n)); writeFileSync(out, chunk.subarray(0, n)); }
+      }
+    } catch (e) { closeSync(out); rmSync(part, { force: true }); throw e; }
+    finally { if (source !== undefined) closeSync(source); }
+    closeSync(out);
+    const sha = hash.digest('hex'), target = pathOf(sha);
+    if (existsSync(target)) rmSync(part);
+    else { mkdirSync(join(home, 'files', sha.slice(0, 2)), { recursive: true }); renameSync(part, target); }
+    return { sha, bytes };
   }
   const pathOf = sha => { if (!/^[0-9a-f]{64}$/.test(sha)) throw Error('Invalid file hash'); return join(home, 'files', sha.slice(0, 2), sha); };
   // A changed file under a known name replaces the link. The old bytes stay in the store.

@@ -30,6 +30,10 @@ Speed, quality, control and visibility, together. Yarden can open any draft in 3
 
 File roles: source, step, mesh, glb, render, video, report, project, gcode, photo, timelapse, recording, log.
 
+## Heavy work
+
+Run slicers, meshers and simulations through `node lab/slots.mjs <command>` or `withSlot` from the same file. It allows four at once over all agents.
+
 ## Owners
 
 | Folder | Does |

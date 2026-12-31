@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../store.mjs';
@@ -40,4 +41,13 @@ test('repeated events count once and replaced files keep their old bytes', t => 
   writeFileSync(p, 'one'); const a = s.attach('x', 'source', p);
   writeFileSync(p, 'two'); const b = s.attach('x', 'source', p);
   assert.notEqual(a.sha, b.sha); assert.equal(s.size(a.sha), 3); assert.equal(s.filesOf('x').length, 1);
+});
+test('a file larger than one read keeps its exact bytes, and a failed copy leaves nothing', t => {
+  const s = fresh(t), p = join(s.home, 'big.bin'), big = Buffer.alloc((1 << 20) * 2 + 7, 'karl');
+  writeFileSync(p, big);
+  const { sha, bytes } = s.keep(p);
+  assert.equal(bytes, big.length); assert.equal(sha, createHash('sha256').update(big).digest('hex')); assert.deepEqual(readFileSync(s.pathOf(sha)), big);
+  assert.equal(s.keep(big).sha, sha);
+  assert.throws(() => s.keep(join(s.home, 'missing')));
+  assert.equal(readdirSync(join(s.home, 'files')).filter(f => f.startsWith('part-')).length, 0);
 });
