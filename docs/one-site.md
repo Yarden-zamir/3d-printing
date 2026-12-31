@@ -215,7 +215,7 @@ node lab/web/sync.mjs watch
 node lab/web/sync.mjs withdraw                   # the way back
 ```
 
-Each pass lists every row of the site and compares it with the store. A row that somebody else changed, added or removed is written again, and the Desk names it. The pass reads and applies the orders before it changes anything public, and reads them again before each new row, so a hide that lands meanwhile wins. It writes only changed rows, the running print at most once a minute, and a sign of life every five minutes. Listing everything costs reads: with 11 prints a quiet pass makes about 7 of them.
+Each pass lists every row of the site and compares it with the store. A row that somebody else changed, added or removed is written again, and the Desk names it. The pass reads and applies the orders before it changes anything public, and reads them again before each new row, so a hide that lands meanwhile wins. It writes only changed rows, the running print at most once a minute, and a sign of life every five minutes. Listing everything costs reads: with 17 public rows a quiet pass makes 6 of them.
 
 - **IDs.** `publicId` makes every public ID. An ID that the site cannot hold, or that looks private, becomes `row-<hash>`; `plan` lists these. One bad row is reported and the others go on.
 - **Many removals.** A pass that would remove more than a quarter of the public rows removes none of them, because an empty or old store looks the same. The Desk says so. Look at the store, then run `once --allow-delete` if it is right. A hide always goes through.
