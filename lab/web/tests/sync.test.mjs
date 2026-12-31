@@ -317,6 +317,10 @@ test('D. another sync account stops with an explanation, and keeps every protect
   store.db.exec("DELETE FROM site_state; DELETE FROM hidden; DELETE FROM orders; DELETE FROM jobs WHERE id LIKE 'more-%'"); for (const k of [...site.rows.keys()]) if (/^orders/.test(k)) site.rows.delete(k);
   await assert.rejects(make().pass(), /another account/); const r = await make({ newAccount: true }).pass(); assert.equal(r.blocked, 6, 'its rows are not foreign'); assert.ok(store.isHidden('job-a'), 'its hides count'); assert.equal(site.get('prints', 'job-a'), undefined); await make().pass();
 });
+test('R5. a fresh store takes the earlier sync only from a row that the PC alone writes', async t => {
+  const { site, store, make } = lab(t); await make().pass(); await site.create('prints', 'gone-0123', { type: 'gone', hash: 'x' }); site.rows.get('prints/gone-0123').createdBy = 'yarden';
+  store.db.exec('DELETE FROM site_state'); await make().pass(); assert.deepEqual(store.siteState('accounts'), ['workshop-pc']);
+});
 test('D. an order that cannot be carried out is set aside, and the others go on', async t => {
   const { site, store, make, order, receipt } = lab(t), run = make(); await run.pass(); store.db.exec("CREATE TRIGGER broken BEFORE INSERT ON events WHEN NEW.message='Bad' BEGIN SELECT RAISE(ABORT,'disk is full'); END");
   const bad = [order('note', 'job-a', { note: 'Bad' }), order('note', 'job-b', { note: 'Bad' })], good = order('note', 'job-a', { note: 'Good' }); await run.pass(); assert.equal(receipt(good).state, 'done'); assert.equal(receipt(bad[0]), undefined);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The one way to make a release. It runs on the workshop PC, because only its store knows which prints Yarden hid.
 //   node tools/release.mjs            sync once, take the hidden list, build dist, mark it as a release
-//   node tools/release.mjs --first    the same without the sync, while the live site has no collections for it yet
+//   node tools/release.mjs --before-sync   the same without the sync, while no sync has ever put a row on the live site
 //   node tools/release.mjs verify     what the build step of kitshn.recipe.ts runs: refuse everything else
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -13,7 +13,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { settings } from '../lab/web/sync.mjs';
 import { recordsOf } from './hidden.mjs';
 
-export const RECENT_MS = 24 * 3600e3, GOOD_MS = 6 * 3600e3;
+export const RECENT_MS = 24 * 3600e3, GOOD_MS = 6 * 3600e3, AHEAD_MS = 5 * 60e3;
 const NOTE = 'release.json';
 const stop = (message) => {
   throw Error('No release. ' + message);
@@ -21,7 +21,7 @@ const stop = (message) => {
 export const cardOf = (recipe) => /\barchive: site\(\{[\s\S]*?\bcard: '([0-9a-f-]{36})'/.exec(recipe)?.[1] ?? stop('kitshn.recipe.ts names no card for the archive.');
 
 // Reads the store without changing it. Says why it cannot be trusted, else which records are hidden.
-export function check({ home, card, prints, root = '.', first = false, since = 0, now = Date.now() }) {
+export function check({ home, card, prints, root = '.', beforeSync = false, since = 0, now = Date.now() }) {
   if (settings(home).card !== card) stop(`The store in ${home} does not belong to the archive site. LAB_HOME may point to a scratch store. On the workshop PC run "node lab/web/sync.mjs setup --card ${card}".`);
   const file = join(home, 'lab.db');
   if (!existsSync(file)) stop('There is no store in ' + home + '.');
@@ -32,13 +32,14 @@ export function check({ home, card, prints, root = '.', first = false, since = 0
     const unknown = prints.filter((p) => p.job && !db.prepare('SELECT 1 FROM jobs WHERE id=?').get(p.job));
     if (unknown.length) stop('The store does not know these prints of the archive, so it is not the one of the workshop: ' + unknown.map((p) => p.id).join(', '));
     const pass = JSON.parse(db.prepare("SELECT value FROM site_state WHERE key='pass'").get()?.value ?? 'null');
-    if (first) {
-      if (pass) stop('This store has reached the site before, so this is not the first release. Leave out --first.');
+    if (beforeSync) {
+      if (pass) stop('This store has reached the site before. Leave out --before-sync.');
     } else {
-      if (!pass) stop('This store has never reached the site, or its rows were withdrawn. Run "node lab/web/sync.mjs once". For the very first release use --first.');
+      if (!pass) stop('This store has never reached the site, or its rows were withdrawn. Run "node lab/web/sync.mjs once". Before the sync has ever run, use --before-sync.');
       if (pass.card !== card) stop('The last pass of this store went to another site.');
       if (pass.home !== realpathSync.native(home)) stop('This is a copy of the store that syncs. Use the original.');
       if (!(Date.parse(pass.at) >= Math.max(since, now - RECENT_MS))) stop(`The last pass was ${pass.at}. Run "node lab/web/sync.mjs once" and start again.`);
+      if (Date.parse(pass.at) > now + AHEAD_MS) stop(`The last pass is dated ${pass.at}, which is in the future. Check the clock of this PC, then run "node lab/web/sync.mjs once".`);
       if (pass.blocked) stop(`The last pass would remove ${pass.blocked} public rows, so this store may be old or empty. Look at it first.`);
     }
     const hidden = recordsOf(db, prints), copy = join(root, 'private/hidden.json');
@@ -51,11 +52,12 @@ export function check({ home, card, prints, root = '.', first = false, since = 0
     db.close();
   }
 }
-// The live site before its first release knows no query "lab". Any other answer means that people may already have hidden something there.
-export async function isFirst(origin, get = fetch) {
+// Before the first sync the live site knows no query "lab", or the query has no rows. Then the Desk has nothing that Yarden could hide, so the store knows every hide.
+// Any other answer means that a hide may already wait there.
+export async function neverSynced(origin, get = fetch) {
   const r = await get(origin + '/_kitshn/query/lab', { method: 'POST', headers: { origin, 'x-kitshn-requested': '1', 'content-type': 'application/json' }, body: '{"params":{"after":""}}', signal: AbortSignal.timeout(20000) });
   const body = await r.json().catch(() => null);
-  return r.status === 404 && body?.error?.code === 'not-found';
+  return (r.status === 404 && body?.error?.code === 'not-found') || (r.status === 200 && Array.isArray(body?.rows) && body.rows.length === 0);
 }
 export const digest = (out) => {
   const hash = createHash('sha256');
@@ -63,56 +65,82 @@ export const digest = (out) => {
   for (const f of files) hash.update(relative(out, f).replaceAll('\\', '/') + '\0').update(createHash('sha256').update(readFileSync(f)).digest());
   return hash.digest('hex');
 };
-export async function release({ home, card, prints, root = '.', out = 'dist', origin, first = false, once, build, get, now = Date.now, say = console.log }) {
-  check({ home, card, prints, root, first });
+export async function release({ home, card, prints, root = '.', out = 'dist', origin, beforeSync = false, once, build, get, now = Date.now, say = console.log }) {
+  check({ home, card, prints, root, beforeSync, now: now() });
   const since = now();
-  if (first) {
-    if (!(await isFirst(origin, get))) stop('The live site already has the collections of the sync. Run "node lab/web/sync.mjs once", then this command without --first.');
+  if (beforeSync) {
+    if (!(await neverSynced(origin, get))) stop('The live site already has rows of a sync. Run "node lab/web/sync.mjs once", then this command without --before-sync.');
   } else await once({ since, seen: () => { try { return check({ home, card, prints, root, since }) && true; } catch { return false; } } });
-  const hidden = check({ home, card, prints, root, first, since: first ? 0 : since });
+  const hidden = check({ home, card, prints, root, beforeSync, since: beforeSync ? 0 : since, now: now() });
   await build(hidden);
-  writeFileSync(join(out, NOTE), JSON.stringify({ kind: 'release', at: new Date(now()).toISOString(), first, hidden, digest: digest(out) }, null, 2) + '\n');
+  writeFileSync(join(out, NOTE), JSON.stringify({ kind: 'release', at: new Date(now()).toISOString(), beforeSync, hidden, digest: digest(out) }, null, 2) + '\n');
   say(hidden.length ? `Left out, because Yarden hid them: ${hidden.join(', ')}.` : 'Nothing is hidden.');
   return hidden;
 }
-export function verify({ home, card, prints, root = '.', out = 'dist', now = Date.now() }) {
+export function verify({ home, card, prints, root = '.', out = 'dist', since = 0, now = Date.now() }) {
   const file = join(out, NOTE), note = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null, again = ' Run "node tools/release.mjs" and deploy its result.';
   if (note?.kind !== 'release') stop('This build is only for tests and may contain hidden prints.' + again);
   if (!(now - Date.parse(note.at) < GOOD_MS)) stop('This release was built more than six hours ago. Yarden may have hidden something since.' + again);
+  if (Date.parse(note.at) > now + AHEAD_MS) stop('This release is dated in the future. Check the clock of this PC.' + again);
   if (note.digest !== digest(out)) stop('The files changed after the release was built.' + again);
   // After the first release of the comments a pass may already have happened, and that is fine.
   let hidden;
-  try { hidden = check({ home, card, prints, root, first: note.first }); } catch (e) { if (!note.first) throw e; hidden = check({ home, card, prints, root }); }
+  try { hidden = check({ home, card, prints, root, beforeSync: note.beforeSync, now }); } catch (e) { if (!note.beforeSync) throw e; hidden = check({ home, card, prints, root, now }); }
+  if (since && !note.beforeSync) check({ home, card, prints, root, since, now });
   if (JSON.stringify(hidden) !== JSON.stringify(note.hidden)) stop('Another print was hidden or shown since the build.' + again);
+  // The mark is only a claim. The files themselves must not hold a hidden record.
+  const catalog = join(out, 'archive/catalog.json');
+  if (!existsSync(catalog)) stop('The build has no catalog.' + again);
+  const still = JSON.parse(readFileSync(catalog, 'utf8')).prints.filter((p) => hidden.includes(p.id));
+  if (still.length) stop(`The build still holds hidden prints: ${still.map((p) => p.id).join(', ')}.` + again);
   return note;
 }
 
+// One release for each checkout. The system frees the lock when the process ends, also after a crash.
+export function hold(root) {
+  mkdirSync(join(root, '.local'), { recursive: true });
+  const db = new DatabaseSync(join(root, '.local/release-lock.db'));
+  try { db.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE'); } catch (e) { db.close(); if (/locked|busy/i.test(e.message)) stop('Another release runs in this checkout. Wait until it ends.'); throw e; }
+  return () => { try { db.exec('ROLLBACK'); } finally { db.close(); } };
+}
+
 async function main() {
-  const root = resolve(import.meta.dirname, '..'), args = process.argv.slice(2), known = args.every((a) => ['verify', '--first'].includes(a)) && args.length < 2;
-  if (!known) throw Error('Use no argument, --first or verify. docs/one-site.md explains them.');
+  const root = resolve(import.meta.dirname, '..'), args = process.argv.slice(2), known = args.every((a) => ['verify', '--before-sync'].includes(a)) && args.length < 2;
+  if (!known) throw Error('Use no argument, --before-sync or verify. docs/one-site.md explains them.');
   process.chdir(root);
   const prints = JSON.parse(readFileSync('data/prints.json', 'utf8')), at = { home: resolve(process.env.LAB_HOME || join(homedir(), '.print-lab')), card: cardOf(readFileSync('kitshn.recipe.ts', 'utf8')), prints };
-  if (args[0] === 'verify') {
-    const note = verify(at);
-    return console.log(`Release of ${note.at}, ${note.hidden.length} hidden records left out.`);
-  }
   const node = (file, argv, env = {}, stdio = 'inherit') => spawnSync(process.execPath, [file, ...argv], { stdio, encoding: 'utf8', env: { ...process.env, LAB_HOME: at.home, ...env } });
-  await release({
-    ...at, origin: 'https://prints.yarden-zamir.com', first: args[0] === '--first',
-    async once({ seen }) {
-      const r = node('lab/web/sync.mjs', ['once'], {}, ['ignore', 'inherit', 'pipe']);
-      if (r.status === 0) return;
-      if (!/Another sync runs already/.test(r.stderr)) stop('The sync did not finish: ' + r.stderr.trim());
-      console.log('The sync runs already. Waiting for its next pass.');
-      for (const end = Date.now() + 3 * 60e3; Date.now() < end; await pause(3000)) if (seen()) return;
-      stop('The running sync made no pass within three minutes.');
-    },
-    build(hidden) {
-      mkdirSync('.local', { recursive: true });
-      writeFileSync('.local/hidden.json', JSON.stringify(hidden));
-      if (node('tools/build.mjs', [], { REHEARSE: '', LAB_HIDDEN: '.local/hidden.json' }).status !== 0) stop('The build failed.');
-    },
-  });
-  console.log('dist is ready. Deploy comments, then archive, within six hours: docs/one-site.md, Release.');
+  const sync = async ({ seen }) => {
+    const r = node('lab/web/sync.mjs', ['once'], {}, ['ignore', 'inherit', 'pipe']);
+    if (r.status === 0) return;
+    if (!/Another sync runs already/.test(r.stderr)) stop('The sync did not finish: ' + r.stderr.trim());
+    console.log('The sync runs already. Waiting for its next pass.');
+    for (const end = Date.now() + 3 * 60e3; Date.now() < end; await pause(3000)) if (seen()) return;
+    stop('The running sync made no pass within three minutes.');
+  };
+  const free = hold(root);
+  try {
+    if (args[0] === 'verify') {
+      // A hide from the phone may wait on the site. Once a sync exists, fetch it before the files go out.
+      let note = verify(at), since = 0;
+      if (!note.beforeSync) {
+        since = Date.now();
+        await sync({ seen: () => { try { return Boolean(check({ ...at, since })); } catch { return false; } } });
+        note = verify({ ...at, since });
+      }
+      return console.log(`Release of ${note.at}, ${note.hidden.length} hidden records left out.`);
+    }
+    await release({
+      ...at, origin: 'https://prints.yarden-zamir.com', beforeSync: args[0] === '--before-sync', once: sync,
+      build(hidden) {
+        mkdirSync('.local', { recursive: true });
+        writeFileSync('.local/hidden.json', JSON.stringify(hidden));
+        if (node('tools/build.mjs', [], { REHEARSE: '', LAB_HIDDEN: '.local/hidden.json' }).status !== 0) stop('The build failed.');
+      },
+    });
+    console.log('dist is ready. Deploy comments, then archive, within six hours: docs/one-site.md, Release.');
+  } finally {
+    free();
+  }
 }
 if (import.meta.main) await main().catch((e) => { console.error(e.message); process.exitCode = 1; });

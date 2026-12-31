@@ -237,14 +237,14 @@ Only `node tools/release.mjs` makes a release, and only on the workshop PC. It s
 - its last pass was blocked by many removals,
 - `private/hidden.json` exists and says something else.
 
-`kitshn deploy` runs the build step of the recipe first, which is `node tools/release.mjs verify`. It refuses any other build, also `npm run build`, a release older than six hours, changed files, and a hide that came after the build. So run the tests first, then the release, then deploy.
+`kitshn deploy` runs the build step of the recipe first, which is `node tools/release.mjs verify`. It refuses any other build, also `npm run build`, a release older than six hours, changed files, files that still hold a hidden print, and a hide that came after the build. Once a sync exists, it syncs again first, so that a hide from the phone counts. Only one release runs at a time in a checkout. So run the tests first, then the release, then deploy.
 
-**The first release** has no pass before it, because the collections come with it. `node tools/release.mjs --first` leaves the sync out. It works only while the live site has no query `lab` and this store never synced. Nobody can have hidden something on the page then, so the store knows everything.
+**Before the first sync** there is no pass, because the collections come with the first release and the rights of the sync can come later. `node tools/release.mjs --before-sync` leaves the sync out, for the first release and for each one after it until the sync has run. It works only while this store never synced and the live site has no query `lab`, or no row in it. The Desk has nothing to hide then, so the store knows everything.
 
 1. Merge to `main` first. A release from an older tree would remove the new collections from the recipe.
 2. Run `npm run check`, `npm run test:site`, `npm run test:lab` and `npm run test:offline`.
 3. Run `node lab/web/sync.mjs setup --card <archive card>`, then `plan`. Read every name in `read_these_new_names`. Yarden hides what should not be public with `node lab/cli.mjs hide <job|design>`. `node lab/cli.mjs hidden` lists the archive records that the release will leave out.
-4. Run `node tools/release.mjs --first`. Deploy comments, then archive, as in the [archive guide](archive.md#permissions). Run `node tools/live.mjs`. The site looks as before, because the new collections are empty.
+4. Run `node tools/release.mjs --before-sync`. Deploy comments, then archive, as in the [archive guide](archive.md#permissions). Run `node tools/live.mjs`. The site looks as before, because the new collections are empty.
 5. Give the account of the sync its [rights](#the-sync).
 6. Run `once`. Look at the site signed out.
 7. Yarden signs in, opens `#desk` and copies the ID. Run `setup --owner`, then `once`.

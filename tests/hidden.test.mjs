@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../lab/store.mjs';
 import { recordsOf } from '../tools/hidden.mjs';
-import { cardOf, check, isFirst, release, verify } from '../tools/release.mjs';
+import { cardOf, check, digest, hold, neverSynced, release, verify } from '../tools/release.mjs';
 import { passed } from '../lab/web/sync.mjs';
 import { html } from '../site/shared/forms.js';
 
@@ -52,7 +52,7 @@ function workshop(t, { pass = true, card = CARD } = {}) {
     release({
       ...at, origin: 'https://site.example', say: () => {},
       once: async () => { calls.push('once'); await new Promise((r) => setTimeout(r, 5)); passed(store, CARD, { blocked: 0 }); },
-      build: async (hidden) => { calls.push('build ' + hidden); mkdirSync(at.out, { recursive: true }); writeFileSync(join(at.out, 'catalog.json'), JSON.stringify(hidden)); },
+      build: async (hidden) => { calls.push('build ' + hidden); mkdirSync(join(at.out, 'archive'), { recursive: true }); writeFileSync(join(at.out, 'archive/catalog.json'), JSON.stringify({ prints: prints.filter((p) => !hidden.includes(p.id)) })); },
       get: async () => { calls.push('look'); return new Response('{"error":{"code":"not-found"}}', { status: 404 }); },
       ...more,
     });
@@ -68,7 +68,7 @@ test('A. a release syncs, then reads what is hidden, then builds, and only its r
   store.hide(prints[2].job, true, 'site');
   assert.throws(() => verify(at), /hidden or shown since/);
   store.hide(prints[2].job, false, 'site');
-  writeFileSync(join(at.out, 'catalog.json'), '["changed"]');
+  writeFileSync(join(at.out, 'other.json'), '["changed"]');
   assert.throws(() => verify(at), /files changed/);
   writeFileSync(join(at.out, 'release.json'), '{"kind":"test"}');
   assert.throws(() => verify(at), /only for tests/);
@@ -108,20 +108,57 @@ test('A. a store that may not know every hide makes no release', async (t) => {
   await w.run();
   assert.throws(() => check({ ...w.at, home: temp(t) }), /does not belong/);
 });
-test('A. the first release needs no sync, and only the first', async (t) => {
+test('A. a release needs no sync until the first one has run', async (t) => {
   const w = workshop(t, { pass: false });
   w.store.hide(prints[0].job, true, 'cli');
-  await w.run({ first: true });
+  await w.run({ beforeSync: true });
   assert.deepEqual(w.calls, ['look', 'build ' + prints[0].id]);
-  assert.equal(verify(w.at).first, true);
+  assert.equal(verify(w.at).beforeSync, true);
+  // Days later, still without a sync: the collections exist and are empty, and a new print can go out.
+  const empty = async () => new Response('{"rows":[]}');
+  await w.run({ beforeSync: true, get: empty });
+  assert.equal(verify(w.at).beforeSync, true);
   // The comments are out, and the first pass may come before the archive follows.
   passed(w.store, CARD, { blocked: 0 });
-  assert.equal(verify(w.at).first, true);
-  await assert.rejects(w.run({ first: true }), /not the first release/);
+  assert.equal(verify(w.at).beforeSync, true);
+  await assert.rejects(w.run({ beforeSync: true, get: empty }), /reached the site before/);
   const later = workshop(t, { pass: false });
-  await assert.rejects(later.run({ first: true, get: async () => new Response('{"rows":[]}') }), /already has the collections/);
-  await assert.rejects(later.run({ first: true, get: async () => { throw Error('offline'); } }), /offline/);
-  assert.equal(await isFirst('https://x.example', async () => new Response('<h1>Not found</h1>', { status: 404 })), false, 'an unknown answer proves nothing');
+  await assert.rejects(later.run({ beforeSync: true, get: async () => new Response('{"rows":[{"id":"now"}]}') }), /already has rows/);
+  await assert.rejects(later.run({ beforeSync: true, get: async () => { throw Error('offline'); } }), /offline/);
+  for (const [body, status] of [['<h1>Not found</h1>', 404], ['{}', 200], ['{"rows":[]}', 503]]) assert.equal(await neverSynced('https://x.example', async () => new Response(body, { status })), false, 'an unknown answer proves nothing');
+});
+test('R2. the files are checked for hidden prints, not only the mark, and two releases never share a build', async (t) => {
+  const { store, at, run } = workshop(t);
+  store.hide(prints[1].job, true, 'site');
+  await run();
+  const note = JSON.parse(readFileSync(join(at.out, 'release.json')));
+  writeFileSync(join(at.out, 'archive/catalog.json'), JSON.stringify({ prints }));
+  writeFileSync(join(at.out, 'release.json'), JSON.stringify({ ...note, digest: digest(at.out) }));
+  assert.throws(() => verify(at), new RegExp('still holds hidden prints: ' + prints[1].id));
+  const free = hold(at.root);
+  assert.throws(() => hold(at.root), /Another release runs/);
+  free();
+  hold(at.root)();
+});
+test('R3. after the first sync a deploy asks for a pass that is newer than its own start', async (t) => {
+  const { store, at, run } = workshop(t);
+  await run();
+  const since = Date.now() + 1;
+  assert.throws(() => verify({ ...at, since }), /last pass was/);
+  await new Promise((r) => setTimeout(r, 5));
+  store.hide(prints[1].job, true, 'site');
+  passed(store, CARD, { blocked: 0 });
+  assert.throws(() => verify({ ...at, since }), /hidden or shown since/);
+});
+test('R4. a mark or a pass from the future is refused', async (t) => {
+  const { store, at, run } = workshop(t);
+  await run();
+  const file = join(at.out, 'release.json'), note = readFileSync(file, 'utf8'), later = Date.now() + 100 * 24 * 3600e3;
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(note), at: new Date(later).toISOString() }));
+  assert.throws(() => verify(at), /in the future/);
+  writeFileSync(file, note);
+  passed(store, CARD, { blocked: 0 }, later);
+  assert.throws(() => verify(at), /in the future/);
 });
 test('A. an ordinary build is refused by the step that a deploy runs', (t) => {
   const { at, store } = workshop(t);

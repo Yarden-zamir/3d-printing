@@ -112,7 +112,7 @@ export function sync({ store, site, owner = null, records = new Map(), released 
   async function start() {
     if (started) return;
     // A fresh row tells who this program is on the site. If it were Yarden, a row by Yarden would prove nothing.
-    const known_ = store.siteState('accounts') ?? [], others = new Set(); for (const c of ['desk', 'prints', 'pictures']) for (const r of (await known(c)).values()) if (r.createdBy) others.add(r.createdBy);
+    const known_ = store.siteState('accounts') ?? [], others = new Set([(await known('desk')).get('stock')?.createdBy].filter(Boolean)); // only the PC writes this row; Yarden's page also writes to prints
     await settled(() => drop('desk', 'pc')); await settled(() => save('desk', 'pc', state()));
     const by = (await known('desk')).get('pc')?.createdBy; if (!by) throw new SiteError('unreachable', 'The site did not say who wrote the row.');
     // The rows and hides of the earlier account would look like somebody else's, and lose their protection. A person has to say that the change is meant.
