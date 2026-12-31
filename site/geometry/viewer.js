@@ -4,6 +4,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   DepthTexture,
+  HalfFloatType,
   LinearMipmapLinearFilter,
   Mesh,
   MeshBasicMaterial,
@@ -11,6 +12,7 @@ import {
   PlaneGeometry,
   Scene,
   ShaderMaterial,
+  UnsignedByteType,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -129,6 +131,12 @@ function createStudio() {
   const scene = new Scene();
   const camera = new OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0.5, 1.5);
   camera.position.z = 1;
+  // The last mipmap is the average brightness. A small part in a large frame leaves only a few steps of
+  // eight bits there, and rounding then brightens the whole part. Use half floats where the GPU draws them.
+  const lightType =
+    gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')
+      ? HalfFloatType
+      : UnsignedByteType;
   // Cards of different shapes share this renderer. Reallocating buffers whenever the size changes
   // stalls the page, so keep one set per size and let the output canvas only grow.
   const buffers = new Map();
@@ -142,6 +150,7 @@ function createStudio() {
         lighting: new WebGLRenderTarget(width, height, {
           depthBuffer: false,
           generateMipmaps: true,
+          type: lightType,
           minFilter: LinearMipmapLinearFilter,
         }),
       };

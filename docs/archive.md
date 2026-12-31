@@ -26,6 +26,10 @@ Use Bambu Studio → Print History to check the result of each plate. Record its
 
 New jobs follow [the runbook for new prints](new-prints.md), which does all of this with one tool.
 
+## 3D views of our own designs
+
+A design made of several parts needs one mesh in the pose people should see first. Add it to `tools/own-models.py` with the parts we printed and leave out hardware and the things it holds. Run the tool with the folders that hold the assembled parts. It writes `private/published/<id>.stl` and prints the digest and size for `data/published-geometry.json` and `data/published-models.json`. Then follow [Interactive previews](views.md#regenerate-after-a-geometry-change). The viewer shows one color at a time, so say in the description when the print has more. Visitors can extract this display geometry, so use it only for a design that Yarden chose to show.
+
 ## Add the timelapse of a print
 
 Studio lists the timelapses of Carl under Device → Storage and downloads them. Originals stay in `private/archive/timelapses`. The time in a file name runs about six hours ahead of the local start in Print History, so match a video by its content too. Give each clip the media ID `timelapse` and put it after our photos. Its last frame can serve as our photo of the finished part.
