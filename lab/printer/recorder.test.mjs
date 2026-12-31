@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fresh } from './fixtures.mjs';
 import { baseline, frame, instant, simulate } from './simulate.mjs';
-import { history, materials, record, problems, status } from './recorder.mjs';
+import { disconnected, history, materials, record, problems, status } from './recorder.mjs';
 import { stateOf, mergeReport } from './report.mjs';
 import { frames } from './watch.mjs';
 import { lookup } from './explain.mjs';
@@ -61,7 +61,39 @@ test('first sight mid-job, one measured pause, a changed id, an orphan terminal 
   assert.equal(status(s, Date.parse(instant(111))).stale, true);
 });
 
-test('only a unique filename plus layer count links a slice; remaining amount is not an observation in grams', t => {
+test('an anonymous panel print after a gap never renames or finishes the earlier job', t => {
+  for (const change of [{ gcode_file: 'boat.3mf', total_layer_num: 100 }, { gcode_file: 'boat.3mf' }, { total_layer_num: 100 }]) {
+    const s = fresh(t);
+    record(s, frame({ ...baseline, gcode_state: 'RUNNING', subtask_id: '42', subtask_name: 'Stand',
+      gcode_file: 'stand.3mf', total_layer_num: 267, layer_num: 64 }), instant(0));
+    const original = status(s).job;
+    disconnected(s, instant(1));
+    record(s, frame({ gcode_state: 'RUNNING', subtask_id: '0', subtask_name: 'Benchy',
+      gcode_file: 'stand.3mf', total_layer_num: 267, layer_num: 80, ...change }), instant(20));
+    const panel = status(s).job;
+    record(s, frame({ gcode_state: 'FINISH' }), instant(25));
+    assert.notEqual(original, panel);
+    assert.deepEqual([s.job(original).title, s.job(original).status, s.job(original).ended_at], ['Stand', 'unknown', null]);
+    assert.deepEqual([s.job(panel).title, s.job(panel).status], ['Benchy', 'finished']);
+  }
+});
+
+test('first terminal observation 25 hours after disconnect is an upper bound, not a finish time', t => {
+  const s = fresh(t);
+  record(s, frame(baseline), instant(0));
+  record(s, frame({ gcode_state: 'RUNNING', subtask_id: '42', layer_num: 1 }), instant(1));
+  const id = status(s).job;
+  disconnected(s, instant(3));
+  record(s, frame({ gcode_state: 'FINISH', subtask_id: '42' }), instant(90003));
+  const job = s.job(id);
+  assert.equal(job.status, 'finished');
+  assert.equal(job.ended_at, null);
+  assert.equal(job.actual_s, null);
+  assert.equal(job.meta.endedAtUpperBound, instant(90003));
+  assert.match(job.provenance.ended_at, /upper bound/);
+});
+
+test('a re-slice under the same name with the same layer count is only a candidate', t => {
   const s = fresh(t);
   const bytes = Buffer.from('example');
   const { sha } = s.keep(bytes);
@@ -72,9 +104,12 @@ test('only a unique filename plus layer count links a slice; remaining amount is
   const job = status(s).job;
   assert.equal(s.job(job).slice, null);
   record(s, frame({ total_layer_num: 267 }), instant(2));
-  assert.equal(s.job(job).slice, 'sample');
+  assert.equal(s.job(job).slice, null);
+  assert.equal(s.job(job).meta.sliceCandidate.id, 'sample');
+  assert.equal(s.job(job).version, null);
+  assert.deepEqual(s.job(job).filaments, []);
   assert.equal(s.job(job).grams, null);
-  assert.equal(s.job(job).estimated_s, 3600);
+  assert.equal(s.job(job).estimated_s, null);
   const { units, comparison } = materials(s, { slice: 'sample' });
   assert.equal(units[0].trays[0].estimatedGrams, 470);
   assert.equal(units[0].trays[1].estimatedGrams, null);

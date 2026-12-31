@@ -42,12 +42,12 @@ Use **one continuous watcher** per store. It checkpoints after each delta in the
 
 | Transition | Durable result |
 |---|---|
-| Idle → active | New job. Prefer a unique dispatch task and file. Otherwise link only a unique stored filename **and** layer count, marked inferred. Title alone is never identity. |
+| Idle → active | New job. Link a verified dispatch by its unique task and filename. Filename and layer count alone can populate `meta.sliceCandidate`, never the slice, version, time or filament estimates. |
 | First contact mid-print | Record the current job; unknown start unless a usable firmware time exists. Do not claim complete pause coverage. |
 | Pause → pause → active or terminal | One pause and one closing event. `observedSeconds` excludes unobserved gaps. Actual durations remain null if continuity was lost. |
 | Disconnect, process restart, repeated frame | Resume from the checkpoint. Ignore older receive timestamps and duplicate transitions. The same nonzero task stays bound across a temporary zero. Two sessions do not prove coverage between them; even overlapping observers may conservatively mark a gap. |
-| Changed task, rollback in layer and percent across a gap, or unexplained idle | Mark the prior outcome unknown. Do not invent a finish. Two entirely unseen anonymous jobs cannot always be distinguished. |
-| Matching terminal report | Close the observed job once. First contact with an old FINISH does not create a phantom job. Material estimates never become measured consumption. |
+| Changed task, file or layer count after a gap, rollback in layer and percent across a gap, or unexplained idle | Mark the prior outcome unknown. Do not rename it or invent a finish. Two entirely unseen anonymous jobs cannot always be distinguished. |
+| Matching terminal report | Close the observed job once. After a gap keep `ended_at` and `actual_s` null; the report time is only `meta.endedAtUpperBound`. First contact with an old FINISH does not create a phantom job. |
 
 Continuous watch requests a JPEG at each pause or newly reported problem (one request for simultaneous alerts), plus the first active report at or after every `--frames N` seconds; default interval 0 means alarms only. `--budget-mb` is a **store-wide limit for watcher photos**, including prior sessions. Zero disables them. No auto-deletion. Frames carry the triggering job, layer, observation time, trigger and receipt time, never guessed exposure time (`age: null`). A failed capture becomes a frame-gap event. Sparse reports, camera latency, outages or budget exhaustion can leave gaps. There is no external push notification service.
 
