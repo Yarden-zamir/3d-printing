@@ -24,3 +24,6 @@ __pycache__
 !media/approved/*.jpg
 test-results/
 playwright-report/
+
+# Built parts, slices and pictures of a design stay on the workshop PC.
+designs/**/out/

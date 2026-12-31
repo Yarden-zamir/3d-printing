@@ -1,12 +1,13 @@
 # 3d-printing
 
-[Print Lab](https://prints.yarden-zamir.com) is the public journal for Carl, a Bambu Lab P2S with AMS 2 Pro. This private workspace keeps the modeling experiments, print notes, Kitshn recipe and verification tools together.
+[Print Lab](https://prints.yarden-zamir.com) is the public journal for Carl, a Bambu Lab P2S with AMS 2 Pro. This repository holds the site, the print pipeline, our own designs, the modeling experiments and the checks. Private files, recordings and printer codes stay on the workshop PC.
 
 [Current status](docs/status.md) separates user confirmation from live checks and local tests. [Browse filaments](https://prints.yarden-zamir.com/#filaments) or [request a print](https://prints.yarden-zamir.com/#requests).
 
 - [Make a model](.agents/skills/model-for-print/SKILL.md) with the short Blender workflow. The [paired comparison](experiments/modeling/README.md) includes the original sources, measurements and the reasons for choosing it.
 - [Prepare Carl](.agents/skills/prepare-carl/SKILL.md) and check a plate. Requests on the site stay separate from printer controls.
 - [Update the archive](docs/archive.md) with a model, a completed print or an incident. [Check Daybreak’s physical fit](https://github.com/Yarden-zamir/3d-printing/issues/1) before treating the shell as proven.
+- [Our own designs](designs/README.md) and the [print pipeline](lab/README.md): store, planner, printer tools, checks and the modelling kit.
 - [Read the print lessons](docs/printing.md) and [see the Kitshn recipe](kitshn.recipe.ts).
 - [How the site, the workshop PC and Yarden's decisions fit together](docs/one-site.md).
 - [Update spool availability](docs/materials.md), [regenerate interactive views](docs/views.md) and [handle private model files](docs/archive.md#private-requests).
