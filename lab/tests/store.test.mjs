@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../store.mjs';
@@ -50,4 +51,14 @@ test('a file larger than one read keeps its exact bytes, and a failed copy leave
   assert.equal(s.keep(big).sha, sha);
   assert.throws(() => s.keep(join(s.home, 'missing')));
   assert.equal(readdirSync(join(s.home, 'files')).filter(f => f.startsWith('part-')).length, 0);
+});
+
+test('an empty LAB_HOME opens the store of the user, never one in the current folder', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'lab-empty-')), home = join(cwd, 'user');
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const { openStore } = await import(${JSON.stringify(new URL('../store.mjs', import.meta.url).href)}); openStore(process.env.LAB_HOME);`],
+    { cwd, encoding: 'utf8', env: { ...process.env, LAB_HOME: '', HOME: home, USERPROFILE: home } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(join(home, '.print-lab', 'lab.db')));
+  assert.ok(!existsSync(join(cwd, 'lab.db')));
 });

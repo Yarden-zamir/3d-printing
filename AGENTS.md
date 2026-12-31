@@ -1,6 +1,6 @@
 # Carl, Bambu Lab P2S
 
-Start every task about a physical part or a print with the `print` skill in `.agents/skills/print`. It decides shape, colors and waste before slicing.
+Start every task about a physical part or a print with the `print` skill in `.agents/skills/print`. If your tool cannot call it, read `.agents/skills/print/SKILL.md`. It decides shape, colors and waste before slicing.
 
 For each authorized print on Carl, enable Traditional timelapse in the send options. For a queue integration, set timelapse explicitly and verify it on the queued job. Conditional camera commands in a slice alone cannot enable recording.
 

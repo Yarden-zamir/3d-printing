@@ -114,7 +114,8 @@ const now = () => new Date().toISOString();
 const decode = row => row && Object.fromEntries(Object.entries(row).map(([k, v]) => [k, JSONS.has(k) ? JSON.parse(v) : v]));
 const encode = (k, v) => v === undefined ? null : JSONS.has(k) ? JSON.stringify(v) : typeof v === 'boolean' ? Number(v) : v;
 
-export function openStore(home = HOME()) {
+export function openStore(home) {
+  home ||= HOME(); // an empty LAB_HOME must not open a store in the current folder
   mkdirSync(join(home, 'files'), { recursive: true });
   const db = new DatabaseSync(join(home, 'lab.db'));
   db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;');
