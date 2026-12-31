@@ -23,17 +23,18 @@ def near_pairs(v, reach=1.0):
 
 
 def cloud(part, box, n):
-    """Surface points of a part inside a box: its vertices and evenly spread points."""
+    """Surface points of a part inside a box: its vertices and evenly spread points. The third list tells which are not vertices."""
     lo, hi = box
     s, nrm, _ = part.samples(max(n, int(part.mesh.area * 4) if part.mesh.area < 20000 else n))
     p = np.vstack([part.mesh.vertices, s])
     k = np.vstack([part.mesh.vertex_normals, nrm])
+    face = np.arange(len(p)) >= len(part.mesh.vertices)
     ok = ((p > lo) & (p < hi)).all(1)
-    p, k = p[ok], k[ok]
+    p, k, face = p[ok], k[ok], face[ok]
     if len(p) > n:
         i = np.random.default_rng(0).choice(len(p), n, replace=False)
-        p, k = p[i], k[i]
-    return p, k
+        p, k, face = p[i], k[i], face[i]
+    return p, k, face
 
 
 class Zone:
@@ -44,19 +45,27 @@ class Zone:
         hi = np.minimum(A.mesh.bounds[1], B.mesh.bounds[1]) + reach
         P, Q, G, D = [], [], [], []
         for X, Y, s in ((A, B, 1), (B, A, -1)):
-            p, _ = cloud(X, (lo, hi), n)
+            p, own, inner = cloud(X, (lo, hi), n)
             if not len(p):
                 continue
             d = Y.field(p)
             k = d < reach
-            p, d = p[k], d[k]
+            p, d, own, inner = p[k], d[k], own[k], inner[k]
             if not len(p):
                 continue
+            # A point in the plane where two flat faces touch can read as inside. Just under its own surface the answer is clear.
+            low = np.flatnonzero(d < 0)
+            low = low[Y.field(p[low] - 0.01 * own[low]) > 0]
+            d[low] = -d[low]
             q, f = Y.field.closest(p)
             g = p - q
             L = np.linalg.norm(g, axis=1)
             face = Y.mesh.face_normals[f]
             g = np.where(L[:, None] > 0.02, g / np.maximum(L, 1e-9)[:, None] * np.sign(d)[:, None], face)
+            # Only faces that look at each other hold a part. A flat face beside the edge of a hole does not push sideways.
+            # A corner counts only when it is inside: two edges that pass each other in one plane do not touch.
+            k = ((own * g).sum(1) < np.where(L > 0.02, -0.3, -0.8)) & (inner | (d < 0))
+            p, q, g, d = p[k], q[k], g[k], d[k]
             P.append(p if s > 0 else q)
             Q.append(q if s > 0 else p)
             G.append(s * g)
@@ -79,17 +88,19 @@ class Zone:
         return k[np.argsort(self.gap[k])[:n]]
 
 
-def centred(z, k, change=0.0, room=0.5):
+def centred(z, k, change=0.0, room=0.5, where=False):
     """Best even gap when A may shift and turn a little inside B: a small linear program. `room` back means that nothing holds it."""
     g, G = z.gap[k] + change, z.grad[k]
     r = z.p[k] - z.p[k].mean(0)
     size = max(np.abs(r).max(), 1.0)
     A = np.hstack([-G, -np.cross(r / size, G), np.ones((len(k), 1))])
     s = linprog([0] * 6 + [-1], A_ub=A, b_ub=g, bounds=[(-room, room)] * 6 + [(None, room)], method="highs")
+    if where:  # the place that stops the part from finding more room, not a seat that it can lift off
+        return z.p[k[int(np.argmin(s.ineqlin.marginals))]]
     return float(s.x[6]) if s.status == 0 else np.nan
 
 
-def drift(z, k, rng=None, face=None):
+def drift(z, k, rng=None, face=None, foot=True):
     """Change of each gap for one random print of both parts, or for a fixed growth of all printed faces."""
     out = np.zeros(len(k))
     shrink = rng.uniform(*TOL["shrink"]) if rng else 0
@@ -104,15 +115,21 @@ def drift(z, k, rng=None, face=None):
         e = shrink * rng.uniform(0.85, 1.15)
         out += (z.grad[k] * (-e * (x - X.mesh.bounds.mean(0)))).sum(1) * s
         h = (x @ X.up) - (X.mesh.vertices @ X.up).min()
-        out -= np.where((h < TOL["foot_height"]) & (abs(n @ X.up) < 0.7), rng.uniform(*TOL["foot"]), 0)
+        # The first layer spreads sideways over the plate, never below it, so a slope that faces a seat stays clear.
+        out -= np.where((h < TOL["foot_height"]) & (abs(n @ X.up) < 0.5), rng.uniform(*TOL["foot"]) * foot, 0)
     return out
+
+
+def apart(j):
+    """The joint is put together after the print, so its parts must also come off again. Without the field a joint counts as printed in place."""
+    return j.get("print_in_place") is False
 
 
 def groups(v):
     """Parts that are printed together in a moving joint stay together."""
     g = {k: {k} for k in v.printed if v.parts[k].good}
     for j in v.assembly.get("joints", []):
-        if j["type"] in MOVES and j["parent"] in g and j["child"] in g:
+        if j["type"] in MOVES and not apart(j) and j["parent"] in g and j["child"] in g:
             u = g[j["parent"]] | g[j["child"]]
             for k in u:
                 g[k] = u
@@ -322,7 +339,6 @@ def run(v, rep, full=False):
     if not mates:
         rep.assume("No mates are declared. No overlap is allowed, and an overlap up to 0.35 mm deep is reported as a press fit to confirm.")
     rows, over, presses = [], [], []
-    rng = np.random.default_rng(7)
     draws = 200 if full else 60
     for a, b in near_pairs(v):
         A, B = v.parts[a], v.parts[b]
@@ -346,9 +362,15 @@ def run(v, rep, full=False):
         m0 = centred(z, k)
         row["centred_gap_mm"] = m0
         if m0 < 0.45 and not rigid:
-            fits = mates.get(key, {}).get("clearance_mm") or ([-allowed, 0.0] if allowed else [0.0, None])
+            fits = mates.get(key, {}).get("clearance_mm") or ([-allowed, 0.0 if depth > 0.02 else None] if allowed else [0.0, None])  # a snap sits free after its ridge
             tight, loose = fits[0], fits[1]
-            m = np.array([centred(z, k, drift(z, k, rng)) for _ in range(draws)])
+            # The same prints with and without the spread first layer: what is left is the fit itself.
+            m, clean = (np.array([centred(z, k, drift(z, k, np.random.default_rng([7, i]), foot=foot)) for i in range(draws)]) for foot in (True, False))
+            row["first_layer_takes_mm"] = float(np.median(clean) - np.median(m))
+            row["chance_too_tight_without_first_layer"] = float((clean < tight - 0.02).mean())
+            spread = [drift(z, k, np.random.default_rng([7, 0]), foot=foot) for foot in (True, False)]
+            row["first_layer_at"] = z.p[k[np.where(spread[0] < spread[1] - 1e-9, z.gap[k], np.inf).argmin()]]
+            row["tight_at"] = centred(z, k, drift(z, k, face=0.2), where=True)
             row["cases_mm"] = {f"{x:+.1f}": centred(z, k, drift(z, k, face=x)) for x in (-0.2, -0.1, 0.1, 0.2)}
             row["gap_low_high_mm"] = np.percentile(m, [5, 95])
             row["chance_too_tight"] = float((m < tight - 0.02).mean())
@@ -368,13 +390,22 @@ def run(v, rep, full=False):
     worst = max(over, key=lambda r: r["overlap_depth_mm"] - r["allowed_mm"], default=None)
     rep.check("fit.overlap", "fail" if clash else "warn" if maybe else "pass" if rows else "unknown", worst["overlap_depth_mm"] if worst else 0, worst["allowed_mm"] if worst else 0, "mm", "Volume from manifold3d. Depth is the greatest distance of a surface point inside the other part (Open3D).", "Parts are rigid here. A pair with a steel or rubber part up to 0.5 mm deep counts as a thread or pad.", pairs=rows)
     bad = [r for r in presses if r["chance_too_tight"] > 0.05 or r.get("chance_too_loose", 0) > 0.05]
+    edge = [r for r in presses if r["first_layer_takes_mm"] > 0.05]
+    for r in edge:
+        r["cause"] = "sharp edge at the first layer"
+        alone = r["chance_too_tight"] > 0.05 >= r["chance_too_tight_without_first_layer"]  # the fit is fine but for this edge
+        rep.problem(55 * r["chance_too_tight"] + 10 if alone else 12, "fit.variation", f"{r['a']} / {r['b']}", f"sharp edge at the first layer: when that layer spreads it takes about {r['first_layer_takes_mm']:.2f} mm of the play" + (f", {r['chance_too_tight']:.0%} chance of too tight" if alone else ""), "Add a chamfer of about 0.6 mm to the edge that lies on the plate.", r["first_layer_at"], r["first_layer_takes_mm"])
+        if alone and r in bad and not r.get("chance_too_loose", 0) > 0.05:
+            bad = [x for x in bad if x is not r]
     for r in bad:
         t, lo = r["chance_too_tight"], r.get("chance_too_loose", 0)
         need = max(0.0, -r["gap_low_high_mm"][0])
-        rep.problem(55 * max(t, lo) + 10, "fit.variation", f"{r['a']} / {r['b']}", f"{t:.0%} chance of too tight" + (f", {lo:.0%} of too loose" if lo else ""), f"Open the fit by {need + 0.02:.2f} mm per side." if t >= lo else "Close the fit or make the press deeper.", r["at"], need)
+        rep.problem(55 * max(t, lo) + 10, "fit.variation", f"{r['a']} / {r['b']}", f"{t:.0%} chance of too tight" + (f", {lo:.0%} of too loose" if lo else ""), f"Open the fit by {need + 0.02:.2f} mm per side." if t >= lo else "Close the fit or make the press deeper.", r["tight_at"], need)
     top = max(presses, key=lambda r: max(r["chance_too_tight"], r.get("chance_too_loose", 0)), default=None)
     chance = max(top["chance_too_tight"], top.get("chance_too_loose", 0)) if top else None
     rep.check("fit.variation", "unknown" if top is None else "fail" if chance > 0.5 else "warn" if chance > 0.05 else "pass", None if top is None else 100 * chance, 5, "%", f"{draws} random prints of both parts: face error, shrinkage and elephant's foot. In each, the part may shift and turn to its best place (linear program).", "The spread is from published test prints and assumptions, not from Carl. A chance is a rank, not a promise.", worst=top and f"{top['a']} / {top['b']}", tolerance=TOL)
+    if any("print_in_place" not in j for j in joints.values()):
+        rep.assume("Joints without `print_in_place` count as printed in place: nobody puts them together.")
     if len(groups(v)) < 2:
         return rep.check("fit.assembly", "unknown", method="Needs two or more printed parts.")
     order = take_apart(v, full)

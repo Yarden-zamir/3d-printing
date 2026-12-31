@@ -149,7 +149,7 @@ def run(v, rep, full=False):
             faults.append(("self-intersection", f"the surface crosses itself at {len(cross)} edges", "Unite the solids with a boolean before the export.", cross[0]))
         closed[k] = [f[0] for f in faults]
         for _, what, change, at in faults:
-            rep.problem(20 if p.context else 95, "mesh.closed", k, what, change, at)
+            rep.problem(2 if p.context else 95, "mesh.closed", k, what, "This is a device, not a printed part. Fix its model only if you need its fit tested." if p.context else change, at)
             rep.points("mesh.fault", "Mesh fault", [at], [1], "", part=k)
         if p.context or (p.material and p.material.rigid):
             continue
@@ -165,7 +165,7 @@ def run(v, rep, full=False):
             c, at = cluster(q[thin])
             area = len(c) * cell
             finite = t[np.isfinite(t)]
-            low = float(t[thin].min() if area > THIN_AREA else np.percentile(finite, 0.5)) if len(finite) else np.inf
+            low = float(np.percentile(t[thin], 10) if area > THIN_AREA else np.percentile(finite, 0.5)) if len(finite) else np.inf
             rows[k][name] = {"least_mm": low, "area_mm2": area, "at": at}
             store.append((low, area, k, at))
             rep.points(f"mesh.{name}", "Thin wall" if name == "wall" else "Narrow slot", q[thin], t[thin], "mm", 0, lim, k, 400)
@@ -189,7 +189,7 @@ def run(v, rep, full=False):
         w = min(rows_)
         for low, area, k, at in hit:
             rep.problem(60 if name == "wall" else 45, f"mesh.{name}", k, f"{area:.1f} mm2 of {title} is thinner than {lim} mm, least {low:.2f} mm", f"Make the wall at least {2 * LINE:.2f} mm, two lines." if name == "wall" else "Open the slot to 0.3 mm or close it: it will fuse.", at, lim - low)
-        rep.check(f"mesh.{name}", "warn" if hit else "pass", w[0], lim, "mm", "Ray through the part to the opposite face from evenly spread points. The value is the 0.5% lowest.", f"Areas under {THIN_AREA} mm2 are not counted. A slanted wall reads up to 1.2 times too thick.", part=w[2], at=w[3])
+        rep.check(f"mesh.{name}", "warn" if hit else "pass", w[0], lim, "mm", "Ray through the part to the opposite face from evenly spread points. The value is the low end of what is too thin, or the 0.5% lowest of all.", f"Areas under {THIN_AREA} mm2 are not counted. A slanted wall reads up to 1.2 times too thick.", part=w[2], at=w[3])
     if det:
         s, k, where = max(det, key=lambda r: r[0])
         for share, part, w in det:

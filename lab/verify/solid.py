@@ -1,15 +1,26 @@
 """Printed parts as elastic bodies: infill, layers, contact between parts, large deformation, and the safety factor."""
 
+import os
+
 import numpy as np
 import scipy.sparse as sp
+import trimesh
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 import fe
-from common import BOOK, LAYER, LINE, WALLS
+from common import BOOK, LAYER, LINE, WALLS, Field
 
-DEBUG = False
+DEBUG = bool(os.environ.get("BENCH_DEBUG"))
 SKIN = WALLS * LINE
 ROOF = 4 * LAYER
+
+
+# Barycentric places: for each integration point the middles of a finer split of its corner of the element.
+_g = np.array([[i, j, k, 7 - i - j - k] for i in range(8) for j in range(8 - i) for k in range(8 - i - j)], float) + 0.25
+_own = (_g + 1e-6 * np.arange(4)).argmax(1)
+_n = min(np.bincount(_own))
+SUB = np.stack([_g[_own == q][:: max(1, (_own == q).sum() // 8)][:8] for q in range(4)])
 
 
 def infill_scale(rho, k="nominal"):
@@ -20,26 +31,41 @@ def infill_scale(rho, k="nominal"):
 class Body:
     """One part as a mesh with its stiffness. `move` shifts a free part, `up` is the print direction."""
 
-    def __init__(self, part, h, e="nominal", up=None, infill=None, solid=False):
+    def __init__(self, part, h, lattice=True, e="nominal", up=None, infill=None, solid=False):
         self.part, self.h = part, h
         i = {"low": 0, "nominal": 1, "high": 2}[e]
         m = part.material
         self.E, self.Ez, self.nu = m.e_xy[i], (m.e_z or m.e_xy)[i], m.nu
         self.up = part.up if up is None else np.asarray(up, float)
-        P, T = fe.stuff(part.field, part.mesh.bounds, h)
+        P, T = part.lattice(h) if lattice else fe.wild(part, h, part.wall)
         self.mesh = M = fe.Mesh(P, T)
         self.volume_error = float(M.vol.sum() / part.mesh.volume - 1)
         rho = part.infill if infill is None else infill
         self.scale = np.ones((len(T), 4))
         self.weak = np.ones((len(T), 4))  # factor on the load index of the infill
         if rho < 0.99 and not solid:
-            q = M.qp.reshape(-1, 3)
+            # An element may hold skin and infill: 8 places around each integration point give its share of each.
+            sub = SUB / SUB.sum(2, keepdims=True)
+            q = np.einsum("qsi,eia->eqsa", sub, P[T]).reshape(-1, 3)
             d = -part.field(q)
             n = part.field.normal(q) @ self.up
-            deep = d > np.where(abs(n) > 0.7, ROOF, SKIN)
-            self.scale.ravel()[deep] = infill_scale(rho, e)
-            self.weak.ravel()[deep] = infill_scale(rho, e) / rho ** BOOK["infill"]["strength_exponent"]
+            deep = (d > np.where(abs(n) > 0.7, ROOF, SKIN)).reshape(len(T), 4, -1).mean(2)
+            soft = infill_scale(rho, e)
+            self.scale = 1 - deep * (1 - soft)
+            self.weak = np.where(deep > 0.5, soft / rho ** BOOK["infill"]["strength_exponent"], 1.0)
         self.C = fe.layered(self.E, self.Ez, self.nu, self.up)
+
+    def pieces(self):
+        """Nodes of each separate piece. One printed part may be a pair of paws."""
+        T, n = self.mesh.T, self.mesh.nodes
+        lab = connected_components(sp.coo_matrix((np.ones(9 * len(T)), (np.repeat(T[:, 0], 9), T[:, 1:].ravel())), (n, n)), directed=False)[1]
+        return [np.flatnonzero(lab == k) for k in range(lab.max() + 1)]
+
+    def filled(self, points):
+        """Which places on the true surface lie deep in the mesh: a notch or hole that the elements are too big for."""
+        M = self.mesh
+        skin = Field(trimesh.Trimesh(M.P[: M.corners], M.tri[:, :3], process=False))
+        return skin(points) < -max(0.12 * self.h, 0.1)
 
     @property
     def nodes(self):
@@ -116,7 +142,13 @@ class Contacts:
             k, q, g, n, c = k[face], q[face], g[face], n[face], c[face]
             if len(k):
                 rows.append((s, X, Y, k, w[k] / 2, g, n, on_skin(Y.mesh, c), q))
-        self.rows, self.a, self.b, self.tie = rows, a, b, tie
+        self.rows, self.a, self.b, self.screws = rows, a, b, tie
+
+    def tied(self, at):
+        """A bond holds everywhere. A screw holds within 3 mm around it."""
+        if isinstance(self.screws, bool):
+            return np.full(len(at), self.screws)
+        return np.min([f(at) for f in self.screws], 0) < 3
 
     def build(self, start, size):
         """Rows G with G u = change of each gap, plus gaps, areas and places."""
@@ -161,7 +193,7 @@ def on_skin(M, c):
 class Scene:
     """Bodies, what holds them, and the contacts between them."""
 
-    def __init__(self, bodies, reach=0.6, ties=()):
+    def __init__(self, bodies, reach=0.6, ties=None):
         self.bodies = bodies
         self.start, n = {}, 0
         for b in bodies:
@@ -174,10 +206,19 @@ class Scene:
         for i, a in enumerate(bodies):
             for b in bodies[i + 1 :]:
                 if (a.part.mesh.bounds[0] - reach < b.part.mesh.bounds[1]).all() and (b.part.mesh.bounds[0] - reach < a.part.mesh.bounds[1]).all():
-                    c = Contacts(a, b, reach, frozenset((a.part.id, b.part.id)) in ties)
+                    c = Contacts(a, b, reach, (ties or {}).get(frozenset((a.part.id, b.part.id)), False))
                     if c.rows:
                         self.pairs.append(c)
-        self.tied_points = []
+        self.guides = []
+        self.pressed = np.zeros((0, 3))
+
+    def guide(self, body, nodes, force, k=20.0):
+        """A hand that pulls also steers: weak springs (k N/mm in all) across the pull, so that a free joint cannot swing away."""
+        d = np.asarray(force, float) / np.linalg.norm(force)
+        q = np.asarray(nodes)
+        for a in range(3):
+            for b in range(3):
+                self.guides.append((self.start[body] + 3 * q + a, self.start[body] + 3 * q + b, np.full(len(q), k / len(q) * ((a == b) - d[a] * d[b]))))
 
     def hold(self, body, nodes):
         self.fixed[(self.start[body] + np.asarray(nodes)[:, None] * 3 + np.arange(3)).ravel()] = True
@@ -189,15 +230,35 @@ class Scene:
             f[self.start[body] + np.asarray(nodes) * 3 + a] += w * force[a]
         return f
 
-    def solve(self, f, most=30):
+    def tethers(self, k):
+        """Four weak springs on each piece that nothing holds, or the equations have no answer while it is out of contact."""
+        out = np.zeros(self.size)
+        for b in self.bodies:
+            i, held, P = self.start[b], self.fixed[self.start[b] :: 3], b.mesh.P
+            for q in b.pieces():
+                if held[q].any():
+                    continue
+                x = P[q]
+                a = np.linalg.norm(x - x.mean(0), axis=1).argmax()
+                c = np.linalg.norm(x - x[a], axis=1).argmax()
+                d = np.linalg.norm(np.cross(x - x[a], x[c] - x[a]), axis=1).argmax()
+                e = abs((x - x[a]) @ np.cross(x[c] - x[a], x[d] - x[a])).argmax()
+                for n in q[[a, c, d, e]]:
+                    out[i + 3 * n : i + 3 * n + 3] = k
+        return out
+
+    def solve(self, f, most=60):
         """Linear elastic with one-sided contact. Contact only pushes: a bond between two materials is never assumed."""
         free = ~self.fixed
         E = max(b.E for b in self.bodies)
         h = min(b.h for b in self.bodies)
-        soft = sp.diags(np.full(self.size, 1e-7 * E * h))  # keeps a loose part from flying off
+        soft = sp.diags(self.tethers(1e-6 * E * h))
         built = [(c, c.build(self.start, self.size)) for c in self.pairs]
         built = [(c, b) for c, b in built if b is not None]
         K0 = self.K + soft
+        if self.guides:
+            i, j, x = (np.concatenate(y) for y in zip(*self.guides))
+            K0 = (K0 + sp.csr_matrix((x, (i, j)), K0.shape)).tocsr()
         if not built:
             S = fe.Solver(K0[free][:, free])
             u = np.zeros(self.size)
@@ -208,36 +269,83 @@ class Scene:
         gap = np.concatenate([b[1] for _, b in built])
         gap = np.maximum(gap, 0)  # an intended press is handled by the snap check
         area = np.concatenate([b[2] for _, b in built])
-        tie = np.concatenate([np.full(len(b[1]), c.tie) for c, b in built])
-        kp = 30 * E / h * area
-        on = tie | (gap < gap.min() + 0.05)
-        u = np.zeros(self.size)
-        settled = False
+        tie = np.concatenate([c.tied(b[3]) for c, b in built])
+        kp = 5 * E / h * area  # 1 MPa of pressure pushes the faces less than 1% of a cell into each other
+        g0 = np.where(tie, 0, gap)
+        # The energy of springs that only push is convex. Newton with an exact line search therefore always goes down.
+        A0, G = K0[free][:, free], G[:, free]
+        b, u = f[free], np.zeros(free.sum())
+        on, S, settled, solves = tie | (gap < gap.min() + 0.05), None, False, 0
         for step in range(most):
-            Ga = G[on]
-            A = K0 + Ga.T @ sp.diags(kp[on]) @ Ga
-            S = fe.Solver(A[free][:, free])
-            u = np.zeros(self.size)
-            u[free] = S((f - Ga.T @ (kp[on] * np.where(tie[on], 0, gap[on])))[free])
-            S.free()
-            new = tie | (gap + G @ u < 0)
-            change = (new != on).sum()
-            if change <= max(1, 0.01 * on.sum()):
+            c = g0 + G @ u
+            if step:
+                on = tie | (c < 0)
+            press = np.where(on, kp * c, 0)
+            r = b - A0 @ u - G.T @ press
+            Gn = sp.diags(np.sqrt(kp * on)) @ G
+            A = lambda x, Gn=Gn: A0 @ x + Gn.T @ (Gn @ x)
+            if step and np.linalg.norm(r) < 1e-4 * max(np.linalg.norm(b), np.linalg.norm(G.T @ press)):
                 settled = True
                 break
-            if step > 8:  # damp a set that jumps between two states
-                new = np.where(np.random.default_rng(step).random(len(new)) < 0.5, new, on)
-            on = new
-        press = np.where(on, kp * -(np.where(tie, 0, gap) + G @ u), 0)
+            d = None
+            moved = (on != made).sum() if S is not None else 0
+            if S is not None and moved < 0.04 * made.sum() + 10:  # the set changed at few places: the old factors still steer well
+                d, its = conjugate(A, r, S)
+                solves += its
+            if d is None:
+                if S is not None:
+                    S.free()
+                S, made = fe.Solver((A0 + Gn.T @ Gn).tocsr()), on
+                d = S(r)
+                solves += 1
+            Gd, dKd, slope0 = G @ d, d @ (A0 @ d), (b - A0 @ u) @ d
+            slope = lambda t, c=c, Gd=Gd, q=dKd, p=slope0: t * q - p + (np.where(tie | (c + t * Gd < 0), kp * (c + t * Gd), 0) @ Gd)
+            lo, hi = 0.0, 1.0
+            while slope(hi) < 0 and hi < 64:
+                lo, hi = hi, 2 * hi
+            for _ in range(40):
+                t = (lo + hi) / 2
+                lo, hi = (t, hi) if slope(t) < 0 else (lo, t)
+            u = u + hi * d
+            left = hi * (r @ d) / max(b @ u, 1e-12)  # energy won by this step
+            if DEBUG:
+                print("step", step, "left %.1e" % left, "changed", int(moved), "of", int(on.sum()), "u", abs(u).max(), flush=True)
+            if step and left < 1e-4:
+                settled = True
+                break
+        S.free()
+        full = np.zeros(self.size)
+        full[free] = u
+        press = np.maximum(-np.where(on, kp * (g0 + G @ u), 0), np.where(tie, -np.inf, 0))
+        u = full
+        self.pressed = np.vstack([b[3] for _, b in built])[press > 0.02 * press.max()] if press.max() > 0 else np.zeros((0, 3))
         out, i = [], 0
         for c, b in built:
             k = slice(i, i + len(b[1]))
             i += len(b[1])
             out.append({"a": c.a.part.id, "b": c.b.part.id, "push_n": float(np.maximum(press[k], 0).sum()), "force_n": (b[4] * press[k][:, None]).sum(0), "at": b[3][press[k] > 0].mean(0) if (press[k] > 0).any() else None})
-        return u, {"steps": step + 1, "settled": settled, "contacts": out}
+        return u, {"steps": step + 1, "solves": solves, "settled": settled, "contacts": out}
 
     def of(self, body, u):
         return u[self.start[body] : self.start[body] + 3 * body.nodes]
+
+
+def conjugate(A, r, S, tol=1e-8, most=25):
+    """Conjugate gradients with the factors of a similar matrix. None when these factors no longer fit."""
+    x, z = np.zeros_like(r), S(r)
+    p, rz, r0 = z, r @ z, np.linalg.norm(r)
+    r = r.copy()
+    for i in range(most):
+        Ap = A(p)
+        a = rz / (p @ Ap)
+        x += a * p
+        r -= a * Ap
+        if np.linalg.norm(r) < tol * r0:
+            return x, i + 1
+        z = S(r)
+        rz, old = r @ z, rz
+        p = z + rz / old * p
+    return None, most
 
 
 def green(mesh, u, q):

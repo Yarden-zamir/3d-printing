@@ -10,11 +10,16 @@ import fe
 from common import BOOK
 from solid import Body, index
 
+
 def friction(*mats):
     f = BOOK["friction"]
     if any(m and m.soft for m in mats):
         f = f["tpu"]
     return [f["low"], f["nominal"], f["high"]]
+
+
+class Apart(Exception):
+    """The two parts never meet on this way."""
 
 
 class Side:
@@ -25,10 +30,12 @@ class Side:
         self.part = part
         if self.rigid:
             return
-        self.body = B = body or Body(part, h)
+        self.body = B = body or Body(part, *(h[part.id] if isinstance(h, dict) else (h, True)))
         M = B.mesh
         w = M.node_area()
         k = np.flatnonzero((w > 0) & touch(M.P))
+        if not len(k):
+            raise Apart
         if len(k) > most:
             k = np.sort(np.random.default_rng(0).choice(k, most, replace=False))
         self.k, self.held = k, hold(M.P)
@@ -150,7 +157,7 @@ def ride(a, b, d, s, mu, points, back=False):
             for (p, cone), k in zip(points, (1, -1), strict=True):
                 if not len(p):
                     continue
-                me, other = side[k], side[-k]
+                other = side[-k]
                 q = p + k * x * d + give(k, own[k])  # where the point is now, seen by the other part at rest
                 W2 = None if other.rigid else spread_to(other, q)
                 u2 = give(-k, W2)
@@ -219,8 +226,12 @@ def stress_of(side, F, W, sign):
     s = B.nodal(fe.stress(B.mesh, B.C, u))
     m = B.part.material
     out = []
+    beyond = float(np.maximum(*index(s, B.up, m.s_xy[1], (m.s_z or m.s_xy)[1])[:2])[~side.held[: B.mesh.corners]].max())
+    limits = (m.s_xy, m.s_z or m.s_xy)
+    if m.soft and m.strain_xy:  # a snap forces a movement, not a load: rubber breaks at a strain, long after the straight part of its curve
+        limits = [[e[1] * x / 100 for x in y] for e, y in ((m.e_xy, m.strain_xy), (m.e_z or m.e_xy, m.strain_z or m.strain_xy))]
     for q in range(3):
-        along, across, *_ = index(s, B.up, m.s_xy[q], (m.s_z or m.s_xy)[q])
+        along, across, *_ = index(s, B.up, limits[0][q], limits[1][q])
         share = np.maximum(along, across)
         # The point under a push is a local dent, not a break.
         near = np.zeros(len(share), bool)
@@ -231,7 +242,7 @@ def stress_of(side, F, W, sign):
         ok = ~near & ~held
         k = np.flatnonzero(ok)[share[ok].argmax()]
         out.append((float(share[k]), B.mesh.P[k], "across layers" if across[k] > along[k] else "along layers"))
-    return {"share_low_mid_high_strength": [o[0] for o in out], "at": out[1][1], "kind": out[1][2], "u": u}
+    return {"share_low_mid_high_strength": [o[0] for o in out], "at": out[1][1], "kind": out[1][2], "judged_by": "strain" if m.soft else "stress", "stress_over_strength": beyond, "u": u}
 
 
 def meet(points, other, d, s, most=700):
@@ -273,7 +284,11 @@ def snap(a, b, d, length, h, hold_a=None, hold_b=None, steps=40, sides=None):
 
         return f
 
-    A, B = sides or (Side(a, h, hold_a or far(a, b), touch(a, b, 1)), Side(b, h, hold_b or far(b, a), touch(b, a, -1)))
+    nothing = {"press_mm": 0.0, "pull_out": None, "push_in": None}, None, size
+    try:
+        A, B = sides or (Side(a, h, hold_a or far(a, b), touch(a, b, 1)), Side(b, h, hold_b or far(b, a), touch(b, a, -1)))
+    except Apart:
+        return nothing
     lo = np.maximum(a.mesh.bounds[0] - 1 + np.minimum(0, length * d), b.mesh.bounds[0] - 1)
     hi = np.minimum(a.mesh.bounds[1] + 1 + np.maximum(0, length * d), b.mesh.bounds[1] + 1)
     lo_a = np.maximum(a.mesh.bounds[0], b.mesh.bounds[0] - np.maximum(0, length * d)) - 0.5
@@ -283,7 +298,7 @@ def snap(a, b, d, length, h, hold_a=None, hold_b=None, steps=40, sides=None):
     points = tuple(meet(p, o, d * k, s) for p, o, k in ((points[0], b, 1), (points[1], a, -1)))
     deep = max([o.field.depth(p + k * x * d).max() for x in s for (p, _), o, k in ((points[0], b, 1), (points[1], a, -1)) if len(p)] or [0])
     if deep < 0.01:
-        return {"press_mm": 0.0, "pull_out": None, "push_in": None}, (A, B), size
+        return nothing
     mus = friction(a.material, b.material)
     es = [m.material.e_xy for m in (a, b) if m.material and not m.material.rigid]
     ratio = [min(e[0] / e[1] for e in es), 1, max(e[2] / e[1] for e in es)]
@@ -298,7 +313,7 @@ def snap(a, b, d, length, h, hold_a=None, hold_b=None, steps=40, sides=None):
         out[name] = {"low": float(rows[0].max()), "nominal": float(rows[1].max()), "high": float(rows[2].max()), "curve": rows[1]}
         if mid:
             _, F, WA, WB = mid
-            out[name]["stress"] = {k: {q: r[q] for q in ("share_low_mid_high_strength", "at", "kind")} for k, r in ((a.id, stress_of(A, F, WA, 1)), (b.id, stress_of(B, F, WB, -1))) if r}
+            out[name]["stress"] = {k: {q: r[q] for q in ("share_low_mid_high_strength", "at", "kind", "judged_by", "stress_over_strength")} for k, r in ((a.id, stress_of(A, F, WA, 1)), (b.id, stress_of(B, F, WB, -1))) if r}
     return out, (A, B), size
 
 

@@ -30,10 +30,13 @@ def use(book, m):
             v = triple(q, d)
             if v:
                 out[f"{name}_{d}_{'pct' if name == 'elongation' else 'mpa'}"] = v
+    soft = rows(wide, "stress_at_20pct", "xy")
+    if soft:
+        out["secant_20pct_mpa"] = [round(f(a / 0.2 for a, _ in soft), 3) for f in (min, median, max)]
     out["modulus_kind"] = "tensile" if rows(own, "tensile_modulus", "xy") else "bending"
     # No range-only source gives the z direction: widen z by the same share as xy.
     xy, z = out["modulus_xy_mpa"], out["modulus_z_mpa"]
-    if xy and z and m.get("range_only_sources"):
+    if xy and z and rows(near, "tensile_modulus", "xy"):
         z[0], z[2] = round(min(z[0], z[1] * xy[0] / xy[1]), 3), round(max(z[2], z[1] * xy[2] / xy[1]), 3)
     return {k: v for k, v in out.items() if v}
 

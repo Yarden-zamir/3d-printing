@@ -8,7 +8,7 @@ import { withSlot } from '../slots.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 process.exitCode = await withSlot(() => new Promise(done => {
-  const child = spawn('uv', ['run', '--project', here, '--locked', 'python', `${here}/bench.py`, ...process.argv.slice(2)], { stdio: 'inherit', env: { UV_LINK_MODE: 'copy', PYTHONUTF8: '1', ...process.env } });
+  const child = spawn('uv', ['run', '--project', here, '--locked', 'python', `${here}/bench.py`, ...process.argv.slice(2)], { stdio: 'inherit', env: { UV_LINK_MODE: 'copy', PYTHONUTF8: '1', LAB_OWNER: String(process.pid), ...process.env } });
   child.on('error', e => { console.error(e.message); done(127); });
   child.on('exit', code => done(code ?? 1));
 }));

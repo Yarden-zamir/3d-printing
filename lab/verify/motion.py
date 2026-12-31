@@ -5,7 +5,7 @@ from scipy.spatial import ConvexHull
 from trimesh.transformations import rotation_matrix
 
 from common import BOOK
-from fit import MOVES, Mover, escape
+from fit import MOVES, Mover, apart, escape
 
 HIT = 0.03  # mm
 
@@ -159,14 +159,16 @@ def run(v, rep, full=False):
         if blocked:
             at = pa if known and need(lo, a) and pa is not None else pb
             rep.problem(85, "motion.range", j["id"], f"moves {a:.1f} to {b:.1f}{unit}, declared {lo:g} to {hi:g}{unit}" if known else f"the joint is pressed {rest:.2f} mm at rest", "Take material off at the marked point, or lower the declared range.", at, max(abs(lo) - abs(a), abs(hi) - abs(b)) if known else rest)
-        if out < 0.1:
+        row["comes_off"] = apart(j)
+        if out < 0.1 and not apart(j):
             rep.problem(65, "motion.release", j["id"], f"the joint comes apart with {out:.2f} mm of press", "Close the opening or add a lip of 0.4 mm or more.", j.get("origin"), out)
     if joints:
         bad = [r for r in rows if r["blocked"]]
         short = min((min(abs(r["real"][0]) - abs(r["declared"][0]), abs(r["real"][1]) - abs(r["declared"][1])) for r in rows if r["declared"]), default=None)
         rep.check("motion.range", "fail" if bad else "pass" if rows else "unknown", short, 0, "° or mm", f"Each joint is moved in steps of {step} from rest until a point is {HIT} mm deep in another part. The value is the least room past the declared range.", "One joint at a time. Rigid parts.", joints=rows)
-        loose = [r for r in rows if r["press_to_come_out_mm"] < 0.1]
-        rep.check("motion.release", "warn" if loose else "pass" if rows else "unknown", min((r["press_to_come_out_mm"] for r in rows), default=None), 0.1, "mm", "Least press on a way out of the joint, straight" + (" or with turns, at rest and at both ends of the range" if full else ", at rest"), "Parts shift without rotation. A joint that opens by a turn while it is pulled is not found.", joints=[r["joint"] for r in loose])
+        hold = [r for r in rows if not r["comes_off"]]  # a part that you put on by hand may come off
+        loose = [r for r in hold if r["press_to_come_out_mm"] < 0.1]
+        rep.check("motion.release", "warn" if loose else "pass" if hold else "unknown", min((r["press_to_come_out_mm"] for r in hold), default=None), 0.1, "mm", "Least press on a way out of the joint, straight" + (" or with turns, at rest and at both ends of the range" if full else ", at rest"), "Parts shift without rotation. A joint that opens by a turn while it is pulled is not found. Joints with `print_in_place: false` are not judged here: fit.assembly tests that they go together.", joints=[r["joint"] for r in loose])
         chain(v, rep, joints, group, good, {r["joint"]: r for r in rows}, full)
     else:
         rep.check("motion.range", "unknown", method="No moving joint is declared.")

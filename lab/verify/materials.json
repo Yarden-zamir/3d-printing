@@ -7,7 +7,8 @@
   "Every value is for a short load at room temperature. Wet, warm or long loaded parts are weaker and softer. No source here gives those values, so they are not estimated.",
   "There is no bond strength between PETG and TPU: no source gives one. Take it as zero.",
   "Find a filament by `names` (lower case) or `filament_ids` (Bambu).",
-  "`range_only_sources` are not this filament. They widen the range and never set the nominal."
+  "`range_only_sources` are not this filament. They widen the range and never set the nominal.",
+  "`secant_20pct_mpa` = stress at 20% strain divided by 0.2, from moulded TPU of close hardness. Take it in place of the modulus when a soft part stretches by more than about 5%: the curve bends early, and the modulus then gives far too much force."
  ],
  "materials": {
   "petg-esun-hs": {
@@ -211,7 +212,8 @@
      "specimen": "injection moulded, another maker, close hardness",
      "conditioning": "maker's standard, about 23 °C",
      "tests": [
-      {"quantity": "tensile_modulus", "direction": "xy", "mean": 260, "spread": null, "unit": "MPa", "standard": "ISO 527-2"}
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 260, "spread": null, "unit": "MPa", "standard": "ISO 527-2"},
+      {"quantity": "stress_at_20pct", "direction": "xy", "mean": 17, "spread": null, "unit": "MPa", "standard": "DIN 53504-S2"}
      ]
     },
     {
@@ -220,7 +222,8 @@
      "specimen": "injection moulded, another maker, close hardness",
      "conditioning": "maker's standard, about 23 °C",
      "tests": [
-      {"quantity": "tensile_modulus", "direction": "xy", "mean": 560, "spread": null, "unit": "MPa", "standard": "ISO 527-2"}
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 560, "spread": null, "unit": "MPa", "standard": "ISO 527-2"},
+      {"quantity": "stress_at_20pct", "direction": "xy", "mean": 25, "spread": null, "unit": "MPa", "standard": "DIN 53504-S2"}
      ]
     }
    ],
@@ -231,6 +234,7 @@
     "modulus_z_mpa": [131.092, 600, 600.5],
     "strength_z_mpa": [10.7, 11.2, 11.7],
     "elongation_z_pct": [31, 31, 31],
+    "secant_20pct_mpa": [85.0, 105.0, 125.0],
     "modulus_kind": "tensile"
    }
   },
@@ -264,8 +268,29 @@
     "modulus_z_mpa": [53, 56, 59],
     "strength_z_mpa": [5.9, 6.4, 6.9],
     "elongation_z_pct": [63.9, 82.3, 100.7],
+    "secant_20pct_mpa": [25.0, 27.5, 30.0],
     "modulus_kind": "tensile"
-   }
+   },
+   "range_only_sources": [
+    {
+     "name": "BASF Elastollan 1190A, Shore 92A",
+     "url": "https://download.basf.com/p1/8a8082587fd4b608017fd6411cdd6d63/en/",
+     "specimen": "injection moulded, another maker, close hardness",
+     "conditioning": "maker's standard, about 23 °C",
+     "tests": [
+      {"quantity": "stress_at_20pct", "direction": "xy", "mean": 5, "spread": null, "unit": "MPa", "standard": "DIN 53504-S2"}
+     ]
+    },
+    {
+     "name": "BASF Elastollan 1195A, Shore 96A",
+     "url": "https://download.basf.com/p1/8a8082587fd4b608017fd6411cdd6d63/en/",
+     "specimen": "injection moulded, another maker, close hardness",
+     "conditioning": "maker's standard, about 23 °C",
+     "tests": [
+      {"quantity": "stress_at_20pct", "direction": "xy", "mean": 6, "spread": null, "unit": "MPa", "standard": "DIN 53504-S2"}
+     ]
+    }
+   ]
   },
   "tpu-95a-hf": {
    "label": "Bambu TPU 95A HF",
@@ -298,8 +323,29 @@
     "modulus_z_mpa": [6.8, 7.4, 8.0],
     "strength_z_mpa": [21.7, 22.3, 22.9],
     "elongation_z_pct": [480, 480, 480],
+    "secant_20pct_mpa": [25.0, 27.5, 30.0],
     "modulus_kind": "tensile"
-   }
+   },
+   "range_only_sources": [
+    {
+     "name": "BASF Elastollan 1190A, Shore 92A",
+     "url": "https://download.basf.com/p1/8a8082587fd4b608017fd6411cdd6d63/en/",
+     "specimen": "injection moulded, another maker, close hardness",
+     "conditioning": "maker's standard, about 23 °C",
+     "tests": [
+      {"quantity": "stress_at_20pct", "direction": "xy", "mean": 5, "spread": null, "unit": "MPa", "standard": "DIN 53504-S2"}
+     ]
+    },
+    {
+     "name": "BASF Elastollan 1195A, Shore 96A",
+     "url": "https://download.basf.com/p1/8a8082587fd4b608017fd6411cdd6d63/en/",
+     "specimen": "injection moulded, another maker, close hardness",
+     "conditioning": "maker's standard, about 23 °C",
+     "tests": [
+      {"quantity": "stress_at_20pct", "direction": "xy", "mean": 6, "spread": null, "unit": "MPa", "standard": "DIN 53504-S2"}
+     ]
+    }
+   ]
   },
   "tpu": {
    "label": "TPU, kind not named",
@@ -315,9 +361,10 @@
     "modulus_xy_mpa": [9.1, 67, 1190.4],
     "strength_xy_mpa": [21.6, 23.7, 28.1],
     "elongation_xy_pct": [560, 650, 650],
-    "modulus_z_mpa": [6.8, 56, 600.5],
+    "modulus_z_mpa": [6.8, 56, 994.961],
     "strength_z_mpa": [5.9, 11.2, 22.9],
     "elongation_z_pct": [31, 82.3, 480],
+    "secant_20pct_mpa": [25.0, 30.0, 125.0],
     "modulus_kind": "tensile"
    }
   },

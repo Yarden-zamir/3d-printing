@@ -6,7 +6,7 @@ import random
 import re
 import subprocess
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
 
@@ -16,7 +16,8 @@ THREADS = 4
 def share_machine():
     """Other agents work here too: four processors and a low priority. Must run before numpy, Open3D and the solver start."""
     for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_NUM_THREADS"):
-        os.environ.setdefault(k, str(THREADS))
+        # The solver uses MKL. numpy only sees small matrices here, and more threads make it up to 20 times slower.
+        os.environ.setdefault(k, "1" if k == "OPENBLAS_NUM_THREADS" else str(THREADS))
     if os.name == "nt" and (os.cpu_count() or 1) > THREADS:
         import ctypes
 
@@ -27,6 +28,26 @@ def share_machine():
         me, block = k32.GetCurrentProcess(), random.randrange((os.cpu_count() or THREADS) // THREADS)
         k32.SetProcessAffinityMask(me, ((1 << THREADS) - 1) << (block * THREADS))
         k32.SetPriorityClass(me, 0x4000)  # below normal
+        end_together(k32, me)
+
+
+def end_together(k32, me):
+    """Child processes end with this one, and this one ends with the command that started it. So no work goes on without its slot."""
+    import ctypes
+    import threading
+
+    P, D = ctypes.c_void_p, ctypes.c_uint32
+    k32.CreateJobObjectW.restype, k32.OpenProcess.restype = P, P
+    k32.SetInformationJobObject.argtypes, k32.AssignProcessToJobObject.argtypes = [P, ctypes.c_int, P, D], [P, P]
+    k32.WaitForSingleObject.argtypes, k32.OpenProcess.argtypes = [P, D], [D, ctypes.c_int, D]
+    job = k32.CreateJobObjectW(None, None)
+    limits = (ctypes.c_uint64 * 18)()  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION, 144 bytes
+    ctypes.cast(ctypes.addressof(limits) + 16, ctypes.POINTER(D))[0] = 0x2000  # kill on close
+    k32.SetInformationJobObject(job, 9, limits, 144)
+    k32.AssignProcessToJobObject(job, me)
+    owner = k32.OpenProcess(0x100000, 0, int(os.environ.get("LAB_OWNER", 0))) if os.environ.get("LAB_OWNER") else None
+    if owner:
+        threading.Thread(target=lambda: (k32.WaitForSingleObject(owner, 0xFFFFFFFF), os._exit(3)), daemon=True).start()
 
 
 share_machine()
@@ -72,10 +93,19 @@ class Material:
     strain_xy: tuple | None = None
     strain_z: tuple | None = None
     bend_z: tuple | None = None
+    secant: tuple | None = None
+
+    def stretched(self):
+        """The same material for strains far over 5%: softer, from the stress at 20% stretch."""
+        if not self.secant:
+            return self
+        xy = self.secant
+        z = (self.e_z or self.e_xy)[1] / self.e_xy[1]
+        return replace(self, e_xy=xy, e_z=tuple(z * e for e in xy))
     sources: tuple = ()
 
 
-USE = {"e_xy": "modulus_xy_mpa", "e_z": "modulus_z_mpa", "s_xy": "strength_xy_mpa", "s_z": "strength_z_mpa", "strain_xy": "elongation_xy_pct", "strain_z": "elongation_z_pct", "bend_z": "flexural_strength_z_mpa"}
+USE = {"e_xy": "modulus_xy_mpa", "e_z": "modulus_z_mpa", "s_xy": "strength_xy_mpa", "s_z": "strength_z_mpa", "strain_xy": "elongation_xy_pct", "strain_z": "elongation_z_pct", "bend_z": "flexural_strength_z_mpa", "secant": "secant_20pct_mpa"}
 
 
 def material(name):
@@ -142,6 +172,22 @@ class Part:
     @cached_property
     def field(self):
         return Field(self.mesh)
+
+    @cached_property
+    def wall(self):
+        """Typical thin wall: a tenth of the surface has less behind it."""
+        p, n, _ = self.samples(3000)
+        t, _, m = self.field.rays(p - n * 1e-3, -n)
+        t = t[np.isfinite(t) & ((m * n).sum(1) < -0.8)]
+        return float(np.percentile(t, 10)) if len(t) else float(self.mesh.extents.min())
+
+    def lattice(self, h):
+        import fe
+
+        got = self.__dict__.setdefault("_lattice", {})
+        if h not in got:
+            got[h] = fe.stuff(self.field, self.mesh.bounds, h)
+        return got[h]
 
     @property
     def good(self):
