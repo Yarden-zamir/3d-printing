@@ -4,10 +4,11 @@ import os
 
 import numpy as np
 import scipy.sparse as sp
+import trimesh
 from scipy.spatial import cKDTree
 
 import fe
-from common import BOOK, LAYER, LINE, WALLS
+from common import BOOK, LAYER, LINE, WALLS, Field
 
 DEBUG = bool(os.environ.get("BENCH_DEBUG"))
 SKIN = WALLS * LINE
@@ -52,6 +53,12 @@ class Body:
             self.scale = 1 - deep * (1 - soft)
             self.weak = np.where(deep > 0.5, soft / rho ** BOOK["infill"]["strength_exponent"], 1.0)
         self.C = fe.layered(self.E, self.Ez, self.nu, self.up)
+
+    def filled(self, points):
+        """Which places on the true surface lie deep in the mesh: a notch or hole that the elements are too big for."""
+        M = self.mesh
+        skin = Field(trimesh.Trimesh(M.P[: M.corners], M.tri[:, :3], process=False))
+        return skin(points) < -max(0.12 * self.h, 0.1)
 
     @property
     def nodes(self):
@@ -216,12 +223,28 @@ class Scene:
             f[self.start[body] + np.asarray(nodes) * 3 + a] += w * force[a]
         return f
 
+    def tethers(self, k):
+        """Four weak springs on each part that nothing holds, or the equations have no answer while it is out of contact."""
+        out = np.zeros(self.size)
+        for b in self.bodies:
+            i = self.start[b]
+            if self.fixed[i : i + 3 * b.nodes].any():
+                continue
+            P = b.mesh.P
+            a = np.linalg.norm(P - P.mean(0), axis=1).argmax()
+            c = np.linalg.norm(P - P[a], axis=1).argmax()
+            d = np.linalg.norm(np.cross(P - P[a], P[c] - P[a]), axis=1).argmax()
+            e = abs((P - P[a]) @ np.cross(P[c] - P[a], P[d] - P[a])).argmax()
+            for n in (a, c, d, e):
+                out[i + 3 * n : i + 3 * n + 3] = k
+        return out
+
     def solve(self, f, most=60):
         """Linear elastic with one-sided contact. Contact only pushes: a bond between two materials is never assumed."""
         free = ~self.fixed
         E = max(b.E for b in self.bodies)
         h = min(b.h for b in self.bodies)
-        soft = sp.diags(np.full(self.size, 1e-7 * E * h))  # keeps a loose part from flying off
+        soft = sp.diags(self.tethers(1e-6 * E * h))
         built = [(c, c.build(self.start, self.size)) for c in self.pairs]
         built = [(c, b) for c, b in built if b is not None]
         K0 = self.K + soft

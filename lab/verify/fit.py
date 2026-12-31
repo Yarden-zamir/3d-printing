@@ -44,12 +44,12 @@ class Zone:
         hi = np.minimum(A.mesh.bounds[1], B.mesh.bounds[1]) + reach
         P, Q, G, D = [], [], [], []
         for X, Y, s in ((A, B, 1), (B, A, -1)):
-            p, _ = cloud(X, (lo, hi), n)
+            p, own = cloud(X, (lo, hi), n)
             if not len(p):
                 continue
             d = Y.field(p)
             k = d < reach
-            p, d = p[k], d[k]
+            p, d, own = p[k], d[k], own[k]
             if not len(p):
                 continue
             q, f = Y.field.closest(p)
@@ -57,6 +57,9 @@ class Zone:
             L = np.linalg.norm(g, axis=1)
             face = Y.mesh.face_normals[f]
             g = np.where(L[:, None] > 0.02, g / np.maximum(L, 1e-9)[:, None] * np.sign(d)[:, None], face)
+            # Where the parts touch, only faces that look at each other count. An edge that lies on a face gives no direction.
+            k = (L > 0.02) | ((own * face).sum(1) < -0.8)
+            p, q, g, d = p[k], q[k], g[k], d[k]
             P.append(p if s > 0 else q)
             Q.append(q if s > 0 else p)
             G.append(s * g)

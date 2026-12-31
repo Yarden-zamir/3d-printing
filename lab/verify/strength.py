@@ -173,23 +173,23 @@ def judge(S, by, u, loaded):
         U = S.of(b, u)
         s = fe.stress(b.mesh, b.C, U)
         s = b.nodal(s * np.maximum(b.weak, 1e-6)[..., None])
-        m = b.part.material
+        m, near = b.part.material, min(b.h, b.part.wall)
         P = b.mesh.P[: b.mesh.corners]
         fixed = S.fixed[S.start[b] : S.start[b] + 3 * b.mesh.corners : 3]
         skip = fixed.copy()
         if fixed.any():
             from scipy.spatial import cKDTree
 
-            skip |= cKDTree(P[fixed]).query(P)[0] < 1.2 * b.h
+            skip |= cKDTree(P[fixed]).query(P)[0] < 1.2 * near
         if loaded[0] is b:
             q = b.mesh.P[loaded[1]]
             from scipy.spatial import cKDTree
 
-            skip |= cKDTree(q).query(P)[0] < 0.6 * b.h
+            skip |= cKDTree(q).query(P)[0] < 0.6 * near
         if len(S.pressed):
             from scipy.spatial import cKDTree
 
-            skip |= cKDTree(S.pressed).query(P)[0] < 0.8 * b.h
+            skip |= cKDTree(S.pressed).query(P)[0] < 0.8 * near
         if skip.all():
             skip[:] = False
         along, across, mises, pull = index(s, b.up, m.s_xy[1], (m.s_z or m.s_xy)[1])
@@ -286,9 +286,31 @@ def prepare(v, rep, load, full):
     return (load, ids, [h for h in held if h[1] in ids]), None
 
 
-def solved(v, ids, load, held, nodes, scale):
-    got = scene(v, ids, sizes([v.parts[k] for k in ids], nodes, scale), load, held)
+def solved(v, ids, load, held, nodes, scale, fits=()):
+    """`fits`: parts whose small notches the lattice filled in. They take the mesher that follows the surface."""
+    h = sizes([v.parts[k] for k in ids], nodes, scale)
+    for k in fits:
+        h[k] = (float(1.3 * min(h[k][0], v.parts[k].wall)), False)
+    got = scene(v, ids, h, load, held)
     return got and (got, judge(got[0], got[1], got[2], got[4]))
+
+
+def smoothed(by, r):
+    """Parts where the mesh filled a notch in a place that carries stress: up to 3 times that stress may stand there."""
+    out, top = {}, max(x["share"] for x in r.values())
+    for k, b in by.items():
+        p, _, _ = b.part.samples(8000)
+        p = p[b.filled(p)]
+        if not len(p):
+            continue
+        from scipy.spatial import cKDTree
+
+        x = r[k]
+        d, i = cKDTree(x["nodes"]).query(p)
+        s = np.where(x["skip"][i], 0, x["shares"][i])
+        if 3 * s.max() > top:
+            out[k] = {"at": p[s.argmax()], "points": int((3 * s > top).sum())}
+    return out
 
 
 def least(run):
@@ -306,7 +328,9 @@ def statics(v, rep, loads, full):
             rows.append({"load": load.get("why") or load["id"], "status": "unknown", "why": why or "nothing holds these parts: declare supports"})
     # Two element sizes: the change between them belongs to the result. The quick set does it for the worst load only.
     for job in todo if full else sorted(todo, key=lambda j: least(j[4][0]))[:1]:
-        job[4].append(solved(v, job[2], job[1], job[3], NODES[full], 1.0))
+        (_, by, *_), r = job[4][0]
+        lost = smoothed(by, r)
+        job[4].append(solved(v, job[2], job[1], job[3], NODES[full], 1.0, lost))
     for name, load, ids, held, runs in todo:
         parts = [v.parts[k] for k in ids]
         (S, by, u, info, loaded), r = runs[-1]
@@ -316,15 +340,16 @@ def statics(v, rep, loads, full):
         bend0 = max(x["bend_mm"] for x in runs[0][1].values())
         fly = max(x["move_mm"] for x in r.values()) > 0.3 * min(np.linalg.norm(p.mesh.extents) for p in parts)
         two = len(runs) > 1
+        lost = smoothed(by, r)
         change = w["share"] / max(coarse["share"], 1e-9) - 1 if two else None
         row = {"load": name, "force_n": load["force_n"], "part": k, "factor_low_mid_high": w["factor"], "at": w["at"], "kind": w["kind"], "stress_mpa": w["stress_mpa"], "strain_pct": w["strain_pct"], "bend_mm": bend,
-               "mesh": {"sizes_mm": [coarse["h"], w["h"]] if two else [w["h"]], "stress_change": change, "bend_change": bend / max(bend0, 1e-9) - 1 if two else None, "volume_error": w["volume_error"], "sharp_corner": bool(change > 0.15) if two else None},
+               "mesh": {"sizes_mm": [coarse["h"], w["h"]] if two else [w["h"]], "stress_change": change, "bend_change": bend / max(bend0, 1e-9) - 1 if two else None, "volume_error": w["volume_error"], "sharp_corner": bool(change > 0.15) if two else None, "filled_notches": lost or None},
                "parts": {a: {"factor": x["factor"][1], "bend_mm": x["bend_mm"], "move_mm": x["move_mm"], "at": x["at"]} for a, x in r.items()}, "contact": info["contacts"], "contact_settled": info["settled"], "print_direction": turns(w, v.parts[k])}
         if fly:
             row["status"], row["why"] = "unknown", "a part is not held: it slides or swings free. Declare supports or a mate."
         else:
             row["status"] = "fail" if w["factor"][0] < 1 else "warn" if w["factor"][0] < ENOUGH or w["strain_pct"] > 10 else "pass"
-        if not info["settled"] and row["status"] == "pass":
+        if (not info["settled"] or lost) and row["status"] == "pass":
             row["status"] = "warn"
         if full and not fly:
             row.update(extras(v, ids, sizes(parts, NODES[False]), load, held, k, w))
@@ -371,6 +396,11 @@ def extras(v, ids, h, load, held, k, w):
     return out
 
 
+def escape_gap(v, a, b):
+    """The partner of a snap is the part that holds it: the one with the most press on its way out."""
+    return -escape(v, frozenset([a]), frozenset([b]), 0)[0]
+
+
 def snaps(v, rep, full):
     """Press fits and snaps: the declared mates, and the parts that only come off with some press."""
     todo = []
@@ -386,7 +416,7 @@ def snaps(v, rep, full):
                 near = o.get("from") or [x if y == a else y for x, y in near_pairs(v, 0.3) if a in (x, y)]
                 near = [k for k in near if k in v.printed]
                 if near:
-                    todo.append((a, near[0], None, None))
+                    todo.append((a, min(near, key=lambda k: escape_gap(v, a, k)), None, None))
         if todo:
             rep.assume("Snaps are not declared. Parts that need a press to come off are tested as snaps: " + ", ".join(f"{a} on {b}" for a, b, _, _ in todo) + ".")
     if not todo:
@@ -402,7 +432,7 @@ def snaps(v, rep, full):
         d = np.asarray(d, float) / np.linalg.norm(d)
         length = travel or min(12.0, float(np.linalg.norm(path[-1])))
         soft = [p for p in (A, B) if not p.material.rigid]
-        h = max(0.7, cell(soft, 45000 if full else 16000))
+        h = sizes(soft, 16000 if full else 8000)
         got, _, _ = sn.snap(A, B, d, length, h, steps=int(np.clip(length / 0.12, 20, 100 if full else 50)))
         if not got["pull_out"]:
             rows.append({"a": a, "b": b, "press_mm": got["press_mm"], "note": "nothing holds this pair along the way out"})
@@ -410,7 +440,7 @@ def snaps(v, rep, full):
         use = [x["share_low_mid_high_strength"] for w in ("push_in", "pull_out") for x in got[w].get("stress", {}).values()]
         share = max((x[0] for x in use), default=0)
         keep = {w: {k: got[w][k] for k in ("low", "nominal", "high", "curve", "stress") if k in got[w]} for w in ("push_in", "pull_out")}
-        rows.append({"a": a, "b": b, "way_out": d, "press_mm": got["press_mm"], "cell_mm": h, "friction": got["friction"], "travel_mm": got["travel_mm"], **keep, "strength_used": share})
+        rows.append({"a": a, "b": b, "way_out": d, "press_mm": got["press_mm"], "cell_mm": [x[0] for x in h.values()], "friction": got["friction"], "travel_mm": got["travel_mm"], **keep, "strength_used": share})
         if share > 1:
             rep.problem(65, "strength.snap", f"{a} / {b}", f"the snap uses up to {share:.0%} of the strength", "Make the springy arm longer or thinner, or lower the ridge.", A.mesh.bounds.mean(0), share - 1)
         if got["push_in"]["nominal"] > 60:

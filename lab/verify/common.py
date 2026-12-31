@@ -16,7 +16,8 @@ THREADS = 4
 def share_machine():
     """Other agents work here too: four processors and a low priority. Must run before numpy, Open3D and the solver start."""
     for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_NUM_THREADS"):
-        os.environ.setdefault(k, str(THREADS))
+        # The solver uses MKL. numpy only sees small matrices here, and more threads make it up to 20 times slower.
+        os.environ.setdefault(k, "1" if k == "OPENBLAS_NUM_THREADS" else str(THREADS))
     if os.name == "nt" and (os.cpu_count() or 1) > THREADS:
         import ctypes
 

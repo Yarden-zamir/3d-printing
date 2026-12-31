@@ -3,7 +3,21 @@ name = "print-verify"
 version = "0.1.0"
 description = "Virtual test bench for printed parts: mesh, fit, motion and strength"
 requires-python = "==3.12.*"
-dependencies = ["numpy", "scipy", "trimesh", "manifold3d", "shapely", "networkx", "rtree", "mapbox-earcut", "open3d", "pypardiso", "pytetwild", "pyvista"]
+dependencies = [
+    "numpy",
+    "scipy",
+    "trimesh",
+    "manifold3d",
+    "shapely",
+    "networkx",
+    "rtree",
+    "mapbox-earcut",
+    "open3d",
+    "pypardiso",
+    "pytetwild",
+    "pyvista",
+    "threadpoolctl>=3.8.0",
+]
 
 [dependency-groups]
 dev = ["pytest", "ruff"]
