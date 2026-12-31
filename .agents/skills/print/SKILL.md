@@ -25,7 +25,7 @@ Choose orientation, split and colors before you add detail. They fix strength, w
 3. Colors that share layers: only if Yarden wants that look after seeing the changes, grams and time. Mixed layers once cost 105 changes, 41 g and 5.4 h; separate parts of a similar toy cost 1 change, 0.25 g and 2.2 h.
 
 **Materials.** Read values by exact filament name, never by family.
-- "TPU for AMS" (loaded, red) is a tough plastic of about 1190 MPa, not rubber. For grip, a soft hinge or a bumper use a soft TPU such as 95A HF. It feeds from the outside spool, so it cannot alternate with PETG in one job.
+- "TPU for AMS" (loaded, red) is a tough plastic, not rubber. Its data sheet says 1190 MPa for dried, annealed bars; comparable moulded grades suggest as little as 260. Design a flexing part for that whole range, or measure a printed strip first. Values with sources: `lab/verify/materials.json`. For grip, a soft hinge or a bumper use a soft TPU such as 95A HF. It feeds from the outside spool, so it cannot alternate with PETG in one job.
 - PETG and TPU are not proven to bond. Hold them together with an undercut, a pin or a screw.
 - Black PETG needs a 75 °C plate and red TPU 35 °C. Do not mix them in a layer. If TPU stays on the plate for the PETG, it is heated again; use separate plates when its shape matters.
 
