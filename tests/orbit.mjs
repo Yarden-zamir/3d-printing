@@ -76,6 +76,7 @@ export async function testOrbit(browser, base, output) {
   const shot = (tag) => page.screenshot({ path: join(output, 'orbit-' + tag + '.png') });
   try {
     await page.goto(base + '/#models');
+    await page.locator(first).first().scrollIntoViewIfNeeded();
     await page.locator(first + '[data-frame="cover-0"]').waitFor();
     assert.equal(await page.locator('select').count(), 0);
     assert.equal(loaded.length, 0);

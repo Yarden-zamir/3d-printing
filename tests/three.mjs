@@ -62,6 +62,7 @@ export async function testThree(browser, base, output) {
   }
   try {
     await page.goto(base + '/#models');
+    await page.locator('[data-spin="daybreak"]').first().scrollIntoViewIfNeeded();
     await page.locator(card + '[data-frame="cover-0"]').waitFor();
     assert.deepEqual(loads(), []);
     assert.ok(!requests.includes('/viewer.js'));
@@ -184,6 +185,7 @@ export async function testThree(browser, base, output) {
       await route.continue();
     });
     await slow.goto(base + '/#models');
+    await slow.locator('[data-spin="daybreak"]').first().scrollIntoViewIfNeeded();
     await slow.locator(card + '[data-frame="cover-0"]').waitFor();
     const box = await slow.locator(card).boundingBox();
     const x = box.x + box.width * 0.3,
