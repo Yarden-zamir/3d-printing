@@ -277,6 +277,9 @@ function releaseStart(store, opts, channel) {
   return atomic(store, () => {
     fresh(channel);
     const m = checkpoint(store), pending = requireClaim(m, opts);
+    // The sender waits 180 s for a reply. "Not visible yet" proves nothing before that wait is over.
+    requireThat(Date.now() - Date.parse(pending.at) >= 240000,
+      'The printer may still act on this start. Wait four minutes after the send, then check again.');
     const unrelated = r => readyState(r) && /^(0|[1-9]\d*)$/.test(String(r.subtask_id)) &&
       String(r.subtask_id) !== pending.subtask && String(r.task_id) !== pending.subtask && r.subtask_name !== pending.title &&
       r.gcode_file?.split?.(/[\\/]/).at(-1) !== pending.file;

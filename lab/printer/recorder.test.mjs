@@ -202,3 +202,28 @@ test('official-format HMS and print codes stay distinct; unknown is not an inven
   assert.equal(lookup('ABCDABCD', list).cause, null);
   assert.throws(() => lookup('XYZ', list), /hex/);
 });
+
+test('after a gap, reports without an identity keep the job open but can never finish it', t => {
+  const begin = () => {
+    const s = fresh(t);
+    record(s, frame(baseline), instant(0), 'first');
+    record(s, frame({ gcode_state: 'RUNNING', subtask_id: '42', gcode_file: 'stand.3mf', total_layer_num: 267, layer_num: 1 }), instant(1), 'first');
+    record(s, frame({ bed_temper: 70 }), instant(2), 'second');
+    return { s, id: status(s).job };
+  };
+  for (const [next, expected, sameJob] of [
+    [[{ layer_num: 2 }, { gcode_state: 'FINISH', subtask_id: '42' }], 'finished', true],
+    [[{ gcode_file: 'stand.3mf' }, { gcode_state: 'FINISH' }], 'finished', true],
+    [[{ layer_num: 2 }, { gcode_state: 'FINISH' }], 'unknown', true],
+    [[{ layer_num: 2 }, { subtask_id: '43', layer_num: 3 }], 'unknown', false],
+    [[{ gcode_state: 'IDLE' }], 'unknown', true],
+  ]) {
+    const { s, id } = begin();
+    assert.ok(id);
+    assert.equal(s.job(id).status, 'printing');
+    next.forEach((p, i) => record(s, frame(p), instant(3 + i), 'second'));
+    assert.equal(s.job(id).status, expected, JSON.stringify(next));
+    assert.equal(s.job(id).ended_at, null);
+    if (!sameJob) assert.notEqual(status(s).job, id);
+  }
+});

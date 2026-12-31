@@ -239,6 +239,12 @@ test('release-start needs words, same claim, same pinned peer and fresh unrelate
     io.age = 33000;
     await assert.rejects(control(s, 'release-start', release, io), /fresh/);
     io.age = 0;
+    const sentAgo = ms => {
+      const m = s.get("SELECT meta FROM printer_state WHERE id='carl'").meta;
+      s.put('printer_state', { id: 'carl', meta: { ...m, pendingStart: { ...m.pendingStart, at: new Date(Date.now() - ms).toISOString() } } });
+    };
+    for (const ms of [0, 200000, -60000]) { sentAgo(ms); await assert.rejects(control(s, 'release-start', release, io), /four minutes/); }
+    sentAgo(241000);
     assert.equal((await control(s, 'release-start', release, io)).released, claim);
     assert.equal(status(s).pendingStart, null);
     assert.equal(s.get("SELECT data FROM events WHERE kind='start-release'").data.words, release.words);

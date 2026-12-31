@@ -139,11 +139,18 @@ export function record(store, frame, at, stream = null, watchPin = null) {
     // Compare against the last known identity even when the first deltas omit or clear it.
     const file = m.boundFile || m.report?.gcode_file;
     const layers = m.boundLayers ?? previous.layers;
-    const unidentified = lost && !(m.boundTask && task(p) === m.boundTask) && !(file && p.gcode_file === file);
+    // A partial report without any identity proves nothing. Wait for one that has it, but never let
+    // an ending in that interval finish the old job.
+    if (job && lost) m.unverified = true;
+    const same = (m.boundTask && task(p) === m.boundTask) || (file && p.gcode_file === file);
+    const identity = ['subtask_id', 'gcode_file', 'total_layer_num'].some(k => Object.hasOwn(p, k));
+    const unidentified = m.unverified && !same && (identity || ended);
+    const unverified = m.unverified;
+    if (same || unidentified || !job) m.unverified = false;
     const switched = unidentified || (m.boundTask && task(p) && m.boundTask !== task(p)) ||
       (m.gap && file && report.gcode_file && file !== report.gcode_file) ||
       (m.gap && layers && number(p.total_layer_num, 1) && layers !== +p.total_layer_num);
-    const restarted = lost && running && number(p.layer_num) != null && previous.layer > +p.layer_num + 1 &&
+    const restarted = unverified && running && number(p.layer_num) != null && previous.layer > +p.layer_num + 1 &&
       number(p.mc_percent) != null && previous.percent > +p.mc_percent;
     if (job && (switched || restarted || report.gcode_state === 'IDLE')) {
       emit('lost', 'No matching terminal report; outcome and end time unknown.', {}, 'warning');
