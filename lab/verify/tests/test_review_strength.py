@@ -126,11 +126,12 @@ def test_equal_buttons_are_tested_once(tmp_path):
 
 
 def test_hard_push_is_a_range(tmp_path):
-    rep, c = snap(tmp_path, {"cup": CUP, "plug": (rod(4.1, 4, (0, 0, 2)), {"material": "TPU for AMS"})})
-    push = [p for p in rep.problems if "thumb" in p["change"] or "thumb" in p["what"]]
-    p = c["detail"]["snaps"][0]["push_in"]
-    if p.get("high") is None or p["high"] > 60:
-        assert push and "risk" in push[0]["what"] and " to " in push[0]["what"]
+    """A deep press is a risk with its range. A gentle one stays quiet."""
+    soft = {"material": "TPU for AMS"}
+    push = lambda size, high: [p for p in snap(tmp_path, {"cup": CUP, "plug": (rod(size, high, (0, 0, 6 - high)), soft)})[0].problems if "hard push" in p["what"]]
+    hard = push(4.1, 3)
+    assert hard and all(x in hard[0]["what"] for x in ("risk", "at low friction", "at middle friction", "at high friction"))
+    assert not push(4.03, 1)
 
 
 def test_kit_passes_on_what_the_bench_needs(tmp_path):
@@ -153,3 +154,13 @@ def test_kit_passes_on_what_the_bench_needs(tmp_path):
     assert d["mates"][0] == {"a": "base", "b": "pad", "gap_mm": -0.1, "allowed_overlap_mm": 0.1, "clearance_mm": [-0.2, 0], "insert": [0, 0, 1], "travel_mm": 4}
     with pytest.raises(ValueError):
         a.support("nothing", (0, 0, 0))
+
+
+def test_push_does_not_depend_on_which_nodes_carry_it(tmp_path):
+    """A long contact once took 260 random nodes of many: another choice changed the force by a factor of two."""
+    plate = box(24, 9, 4) - box(18, 3, 6, (0, 0, 1.5))
+    v = version(tmp_path, {"plate": plate, "bar": (box(17, 3.1, 3, (0, 0, 1.5)), {"material": "TPU for AMS"})})
+    A, B = (v.parts[k] for k in ("bar", "plate"))
+    A = strength.replace(A, material=A.material.stretched())
+    got = [strength.sn.snap(A, B, np.array([0, 0, 1.0]), 3.0, strength.sizes([A, B], 4000), steps=10, most=n)[0]["push_in"]["low"] for n in (150, 400)]
+    assert got[0] > 1 and abs(got[0] / got[1] - 1) < 0.3, got  # fewer nodes dent more, so some change stays

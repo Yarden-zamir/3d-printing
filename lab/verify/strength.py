@@ -131,6 +131,31 @@ def grip(b, origin, d):
 
 
 def scene(v, ids, h, load, held, e="nominal", up=None, infill=None, bond=False):
+    """Solves one load. Loads on the same parts with the same hold share one scene, so only the first pays for the factors."""
+    key = repr([(k, h[k]) for k in ids]) + repr([[np.round(x, 6).tolist() if isinstance(x, np.ndarray) else x for x in q] for q in held]) + repr((e, up and {k: np.asarray(x).tolist() for k, x in up.items()}, infill, bond))
+    kept = v.__dict__.setdefault("_scene", {})
+    if key not in kept:
+        for old in kept.values():
+            old and old[0].free()
+        kept.clear()
+        kept[key] = held_scene(v, ids, h, held, e, up, infill, bond)
+    if not kept[key]:
+        return None
+    S, by = kept[key]
+    S.guides, S.hands = [], []
+    b = by[load["part"]]
+    q, w = grip(b, *load["grip"][1:]) if "grip" in load else b.near(np.asarray(load["at"], float), float(load.get("radius", 5)))
+    f = S.load(b, q, w, np.asarray(load["force_n"], float))
+    into = float(w[S.fixed[S.start[b] + 3 * q]].sum() / w.sum())
+    if "grip" in load:
+        S.guide(b, q, load["force_n"])
+    u, info = S.solve(f)
+    mid = (w @ b.mesh.P[q]) / w.sum()
+    info["patch"] = {"middle": mid, "radius_mm": float(np.linalg.norm(b.mesh.P[q] - mid, axis=1).max()), "area_mm2": float(w.sum()), "share_into_support": into}
+    return S, by, u, info, (b, q)
+
+
+def held_scene(v, ids, h, held, e, up, infill, bond):
     ties = screwed(v, ids)
     if bond:
         ties |= {frozenset((a, b)): True for a, b in combinations(ids, 2) if v.parts[a].material_name != v.parts[b].material_name}
@@ -154,18 +179,7 @@ def scene(v, ids, h, load, held, e="nominal", up=None, infill=None, bond=False):
         if len(q):
             S.hold(b, q)
             n += len(q)
-    if not n:
-        return None
-    b = by[load["part"]]
-    q, w = grip(b, *load["grip"][1:]) if "grip" in load else b.near(np.asarray(load["at"], float), float(load.get("radius", 5)))
-    f = S.load(b, q, w, np.asarray(load["force_n"], float))
-    into = float(w[S.fixed[S.start[b] + 3 * q]].sum() / w.sum())
-    if "grip" in load:
-        S.guide(b, q, load["force_n"])
-    u, info = S.solve(f)
-    mid = (w @ b.mesh.P[q]) / w.sum()
-    info["patch"] = {"middle": mid, "radius_mm": float(np.linalg.norm(b.mesh.P[q] - mid, axis=1).max()), "area_mm2": float(w.sum()), "share_into_support": into}
-    return S, by, u, info, (b, q)
+    return (S, by) if n else None
 
 
 def own_bend(P, U):

@@ -9,21 +9,28 @@ node lab/verify/run.mjs path/assembly.json --only fit       # mesh files next to
 node lab/verify/run.mjs defy-stand/simple-25 --assume lab/verify/assume/defy-stand.json
 ```
 
+It prints its progress and a time forecast to stderr, and the result as JSON to stdout. Exit code: 0 no check failed (read `status`, it can still be `warn` or `unknown`), 1 a check failed, 2 the bench itself could not run.
+
 The command takes one of the four heavy slots itself. Do not wrap it in `slots.mjs`. It keeps to four processors at low priority and ends its child processes when it ends. It needs Node and uv, nothing else. It never touches a printer.
 
 ## What you declare
 
-The bench tests what the version declares. Everything it had to assume is listed in the result under `assumptions`, and a check without its input is `unknown`, never a pass.
+The bench tests what the version declares. Everything it had to assume is listed in the result under `assumptions`, and a check without its input is `unknown`, never a pass. The `input` check comes first: units other than mm, a repeated part id, a joint with a zero axis or a name that does not exist is a `fail` that says what to correct.
+
+Without `loads` the bench tries its own: 30 N on each joint, straight and at 45° to both sides along the axis, because a slanted pull is often the worst one. Without joints it is 20 N down and 10 N sideways on the highest point. These can fail or warn, but they never pass, because nobody asked for them.
 
 | Field of `assembly` | Extra field | Meaning |
 | --- | --- | --- |
-| `parts[]` | `infill` 0 to 1, `print_up` [x,y,z] | Default 0.15 with 3 walls. Default direction is Z of the part as stored |
-| `mates[]` | `allowed_overlap_mm`, `clearance_mm` [min,max], `insert` [x,y,z], `travel_mm` | A press or snap, the gap you want, the way out and how far to follow it |
-| `loads[]` | `id`, `radius` | Force in N on a place. A load on a device goes to the printed part next to it |
-| `supports[]` | `part`, `at`, `radius`, `load` | What holds the part. Without it: the table and the feet |
+| `parts[]` | `infill` 0 to 1, `print_up` [x,y,z] | Default: `plan.infill`, or 0.15 with 3 walls. Default direction is Z of the part as stored. `mesh.roof` needs `print_up` |
+| `parts[]` | `context`, `scenery` | `context` is a real device: it has weight, touches and passes on loads. `scenery` is only for pictures, like a desk or a cable, and no check sees it |
+| `mates[]` | `allowed_overlap_mm`, `clearance_mm` [min,max], `insert` [x,y,z], `travel_mm` | A press or snap, the least and most gap that a real print may have, the way out and how far to follow it. A press is judged by force and strain, not as a peg that must be free |
+| `loads[]` | `id`, `radius` | Force in N on a place on the surface. More than `radius` (5 mm) away from it, the load is refused. `acts_on` in the result says where it really acts. A load on a device goes to the printed part next to it |
+| `supports[]` | `part`, `at`, `radius`, `load`, `rest` | What holds the part. `load` is the id of the one load it is for. `rest: true` only pushes, like the edge of a desk, so the part can still tip off it. Without `supports`: the table and the feet |
 | `joints[]` | `limits`, `print_in_place` | The range that the joint must reach. `false` means that you put it together after the print, so it must go on and may come off |
 
 `material` must be a name or filament id from [materials.json](materials.json). Give the exact filament: grades of TPU differ by more than 100 times in stiffness.
+
+`--assume file.json` adds such fields for one run, without changing the version. `assume/defy-stand.json` and `assume/poppy-g.json` hold the loads and settings behind the results in [PROOF.md](PROOF.md). The bench names the file when you test one of these versions without it.
 
 ## What you get
 
@@ -31,12 +38,15 @@ The bench tests what the version declares. Everything it had to assume is listed
 
 | Check | Answers |
 | --- | --- |
-| `mesh.closed` `size` `wall` `gap` `detail` | Can a slicer trust the file, and can a 0.4 mm nozzle make it? |
+| `input` | Can the assembly be read in one clear way? |
+| `mesh.closed` `size` `wall` `gap` `detail` `roof` | Can a slicer trust the file, can a 0.4 mm nozzle make it, and does a ceiling hang in the air? A bridge may span 10 mm, a ledge may stick out 1.5 mm |
 | `fit.overlap` `variation` `assembly` | Do parts share space, will real prints jam, and in which order do they go together? |
 | `motion.range` `release` `poses` `tip` | Does each joint reach its range, does it come apart, does it tip over? |
 | `strength.load` `snap` `drop` | Safety factor and bend, snap forces, and the weakest part in a fall (rank only) |
 
-`strength.load` has a factor as `[low, middle, high]` over the published material values. The status uses the low one: fail under 1, warn under 2. `mesh` in each load row shows two element sizes and how much the stress changed. `sharp_corner: true` means that the stress still rises there. Round the corner before you believe a number.
+`strength.load` has a factor as `[low, middle, high]` over the published material values. The status uses the low one: fail under 1, warn under 2. `kind` tells whether layers pull apart or slide over each other. `directions` lists the other pulls on the same joint. `mesh` in each load row shows two element sizes and how much the stress changed. `sharp_corner: true` means that the stress still rises there. Round the corner before you believe a number.
+
+An `unknown` has a `reason`: `missing` (declare more), `does_not_apply` (nothing to test, it does not count for the status), `stopped` (the check broke, see `limitations`) or `unsure` (the answer is only a rank). `not_tested` lists every joint, load and snap that was left out, with the reason.
 
 ## How it works
 
@@ -47,6 +57,6 @@ The bench tests what the version declares. Everything it had to assume is listed
 
 Tets of thin parts are kept in `.local/verify/tets`, so the second run of the same shape is faster.
 
-A snap without a `high` force locks when the friction is high.
+A press or snap gives a force as `[low, middle, high]` over friction and stiffness. It tries some ways within 5° and takes the easiest, as a hand does. `push_by_aim_n` shows how much the aim matters. `null` means that no steady force was found, so friction may lock it. Pieces of one part go in one at a time.
 
 Tests: `uv run --project lab/verify pytest lab/verify/tests` inside a slot. Tool trials: `uv run --group trial python trial/<name>.py`.

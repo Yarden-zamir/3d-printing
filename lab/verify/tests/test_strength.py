@@ -210,3 +210,28 @@ def test_infill_against_printed_bars(e, measured):
     thin, thick = apparent_modulus(m, 2, 0.45, 0.15), apparent_modulus(m, 3, 0.8, 0.15)
     print(f"measured {measured}, thin skin {thin:.0f}, thick skin {thick:.0f}")
     assert 0.6 * thin < measured < thick
+
+
+def test_several_loads_on_one_scene_agree_with_the_full_equations():
+    """The factors serve all loads of a scene. Each answer must equal the one from the full equations with its own factors."""
+    a, b = solid.Body(part(box(10, 10, 6, (6, 0, 0))), 2.0, True, solid=True), solid.Body(part(box(24, 20, 6, (0, 0, -6))), 2.5, True, solid=True)
+    S = solid.Scene([a, b])
+    S.hold(b, np.flatnonzero(b.mesh.P[:, 0] < -11.98))
+    q, w = patch(a, lambda c: c[:, 2] > 5.99)
+    for force in ([0, 0, -50.0], [15.0, 0, -50.0], [0, 20.0, -60.0]):
+        S.guides, S.hands = [], []
+        S.guide(a, q, force)
+        f = S.load(a, q, w, force)
+        (u, info), (u2, info2) = S.solve(f), S.newton(f)
+        assert info["settled"] and np.abs(u - u2).max() < 0.01 * np.abs(u2).max()
+        assert info["contacts"][0]["push_n"] == pytest.approx(info2["contacts"][0]["push_n"], rel=0.01)
+
+
+def test_answers_of_many_places_from_one_factorisation():
+    b = solid.Body(part(box(20, 8, 4)), 2.0, True, solid=True)
+    free = np.repeat(b.mesh.P[:, 0] > -9.9, 3)
+    K = b.matrix()[free][:, free]
+    rows = np.random.default_rng(1).choice(K.shape[0], 40, replace=False)
+    one = np.zeros((K.shape[0], 40))
+    one[rows, np.arange(40)] = 1
+    assert np.allclose(fe.answers(K, rows), fe.Solver(K)(one)[rows], rtol=1e-6, atol=1e-12)

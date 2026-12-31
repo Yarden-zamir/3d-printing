@@ -209,13 +209,14 @@ class Scene:
                     c = Contacts(a, b, reach, (ties or {}).get(frozenset((a.part.id, b.part.id)), False))
                     if c.rows:
                         self.pairs.append(c)
-        self.guides = []
+        self.guides, self.hands, self.base = [], [], None
         self.pressed = np.zeros((0, 3))
 
     def guide(self, body, nodes, force, k=20.0):
         """A hand that pulls also steers: weak springs (k N/mm in all) across the pull, so that a free joint cannot swing away."""
         d = np.asarray(force, float) / np.linalg.norm(force)
         q = np.asarray(nodes)
+        self.hands.append((body, q, d, k))
         for a in range(3):
             for b in range(3):
                 self.guides.append((self.start[body] + 3 * q + a, self.start[body] + 3 * q + b, np.full(len(q), k / len(q) * ((a == b) - d[a] * d[b]))))
@@ -247,8 +248,143 @@ class Scene:
                     out[i + 3 * n : i + 3 * n + 3] = k
         return out
 
-    def solve(self, f, most=60):
-        """Linear elastic with one-sided contact. Contact only pushes: a bond between two materials is never assumed."""
+    def steer(self):
+        """The guide springs as a few rows on the shift and turn of the guided nodes, so that a new pull keeps the factors."""
+        rows, S = [], self.size
+        for body, q, d, k in self.hands:
+            x = body.mesh.P[q]
+            c = x - x.mean(0)
+            R = np.zeros((len(q), 3, 6))
+            R[:, :, :3] = np.eye(3)
+            for i in range(3):
+                R[:, :, 3 + i] = np.cross(np.eye(3)[i], c)
+            side = np.einsum("ij,njk->nik", np.eye(3) - np.outer(d, d), R).reshape(-1, 6)
+            w, V = np.linalg.eigh(k / len(q) * side.T @ side)
+            back = np.linalg.pinv(R.reshape(-1, 6))
+            at = (self.start[body] + 3 * q[:, None] + np.arange(3)).ravel()
+            for s, u in zip(w, V.T):
+                if s > 1e-9 * w.max():
+                    rows.append(sp.csr_matrix((np.sqrt(s) * (u @ back), (np.zeros(len(at), int), at)), (1, S)))
+        return sp.vstack(rows).tocsr() if rows else sp.csr_matrix((0, S))
+
+    def solve(self, f, most=60, wide=3000):
+        """Linear elastic with one-sided contact. Contact only pushes: a bond between two materials is never assumed.
+        The parts without contact are factorised once for all loads. The unknowns are then the pushes. With more than
+        `wide` places the full equations are cheaper."""
+        E, h = max(b.E for b in self.bodies), min(b.h for b in self.bodies)
+        free = ~self.fixed
+        if self.base is None:
+            built = [(c, c.build(self.start, self.size)) for c in self.pairs]
+            built = [(c, b) for c, b in built if b is not None]
+            if not built:
+                return self.newton(f, most)
+            G = sp.vstack([b[0] for _, b in built]).tocsr()
+            m = G.shape[0]
+            if m > wide or np.concatenate([c.tied(b[3]) for c, b in built]).sum() > wide / 2:
+                return self.newton(f, most)
+            K = (self.K + sp.diags(self.tethers(1e-6 * E * h)))[free][:, free].tocsr()
+            self.base = {"S": fe.Solver(K), "built": built, "G": G, "A": np.zeros((m, m)), "known": np.zeros(m, bool)}
+        B = self.base
+        built, extra = B["built"], self.steer()
+        m0 = B["G"].shape[0]
+        m = m0 + extra.shape[0]
+        G = sp.vstack([B["G"], extra]).tocsr()[:, free]
+        gap = np.maximum(np.concatenate([b[1] for _, b in built]), 0)
+        tie0 = np.concatenate([c.tied(b[3]) for c, b in built])
+        area = np.concatenate([b[2] for _, b in built])
+        tie = np.r_[tie0, np.ones(m - m0, bool)]
+        kp = np.r_[5 * E / h * area, np.ones(m - m0)]
+        g0 = np.r_[np.where(tie0, 0, gap), np.zeros(m - m0)]
+        A = np.zeros((m, m))
+        A[:m0, :m0] = B["A"]
+        if m > m0:
+            A[:, m0:] = G @ B["S"](G[m0:].T.toarray())
+            A[m0:] = A[:, m0:].T
+
+        def learn(on):
+            """Columns of G K^-1 G^T for places that push for the first time. They stay for the next load."""
+            on = on[on < m0]
+            on = on[~B["known"][on]]
+            for new in np.array_split(on, max(1, -(-len(on) // 96))):
+                if len(new):
+                    A[:, new] = G @ B["S"](G[new].T.toarray())
+                    A[m0:, new] = A[new][:, m0:].T
+                    B["A"][:, new], B["known"][new] = A[:m0, new], True
+
+        x0 = B["S"](f[free])
+        c0 = g0 + G @ x0
+        y = np.zeros(m)  # the pushes, negative
+        on, settled, steps = tie | np.r_[gap < gap.min() + 0.05, np.zeros(m - m0, bool)], False, 0
+        off = lambda c, tol: np.linalg.norm(G.T @ (y - np.where(tie | (c < 0) & use, kp * c, 0))) < tol * max(np.linalg.norm(f), np.linalg.norm(G.T @ y))
+        # While the parts still fly towards each other, many places seem to touch. A rough round with few of them, each
+        # stiffer, finds the true contact first. The rounds after it use all places.
+        every, stiff, use = max(1, m0 // 300) if not B["known"].all() else 1, kp, np.ones(m, bool)
+        if every > 1:
+            use[:m0] = np.arange(m0) % every == 0
+            use |= tie
+            kp = np.where(tie, kp, every * kp)
+            on &= use
+        for _ in range(8):
+            Ay = A @ y
+            for step in range(most // 2):
+                c = c0 - Ay
+                if steps:
+                    on = tie | (c < 0) & use
+                if step and off(c, 1e-5):
+                    break
+                steps += 1
+                i = np.flatnonzero(on)
+                learn(i)
+                goal = np.zeros(m)
+                M = A[np.ix_(i, i)]
+                goal[i] = np.linalg.solve((M + M.T) / 2 + np.diag(1 / kp[i]), c0[i])
+                dy = goal - y
+                j = np.flatnonzero(dy)
+                learn(j)
+                Ady = A[:, j] @ dy[j]
+                # The slope of the energy along this step, as in `newton`, written with the pushes.
+                slope = lambda t: (y + t * dy) @ Ady + np.where(tie | (c - t * Ady < 0), kp * (c - t * Ady), 0) @ -Ady
+                lo, hi = 0.0, 1.0
+                while slope(hi) < 0 and hi < 64:
+                    lo, hi = hi, 2 * hi
+                for _ in range(50):
+                    t = (lo + hi) / 2
+                    lo, hi = (t, hi) if slope(t) < 0 else (lo, t)
+                y, Ay = y + hi * dy, Ay + hi * Ady
+            # The small equations are rounded. The full ones judge the pushes, and what they find goes into the next round.
+            free_u = x0 - B["S"](G.T @ y)
+            c = g0 + G @ free_u
+            if every > 1:
+                every, kp, use = 1, stiff, np.ones(m, bool)
+                on, steps, y = tie | (c < 0), 0, np.zeros(m)
+                continue
+            settled = bool(off(c, 1e-4))
+            if settled:
+                break
+            c0 = c + A @ y
+        u = np.zeros(self.size)
+        u[free] = free_u
+        on = tie | (c < 0)
+        return u, {"steps": steps, "solves": int(B["known"].sum()), "settled": settled, "contacts": self.pushes(built, np.where(on, kp * c, 0)[:m0], tie0)}
+
+    def free(self):
+        if self.base:
+            self.base["S"].free()
+            self.base = None
+
+    def pushes(self, built, press, tie):
+        """How much each pair pushes, and where."""
+        press = np.maximum(-press, np.where(tie, -np.inf, 0))
+        self.pressed = np.vstack([b[3] for _, b in built])[press > 0.02 * press.max()] if press.max() > 0 else np.zeros((0, 3))
+        out, i = [], 0
+        for c, b in built:
+            k = slice(i, i + len(b[1]))
+            i += len(b[1])
+            out.append({"a": c.a.part.id, "b": c.b.part.id, "push_n": float(np.maximum(press[k], 0).sum()), "force_n": (b[4] * press[k][:, None]).sum(0), "at": b[3][press[k] > 0].mean(0) if (press[k] > 0).any() else None})
+        return out
+
+    def newton(self, f, most=60):
+        """The same answer from the full equations: a new factorisation whenever the contact changes much."""
         free = ~self.fixed
         E = max(b.E for b in self.bodies)
         h = min(b.h for b in self.bodies)
@@ -316,14 +452,8 @@ class Scene:
         S.free()
         full = np.zeros(self.size)
         full[free] = u
-        press = np.maximum(-np.where(on, kp * (g0 + G @ u), 0), np.where(tie, -np.inf, 0))
+        out = self.pushes(built, np.where(on, kp * (g0 + G @ u), 0), tie)
         u = full
-        self.pressed = np.vstack([b[3] for _, b in built])[press > 0.02 * press.max()] if press.max() > 0 else np.zeros((0, 3))
-        out, i = [], 0
-        for c, b in built:
-            k = slice(i, i + len(b[1]))
-            i += len(b[1])
-            out.append({"a": c.a.part.id, "b": c.b.part.id, "push_n": float(np.maximum(press[k], 0).sum()), "force_n": (b[4] * press[k][:, None]).sum(0), "at": b[3][press[k] > 0].mean(0) if (press[k] > 0).any() else None})
         return u, {"steps": step + 1, "solves": solves, "settled": settled, "contacts": out}
 
     def of(self, body, u):
