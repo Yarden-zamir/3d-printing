@@ -126,3 +126,24 @@ def test_tipping_agrees_with_the_balance(tmp_path, force, want):
 def test_leaning_post_falls(tmp_path):
     v = version(tmp_path, {"post": box(10, 30, 5) + box(60, 30, 5, (25, 0, 5))})
     assert status(run("motion", v), "motion.tip")["status"] == "fail"
+
+
+@pytest.mark.parametrize("growth", [-0.1, 0.1])
+def test_variation_agrees_with_parts_that_are_really_bigger(tmp_path, growth):
+    """The check moves faces in its equations. Here the same change is built as a real mesh."""
+    import fit
+
+    (tmp_path / "a").mkdir(), (tmp_path / "b").mkdir()
+    v = version(tmp_path / "a", {"plate": plate_with_hole(4.3), "peg": rod(4, 14, (0, 0, -2))})
+    said = next(r for r in status(run("fit", v), "fit.overlap")["detail"]["pairs"])["cases_mm"][f"{growth:+.1f}"]
+    w = version(tmp_path / "b", {"plate": plate_with_hole(4.3 - growth), "peg": rod(4 + growth, 14, (0, 0, -2))})
+    z = fit.Zone(w.parts["plate"], w.parts["peg"], n=8000)
+    assert said == pytest.approx(min(fit.centred(z, z.thin()), 0.5), abs=0.03)
+
+
+def test_flat_faces_that_only_touch_are_not_tight(tmp_path):
+    """Two boards that lie on each other with loose pegs were once called 77% too tight."""
+    low = box(40, 40, 4) + rod(4, 7, (10, 0, 0)) + rod(4, 7, (-10, 0, 0))
+    high = box(40, 40, 5, (0, 0, 4)) - rod(4.3, 9, (10, 0, 2)) - rod(4.3, 9, (-10, 0, 2))
+    c = status(run("fit", version(tmp_path, {"low": low, "high": high})), "fit.variation")
+    assert c["status"] == "pass"

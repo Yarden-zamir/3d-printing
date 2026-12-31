@@ -6,7 +6,7 @@ import random
 import re
 import subprocess
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
 
@@ -93,10 +93,19 @@ class Material:
     strain_xy: tuple | None = None
     strain_z: tuple | None = None
     bend_z: tuple | None = None
+    secant: tuple | None = None
+
+    def stretched(self):
+        """The same material for strains far over 5%: softer, from the stress at 20% stretch."""
+        if not self.secant:
+            return self
+        xy = self.secant
+        z = (self.e_z or self.e_xy)[1] / self.e_xy[1]
+        return replace(self, e_xy=xy, e_z=tuple(z * e for e in xy))
     sources: tuple = ()
 
 
-USE = {"e_xy": "modulus_xy_mpa", "e_z": "modulus_z_mpa", "s_xy": "strength_xy_mpa", "s_z": "strength_z_mpa", "strain_xy": "elongation_xy_pct", "strain_z": "elongation_z_pct", "bend_z": "flexural_strength_z_mpa"}
+USE = {"e_xy": "modulus_xy_mpa", "e_z": "modulus_z_mpa", "s_xy": "strength_xy_mpa", "s_z": "strength_z_mpa", "strain_xy": "elongation_xy_pct", "strain_z": "elongation_z_pct", "bend_z": "flexural_strength_z_mpa", "secant": "secant_20pct_mpa"}
 
 
 def material(name):

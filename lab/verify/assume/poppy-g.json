@@ -1,0 +1,72 @@
+{
+ "_why": "Not stored with the version. Infill 10% is the slicer setting in POPPY.md's estimate. print_up of face, gills and veins is the opposite of their largest flat face, because the guide prints them on their flat backs.",
+ "parts": [
+  {
+   "id": "head",
+   "infill": 0.1
+  },
+  {
+   "id": "body-1",
+   "infill": 0.1
+  },
+  {
+   "id": "body-2",
+   "infill": 0.1
+  },
+  {
+   "id": "body-3",
+   "infill": 0.1
+  },
+  {
+   "id": "tail-1",
+   "infill": 0.1
+  },
+  {
+   "id": "tail-2",
+   "infill": 0.1
+  },
+  {
+   "id": "tail-3",
+   "infill": 0.1
+  },
+  {
+   "id": "paddle",
+   "infill": 0.1
+  },
+  {
+   "id": "face",
+   "infill": 0.1,
+   "print_up": [
+    -1.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "gills",
+   "infill": 0.1,
+   "print_up": [
+    -0.8988,
+    -0.0,
+    0.4385
+   ]
+  },
+  {
+   "id": "veins",
+   "infill": 0.1,
+   "print_up": [
+    -0.8988,
+    -0.0,
+    0.4384
+   ]
+  },
+  {
+   "id": "hands-1",
+   "infill": 0.1
+  },
+  {
+   "id": "hands-3",
+   "infill": 0.1
+  }
+ ]
+}

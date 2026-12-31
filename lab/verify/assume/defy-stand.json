@@ -1,0 +1,91 @@
+{
+ "_why": "Assumed use at the desk. Nothing of this is stored with the version. Loads from stiff.py, plus a side push.",
+ "parts": [
+  {
+   "id": "board-L",
+   "infill": 0.15
+  },
+  {
+   "id": "board-R",
+   "infill": 0.15
+  },
+  {
+   "id": "shelf",
+   "infill": 0.15
+  },
+  {
+   "id": "stand-L",
+   "infill": 0.15
+  },
+  {
+   "id": "stand-R",
+   "infill": 0.15
+  },
+  {
+   "id": "stud-0-L",
+   "infill": 0.15
+  },
+  {
+   "id": "stud-0-R",
+   "infill": 0.15
+  },
+  {
+   "id": "stud-1-L",
+   "infill": 0.15
+  },
+  {
+   "id": "stud-1-R",
+   "infill": 0.15
+  }
+ ],
+ "loads": [
+  {
+   "id": "click",
+   "part": "shelf",
+   "at": [
+    215,
+    107,
+    96
+   ],
+   "force_n": [
+    0,
+    -4.2,
+    -9.1
+   ],
+   "radius": 8,
+   "why": "10 N click in the middle of the trackpad"
+  },
+  {
+   "id": "palm",
+   "part": "stand-R",
+   "at": [
+    290,
+    -115,
+    30
+   ],
+   "force_n": [
+    0,
+    0,
+    -30
+   ],
+   "radius": 8,
+   "why": "30 N on the palm edge"
+  },
+  {
+   "id": "side",
+   "part": "stand-R",
+   "at": [
+    215,
+    30,
+    60
+   ],
+   "force_n": [
+    20,
+    0,
+    0
+   ],
+   "radius": 8,
+   "why": "20 N sideways on the high edge"
+  }
+ ]
+}

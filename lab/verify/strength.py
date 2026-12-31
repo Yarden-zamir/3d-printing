@@ -1,5 +1,6 @@
 """Strength checks: stress, bend and safety factor for the declared loads, the best and worst print direction, snaps, soft parts, drops."""
 
+from dataclasses import replace
 from itertools import combinations
 
 import numpy as np
@@ -301,14 +302,14 @@ def smoothed(by, r):
     for k, b in by.items():
         p, _, _ = b.part.samples(8000)
         p = p[b.filled(p)]
-        if not len(p):
+        if len(p) < 10:
             continue
         from scipy.spatial import cKDTree
 
         x = r[k]
         d, i = cKDTree(x["nodes"]).query(p)
         s = np.where(x["skip"][i], 0, x["shares"][i])
-        if 3 * s.max() > top:
+        if (3 * s > top).sum() >= 10:
             out[k] = {"at": p[s.argmax()], "points": int((3 * s > top).sum())}
     return out
 
@@ -431,6 +432,7 @@ def snaps(v, rep, full):
             d = path[-1] / np.linalg.norm(path[-1])
         d = np.asarray(d, float) / np.linalg.norm(d)
         length = travel or min(12.0, float(np.linalg.norm(path[-1])))
+        A, B = (replace(p, material=p.material.stretched()) for p in (A, B))
         soft = [p for p in (A, B) if not p.material.rigid]
         h = sizes(soft, 16000 if full else 8000)
         got, _, _ = sn.snap(A, B, d, length, h, steps=int(np.clip(length / 0.12, 20, 100 if full else 50)))
@@ -438,17 +440,17 @@ def snaps(v, rep, full):
             rows.append({"a": a, "b": b, "press_mm": got["press_mm"], "note": "nothing holds this pair along the way out"})
             continue
         use = [x["share_low_mid_high_strength"] for w in ("push_in", "pull_out") for x in got[w].get("stress", {}).values()]
-        share = max((x[0] for x in use), default=0)
+        share = max((x[1] for x in use), default=0)
         keep = {w: {k: got[w][k] for k in ("low", "nominal", "high", "curve", "stress") if k in got[w]} for w in ("push_in", "pull_out")}
-        rows.append({"a": a, "b": b, "way_out": d, "press_mm": got["press_mm"], "cell_mm": [x[0] for x in h.values()], "friction": got["friction"], "travel_mm": got["travel_mm"], **keep, "strength_used": share})
+        rows.append({"a": a, "b": b, "way_out": d, "pieces": len(A.solid.decompose()), "note": "Soft part: stiffness at 20% stretch, from moulded rubber of close hardness." if any(p.material.secant for p in (A, B)) else None, "press_mm": got["press_mm"], "cell_mm": [x[0] for x in h.values()], "friction": got["friction"], "travel_mm": got["travel_mm"], **keep, "strength_used": share})
         if share > 1:
             rep.problem(65, "strength.snap", f"{a} / {b}", f"the snap uses up to {share:.0%} of the strength", "Make the springy arm longer or thinner, or lower the ridge.", A.mesh.bounds.mean(0), share - 1)
-        if got["push_in"]["nominal"] > 60:
-            rep.problem(50, "strength.snap", f"{a} / {b}", f"it takes about {got['push_in']['nominal']:.0f} N to push in", "Lower the ridge or give it a flatter ramp. A thumb gives about 60 N.", A.mesh.bounds.mean(0))
+        if got["push_in"]["nominal"] > 60 * len(A.solid.decompose()):
+            rep.problem(50, "strength.snap", f"{a} / {b}", f"it takes about {got['push_in']['nominal'] / len(A.solid.decompose()):.0f} N to push in" + (f" each of the {len(A.solid.decompose())} pieces" if len(A.solid.decompose()) > 1 else ""), "Lower the ridge or give it a flatter ramp. A thumb gives about 60 N.", A.mesh.bounds.mean(0))
     ok = [r for r in rows if "pull_out" in r]
     top = max(ok, key=lambda r: r["strength_used"], default=None)
-    rep.check("strength.snap", "unknown" if not top else "fail" if top["strength_used"] > 1.5 else "warn" if top["strength_used"] > 1 or any(r["push_in"]["nominal"] > 60 for r in ok) else "pass", top and 100 * top["strength_used"], 100, "% of strength",
-              "Both parts bend. Contact with friction, step by step along the way out and in. low to high spans friction and stiffness.", "Linear material. The parts are held far from the snap. Against 16 printed hooks see PROOF.md.", snaps=rows)
+    rep.check("strength.snap", "unknown" if not top else "fail" if top["strength_used"] > 1.5 else "warn" if top["strength_used"] > 1 or any(r["push_in"]["nominal"] > 60 * r["pieces"] for r in ok) else "pass", top and 100 * top["strength_used"], 100, "% of what it can bear",
+              "Both parts bend. Contact with friction, step by step along the way out and in. low to high spans friction and stiffness.", "Linear material, held far from the snap. Against 16 printed hooks the push-in force was 0.5 to 1.1 times the measured one, the pull-out force 0.5 to 2.6 times. Use pull-out only to rank designs.", snaps=rows)
 
 
 def drop(v, rep, height=1000.0):
