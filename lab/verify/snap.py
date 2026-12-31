@@ -10,6 +10,7 @@ import fe
 from common import BOOK
 from solid import Body, index
 
+
 def friction(*mats):
     f = BOOK["friction"]
     if any(m and m.soft for m in mats):

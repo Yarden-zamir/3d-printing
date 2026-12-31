@@ -11,8 +11,6 @@ import mujoco
 import numpy as np
 import parts
 
-import motion
-
 for stop in (False, True):
     with tempfile.TemporaryDirectory() as d:
         J = [{"id": "hinge", "parent": "cheek", "child": "arm", "type": "revolute", "origin": [0, 0, 0], "axis": [0, 1, 0], "limits": [-40, 40]}]

@@ -21,7 +21,7 @@ The bench tests what the version declares. Everything it had to assume is listed
 | `mates[]` | `allowed_overlap_mm`, `clearance_mm` [min,max], `insert` [x,y,z], `travel_mm` | A press or snap, the gap you want, the way out and how far to follow it |
 | `loads[]` | `id`, `radius` | Force in N on a place. A load on a device goes to the printed part next to it |
 | `supports[]` | `part`, `at`, `radius`, `load` | What holds the part. Without it: the table and the feet |
-| `joints[]` | `limits` | The range that the joint must reach |
+| `joints[]` | `limits`, `print_in_place` | The range that the joint must reach. `false` means that you put it together after the print, so it must go on and may come off |
 
 `material` must be a name or filament id from [materials.json](materials.json). Give the exact filament: grades of TPU differ by more than 100 times in stiffness.
 
@@ -41,10 +41,12 @@ The bench tests what the version declares. Everything it had to assume is listed
 ## How it works
 
 - `common.py` loads parts and reports. `materials.json` holds the filament values and `materials.py` works out their range.
-- `mesh.py` and `fit.py` use Open3D distances and manifold3d solids. `fit.py` prints the pair 60 times in its equations with random face errors, shrinkage and elephant's foot, and lets the part find its best place each time.
+- `mesh.py` and `fit.py` use Open3D distances and manifold3d solids. `fit.py` prints the pair 60 times in its equations with random face errors, shrinkage and elephant's foot, and lets the part find its best place each time. It repeats this without the spread first layer, to tell a sharp edge from a joint that is too tight.
 - `motion.py` sweeps the joints and balances loads around the base.
 - `fe.py` makes quadratic tetrahedra: a lattice for massive parts, fTetWild for thin walls and small notches. `solid.py` adds layers, infill, contact and large strain. `strength.py` and `snap.py` ask the questions.
 
 Tets of thin parts are kept in `.local/verify/tets`, so the second run of the same shape is faster.
+
+A snap without a `high` force locks when the friction is high.
 
 Tests: `uv run --project lab/verify pytest lab/verify/tests` inside a slot. Tool trials: `uv run --group trial python trial/<name>.py`.

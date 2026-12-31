@@ -147,3 +147,47 @@ def test_flat_faces_that_only_touch_are_not_tight(tmp_path):
     high = box(40, 40, 5, (0, 0, 4)) - rod(4.3, 9, (10, 0, 2)) - rod(4.3, 9, (-10, 0, 2))
     c = status(run("fit", version(tmp_path, {"low": low, "high": high})), "fit.variation")
     assert c["status"] == "pass"
+
+
+def seat(gap, apart=True, chamfer=0.6):
+    """A head that rests flat on a disk and turns on its peg."""
+    joint = {"id": "swivel", "parent": "disk", "child": "head", "type": "revolute", "origin": [0, 0, 0], "axis": [0, 0, 1], "limits": [-60, 60]}
+    bore = rod(4 + gap, 8.5, (0, 0, 2))
+    if chamfer:
+        bore += rod(4 + gap + chamfer, chamfer, (0, 0, 3), r2=4 + gap)
+    solids = {"head": rod(11, 20, (0, 0, 3)) - bore, "disk": rod(12, 3) + rod(4, 8, (0, 0, 2))}
+    return solids, {"joints": [joint | ({"print_in_place": False} if apart else {})], "mates": [{"a": "disk", "b": "head", "allowed_overlap_mm": 0}]}
+
+
+def test_head_that_rests_on_a_seat_and_lifts_off(tmp_path):
+    """The seat touches on purpose. The head is printed apart, so it goes on, and may come off."""
+    solids, extra = seat(0.4)
+    v = version(tmp_path, solids, **extra)
+    fit, move = run("fit", v), run("motion", v)
+    assert status(fit, "fit.overlap")["status"] == status(fit, "fit.variation")["status"] == status(fit, "fit.assembly")["status"] == "pass"
+    assert status(move, "motion.range")["status"] == "pass"
+    assert not fit.problems and not [p for p in move.problems if p["check"] == "motion.release"]
+
+
+@pytest.mark.parametrize("gap, chamfer, check", [(0.05, 0, "fit.variation"), (0.0, 0.6, "fit.variation"), (-0.5, 0.6, "fit.overlap"), (-0.5, 0.6, "fit.assembly")])
+def test_same_head_with_a_peg_that_is_too_big(tmp_path, gap, chamfer, check):
+    solids, extra = seat(gap, chamfer=chamfer)
+    rep = run("fit", version(tmp_path, solids, **extra))
+    assert status(rep, check)["status"] == "fail"
+    if check == "fit.variation":  # the marker sits on the peg, not on the seat around it
+        x, y, _ = next(p["at"] for p in rep.problems if p["check"] == check)
+        assert np.hypot(x, y) < 4.2
+
+
+def test_loose_head_of_a_joint_printed_in_place_still_warns(tmp_path):
+    solids, extra = seat(0.4, apart=False)
+    assert status(run("motion", version(tmp_path, solids, **extra)), "motion.release")["status"] == "warn"
+
+
+@pytest.mark.parametrize("chamfer, advice", [(0.0, True), (0.6, False)])
+def test_sharp_edge_at_the_first_layer_is_named(tmp_path, chamfer, advice):
+    """The first layer spreads. Without a chamfer on the bore it takes play, but the joint itself is not too tight."""
+    solids, extra = seat(0.4, chamfer=chamfer)
+    rep = run("fit", version(tmp_path, solids, **extra))
+    assert status(rep, "fit.variation")["status"] == "pass"
+    assert any("chamfer" in p["change"] for p in rep.problems) is advice

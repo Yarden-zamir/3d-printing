@@ -5,10 +5,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import common  # noqa: E402  first: it limits the threads
 import manifold3d as md  # noqa: E402
 import numpy as np  # noqa: E402
 import trimesh  # noqa: E402
+
+import common  # noqa: E402  first: it limits the threads
 
 
 def box(x, y, z, at=(0, 0, 0)):

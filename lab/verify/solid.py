@@ -5,6 +5,7 @@ import os
 import numpy as np
 import scipy.sparse as sp
 import trimesh
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 import fe
@@ -53,6 +54,12 @@ class Body:
             self.scale = 1 - deep * (1 - soft)
             self.weak = np.where(deep > 0.5, soft / rho ** BOOK["infill"]["strength_exponent"], 1.0)
         self.C = fe.layered(self.E, self.Ez, self.nu, self.up)
+
+    def pieces(self):
+        """Nodes of each separate piece. One printed part may be a pair of paws."""
+        T, n = self.mesh.T, self.mesh.nodes
+        lab = connected_components(sp.coo_matrix((np.ones(9 * len(T)), (np.repeat(T[:, 0], 9), T[:, 1:].ravel())), (n, n)), directed=False)[1]
+        return [np.flatnonzero(lab == k) for k in range(lab.max() + 1)]
 
     def filled(self, points):
         """Which places on the true surface lie deep in the mesh: a notch or hole that the elements are too big for."""
@@ -224,19 +231,20 @@ class Scene:
         return f
 
     def tethers(self, k):
-        """Four weak springs on each part that nothing holds, or the equations have no answer while it is out of contact."""
+        """Four weak springs on each piece that nothing holds, or the equations have no answer while it is out of contact."""
         out = np.zeros(self.size)
         for b in self.bodies:
-            i = self.start[b]
-            if self.fixed[i : i + 3 * b.nodes].any():
-                continue
-            P = b.mesh.P
-            a = np.linalg.norm(P - P.mean(0), axis=1).argmax()
-            c = np.linalg.norm(P - P[a], axis=1).argmax()
-            d = np.linalg.norm(np.cross(P - P[a], P[c] - P[a]), axis=1).argmax()
-            e = abs((P - P[a]) @ np.cross(P[c] - P[a], P[d] - P[a])).argmax()
-            for n in (a, c, d, e):
-                out[i + 3 * n : i + 3 * n + 3] = k
+            i, held, P = self.start[b], self.fixed[self.start[b] :: 3], b.mesh.P
+            for q in b.pieces():
+                if held[q].any():
+                    continue
+                x = P[q]
+                a = np.linalg.norm(x - x.mean(0), axis=1).argmax()
+                c = np.linalg.norm(x - x[a], axis=1).argmax()
+                d = np.linalg.norm(np.cross(x - x[a], x[c] - x[a]), axis=1).argmax()
+                e = abs((x - x[a]) @ np.cross(x[c] - x[a], x[d] - x[a])).argmax()
+                for n in q[[a, c, d, e]]:
+                    out[i + 3 * n : i + 3 * n + 3] = k
         return out
 
     def solve(self, f, most=60):

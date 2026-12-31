@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from parts import box, common, mesh, rod, run, status, version
+from parts import box, common, mesh, rod, status, version
 
 import fe
 import snap
@@ -152,3 +152,61 @@ def test_materials_file_is_not_stale():
     import materials
 
     assert materials.text(materials.fill(materials.read())) == materials.FILE.read_text(encoding="utf8")
+
+
+def test_drop_order(tmp_path):
+    """The same bar with a thin neck breaks first. A part made of two loose pieces must not stop the check."""
+    neck = box(18, 10, 10) + box(18, 10, 10, (22, 0, 0)) + box(8, 2.5, 2.5, (11, 0, 3.75))
+    pair = box(10, 10, 10, (0, 40, 0)) + box(10, 10, 10, (0, 70, 0))
+    rep = common.Report(version(tmp_path, {"neck": neck, "bar": box(40, 10, 10, (0, -40, 0)), "pair": pair, "fork": box(10, 10, 10, (0, 90, 0)) + box(60, 4, 2, (35, 90, 4))}), "full")
+    strength.drop(rep.version, rep)
+    rank = [r["part"] for r in status(rep, "strength.drop")["detail"]["rank"]]
+    print([(r["part"], round(r["strength_used"], 2)) for r in status(rep, "strength.drop")["detail"]["rank"]])
+    assert set(rank) == {"neck", "bar", "pair", "fork"} and rank.index("neck") < rank.index("bar")
+    assert status(rep, "strength.drop")["status"] == "unknown"  # a rank, never a pass
+
+
+def test_bond_between_petg_and_tpu_is_none_unless_asked(tmp_path):
+    """A PETG pad on a TPU strip, pulled up. Without a bond it lifts off. With one the strip would carry the load."""
+    v = version(tmp_path, {"strip": (box(40, 10, 4), {"infill": 1.0, "material": "TPU 95A"}), "pad": (box(10, 10, 4, (0, 0, 4)), {"infill": 1.0})})
+    load = {"part": "pad", "at": [0, 0, 8], "force_n": [0, 0, 1.0], "radius": 6}
+    held = [("point", "strip", np.array([x, 0, 0.0]), 5.0) for x in (-18.0, 18.0)]
+    ids, h = ["strip", "pad"], {"strip": (2.0, True), "pad": (2.0, True)}
+    loose, bonded = strength.scene(v, ids, h, load, held), strength.scene(v, ids, h, load, held, bond=True)
+    lift = [np.abs(g[0].of(g[1]["pad"], g[2])).max() for g in (loose, bonded)]
+    assert lift[0] > 20 * lift[1]
+
+
+def apparent_modulus(material, walls, roof, infill):
+    """Three-point bending of an 84 x 10 x 4 bar over 64 mm, as in ISO 178. Returns the modulus that a tester would read."""
+    old = solid.SKIN, solid.ROOF
+    solid.SKIN, solid.ROOF = walls * 0.42, roof
+    try:
+        p = part(box(84, 10, 4), material)
+        b = solid.Body(p, 1.8, True, infill=infill)
+    finally:
+        solid.SKIN, solid.ROOF = old
+    S, P = solid.Scene([b]), b.mesh.P
+
+    def line(x, z):  # one row of nodes: a wide strip would clamp the bar
+        k = np.flatnonzero((abs(P[:, 2] - z) < 0.02) & (b.mesh.node_area() > 0))
+        x0 = P[k[abs(P[k, 0] - x).argmin()], 0]
+        return k[abs(P[k, 0] - x0) < 0.02]
+
+    ends = [line(x, 0) for x in (-32, 32)]
+    for k in ends:
+        S.fixed[3 * k + 2] = True
+    span = P[ends[1], 0].mean() - P[ends[0], 0].mean()
+    mid = line(0, 4)
+    S.fixed[3 * mid] = S.fixed[3 * mid + 1] = True
+    u, _ = S.solve(S.load(b, mid, np.ones(len(mid)), [0, 0, -10.0]))
+    return 10 * span**3 / (4 * 10 * 4**3 * -u[3 * mid + 2].mean())
+
+
+@pytest.mark.parametrize("e, measured", [(2140.0, 858.0), (3120.0, 1269.0)])
+def test_infill_against_printed_bars(e, measured):
+    """Stanciu 2025: PETG and PLA bars with 15% infill. The paper does not say how many walls, so take thin and thick skins."""
+    m = common.Material("bar", 0.38, 1.0, e_xy=(e,) * 3, e_z=(e,) * 3, s_xy=(40.0,) * 3, s_z=(40.0,) * 3)
+    thin, thick = apparent_modulus(m, 2, 0.45, 0.15), apparent_modulus(m, 3, 0.8, 0.15)
+    print(f"measured {measured}, thin skin {thin:.0f}, thick skin {thick:.0f}")
+    assert 0.6 * thin < measured < thick
