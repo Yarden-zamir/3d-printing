@@ -1,0 +1,28 @@
+"""Run the predictor over the synthetic corpus, four at a time, and compare with what was planted.
+
+  uv run lab/twin/evaluate.py <folder> [name-prefix…]"""
+import json, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+HERE = Path(__file__).resolve().parent; ROOT = HERE.parents[1]
+
+
+def main(folder, *only):
+    folder = Path(folder).resolve(); expected = json.loads((folder / 'expected.json').read_text()); out = folder / 'twin'
+    names = [n for n in expected if (folder / f'{n}.gcode.3mf').exists() and (not only or n.startswith(tuple(only)))]
+    def one(part): return subprocess.run(['node', str(ROOT / 'lab/slots.mjs'), 'uv', 'run', str(HERE / 'predict.py'), '--quiet', '--out', str(out), *[str(folder / f'{n}.gcode.3mf') for n in part]], capture_output=True, text=True, encoding='utf8')
+    with ThreadPoolExecutor(4) as ex:
+        for r in ex.map(one, [p for p in (names[i::4] for i in range(4)) if p]):
+            if r.returncode: print(r.stderr[-1500:])
+    right = wrong = 0
+    for n in names:
+        f = out / f'{n}.twin.json'
+        if not f.exists(): print(f'{n:18} no result'); continue
+        r = json.loads(f.read_text(encoding='utf8')); want = expected[n]['prints']; good = r['verdict'] == 'no serious risk'; mark = '?' if want is None else 'ok' if want == good else 'WRONG'
+        right += mark == 'ok'; wrong += mark == 'WRONG'
+        print(f"{n:18} {mark:5} p={r['p_fail']:.2f} {r['p_range']} {r['seconds']:5.1f}s planted={expected[n]['planted'] or '-'}")
+        for a in r['risks'][:3]: print(f"      {a['risk']:.2f} p={a['p']:.2f} {a['on']} {a['mechanism']} L{a['first']}-{a['last']} z{a['z']} n={a['count']} | {a['evidence'][:150]}")
+    print(f'{right} as expected, {wrong} not')
+
+
+if __name__ == '__main__': main(*sys.argv[1:])
