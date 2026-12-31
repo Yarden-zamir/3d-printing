@@ -89,10 +89,19 @@ export function advise(p) {
     <div><p class="kicker">Its false alarms so far</p>${s?.tests.map(c => html`<p>${alarms(c)}. <small>${testName(c.test)}${c.test === 'known' ? ', so this proves little' : ''}.</small></p>`)}${s?.tests.some(c => c.caught) ? s.notes.map(n => noteBox(n)) : ''}${b ? html`<p>${alarms(b)}. <small>Predicted before the start.</small></p>` : html`<p class="sub">${s?.tests.length ? 'No track record yet: no print was predicted before its start.' : 'Not checked against any real print, so it has no track record yet.'}</p>`}</div>
     <p class="sub foot">It neither blocks nor approves this print.</p></div>`;
 }
+// topple beside the prediction. A quiet answer looks as neutral as a missing one, so it can never pass for a passed check.
+const UNIT = { sway: ' mm', tip: '°', air: ' mm', tall: ' times its base' };
+const found = f => html`<li><b>${cap(f.check)}${f.body ? ` of ${f.body}` : ''}: ${+f.value.toFixed(2)}${UNIT[f.check] ?? ''}</b> (limit ${+f.limit.toFixed(2)})${f.layer ? `, from layer ${f.layer}` : ''}. ${cap(f.say)}.</li>`;
+export function stability(t) {
+  if (!t) return '';
+  const warned = t.answer === 'warn', id = t.version?.commit?.slice(0, 7) ?? (t.version ? `file ${t.version.sha256.slice(0, 7)}` : null);
+  return html`<div class="advice topple ${warned ? 'alarm' : ''}"><div><p class="kicker">Advice from topple${id ? `, ${id}` : ''}</p><p><b>${warned ? `Look at ${many(t.findings.length, 'place')} that may sway, tip or start over air.` : t.answer === 'quiet' ? 'Nothing is over its limits. That is not a pass.' : 'Unknown.'}</b> ${t.reason ?? ''}</p>${warned ? html`<ul>${t.findings.slice(0, 4).map(found)}</ul>${t.findings.length > 4 ? html`<details><summary>${t.findings.length - 4} more</summary><ul>${t.findings.slice(4).map(found)}</ul></details>` : ''}` : ''}</div>
+    <div><p class="sub">Its limits were set after the one known failure, and it missed the layer shift of the left stand. Judge a tall part alone too.</p><details><summary>How far to trust it</summary><ul>${t.read_with.map(x => html`<li>${x}</li>`)}</ul></details></div><p class="sub foot">It neither blocks nor approves this print.</p></div>`;
+}
 const line = p => html`<li><b>${p.by ?? 'Unnamed predictor'}</b><span>${cap(said(p))}${p.p === null ? '' : `, ${pct(p.p)} chance to fail${range(p.range) ? ` (${range(p.range)})` : ''}${p.basis ? `, ${basis(p.basis)}` : ''}`}</span><small>${when(p.at, true)}${p.blind ? ` · ${p.blind}` : ''}</small></li>`;
 export function ofJob(f) {
-  if (!f || (!f.predictions.length && !f.test)) return '';
-  if (f.planned) return html`<section class="block"><h2>Before you print</h2>${advise(f.predictions[0])}${f.predictions.length > 1 ? html`<details><summary>Older answers (${f.predictions.length - 1})</summary>${f.predictions.slice(1).map(advise)}</details>` : ''}</section>`;
+  if (!f || (!f.planned && !f.predictions.length && !f.test)) return '';
+  if (f.planned) return html`<section class="block"><h2>Before you print</h2>${advise(f.predictions[0])}${stability(f.stability)}${f.predictions.length > 1 ? html`<details><summary>Older answers (${f.predictions.length - 1})</summary>${f.predictions.slice(1).map(advise)}</details>` : ''}</section>`;
   const of = t => f.predictions.filter(p => p.timing === t), [before, after, unknown] = ['before', 'after', 'unknown'].map(of);
   return html`<section class="block predicted"><h2>What was predicted</h2><div class="two"><div class="in-time"><h3>Before the print</h3>${before.length ? html`<ul class="rows">${before.map(line)}</ul>` : html`<p class="unknown">Nothing was predicted before the start.</p>`}</div>
     <div class="too-late"><h3>After the print</h3>${after.length ? html`<p class="sub">Does not count as a track record.</p><ul class="rows">${after.map(line)}</ul>` : html`<p class="unknown">No later prediction is stored.</p>`}</div></div>

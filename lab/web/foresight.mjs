@@ -1,6 +1,7 @@
 // Can software foresee a failed print? Predictions, when they were made, and what then happened.
 // Three kinds of evidence never mix: made before the start (the only track record), made after it, and a stored test on past prints.
 import { outcomeOf } from '../twin/record.mjs';
+import { advice as stability } from '../twin/topple.mjs';
 import { list, newest, num, read, readings } from './reports.mjs';
 
 const text = v => (typeof v === 'string' && v.trim() ? v.trim() : null), object = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), words = v => list(v).filter(text);
@@ -100,7 +101,7 @@ export function advice(store, ids) {
 // What the page of one print shows: predictions by their timing, and its row in the test.
 export function ofJob(store, job) {
   const b = benchmark(store), row = b?.cases.find(c => c.job === job.id), planned = ['planned', 'preparing'].includes(job.status);
-  return { predictions: foreseen(store, job).map(p => ({ ...p, standing: planned ? standing(store, p.by) : null })), planned, outcome: ['finished', 'failed'].includes(job.status) ? result(store, job) : null, test: row ? { title: b.title, row, methods: b.methods.map(({ id, title, test, kind, notes }) => ({ id, title, test, kind, notes })) } : null };
+  return { stability: planned ? stability(store, job.slice) : null, predictions: foreseen(store, job).map(p => ({ ...p, standing: planned ? standing(store, p.by) : null })), planned, outcome: ['finished', 'failed'].includes(job.status) ? result(store, job) : null, test: row ? { title: b.title, row, methods: b.methods.map(({ id, title, test, kind, notes }) => ({ id, title, test, kind, notes })) } : null };
 }
 
 // lab/twin: a prediction for exactly these bytes. A report about another file is ignored.
@@ -108,9 +109,9 @@ export function twin(store, id) {
   const s = store.get('SELECT * FROM slices WHERE id=?', id);
   if (!s) return null;
   const r = predictions(store, s)[0], v = r?.value, own = (_, f) => (r.code ? f.name.includes(r.code.slice(0, 8)) : !r.code), o = r && newest(store, id, (x, f) => x.schema === 'virtual-carl-overlay/1' && x.sha === s.file && own(x, f))?.value;
-  if (!v) return { slice: id, prediction: null, record: record(store) };
+  if (!v) return { slice: id, stability: stability(store, id), prediction: null, record: record(store) };
   return {
-    slice: id, record: record(store),
+    slice: id, stability: stability(store, id), record: record(store),
     prediction: { ...slim(r), verdict: v.verdict ?? null, standing: standing(store, text(v.predictor)), jobs: store.all('SELECT * FROM jobs WHERE slice=? ORDER BY started_at', id).map(j => ({ id: j.id, title: j.title, timing: timing(j, r.at, r.dated) })), cannot_tell: list(v.cannot_tell).map(String), layers: o ? list(o.layers).map(l => num(l.risk) ?? 0) : null,
       risks: list(v.risks).map(a => ({ what: a.mechanism, on: a.on, p: num(a.p), low: num(a.p_low), high: num(a.p_high), risk: num(a.risk), effect: a.effect ?? null, first: num(a.first), last: num(a.last), z: a.z ?? null, evidence: a.evidence ?? null, lower: list(a.lower).map(String), count: num(a.count) ?? 1, places: list(a.places).filter(q => num(q.x) !== null && num(q.y) !== null).map(q => ({ x: q.x, y: q.y, z: q.z, layers: q.layers, p: q.p, area: q.area ?? null })) })) },
   };

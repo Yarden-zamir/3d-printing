@@ -17,6 +17,7 @@ import { PATHS } from './gcode.mjs';
 import { Refused, rebuild } from './rebuild.mjs';
 import * as reports from './reports.mjs';
 import * as foresight from './foresight.mjs';
+import { advice as stability } from '../twin/topple.mjs';
 import { SCENES, liveOf, simulate } from './live.mjs';
 
 const here = import.meta.dirname, repo = resolve(here, '../..');
@@ -78,7 +79,7 @@ export async function start({ port = 4860, simulated = null, home, hosts = (proc
   };
 
   const reads = {
-    now, jobs: () => data.jobs(store), designs: () => data.designs(store), selection: () => data.selection(store), plans: q => { const p = reports.plans(store, q.get('id')); return p && { ...p, advice_of: foresight.advice(store, [...new Set(p.plans.flatMap(x => x.plates.map(y => y.slice)).filter(Boolean))]) }; }, benchmark: () => ({ benchmark: foresight.benchmark(store) }), verified: q => ({ report: reports.verified(store, q.get('id')) }), twin: q => foresight.twin(store, q.get('slice')), library: () => reports.library(store, data.versionRow), carl: () => { const b = foresight.benchmark(store); return { ...reports.carl(store, live()), record: foresight.record(store), benchmark: b && { title: b.title, at: b.at, outcomes: b.outcomes, notes: Object.fromEntries(b.methods.map(m => [m.id, m.notes])) } }; }, evaluations: () => evaluations(store), evaluation: q => evaluation(store, Object.fromEntries(q), data.version),
+    now, jobs: () => data.jobs(store), designs: () => data.designs(store), selection: () => data.selection(store), plans: q => { const p = reports.plans(store, q.get('id')); const ids = p && [...new Set(p.plans.flatMap(x => x.plates.map(y => y.slice)).filter(Boolean))]; return p && { ...p, advice_of: foresight.advice(store, ids), stability_of: Object.fromEntries(ids.map(id => [id, stability(store, id)])) }; }, benchmark: () => ({ benchmark: foresight.benchmark(store) }), verified: q => ({ report: reports.verified(store, q.get('id')) }), twin: q => foresight.twin(store, q.get('slice')), library: () => reports.library(store, data.versionRow), carl: () => { const b = foresight.benchmark(store); return { ...reports.carl(store, live()), record: foresight.record(store), benchmark: b && { title: b.title, at: b.at, outcomes: b.outcomes, notes: Object.fromEntries(b.methods.map(m => [m.id, m.notes])) } }; }, evaluations: () => evaluations(store), evaluation: q => evaluation(store, Object.fromEntries(q), data.version),
     job: q => { const j = data.job(store, q.get('id')); return j && { ...j, foresight: foresight.ofJob(store, j) }; }, design: q => data.design(store, q.get('id')), version: q => data.version(store, q.get('id')), slice: q => data.slice(store, q.get('id')),
   };
   const writes = {

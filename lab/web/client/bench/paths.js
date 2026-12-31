@@ -1,7 +1,7 @@
 // The toolpath of one sliced plate. Every extruding move is a ribbon that faces the viewer and is as wide as the line.
 import { BufferAttribute, Color, GridHelper, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Scene, ShaderMaterial, Vector3, Box3 } from 'three';
 import { $, $$, api, fill, grams, html, icon, link, time } from '../ui.js';
-import { advise } from '../foresight.js';
+import { advise, stability } from '../foresight.js';
 import { NoGraphics, Stage } from './stage.js';
 
 const PAINT = ['#d9542b', '#e8a33d', '#c2182b', '#c94f7c', '#8a5a9e', '#8e6bbf', '#4f9d69', '#3f7fbf', '#d8c13a', '#45a5a5', '#2d7f86', '#9b8b6c', '#888888'];
@@ -63,7 +63,7 @@ export async function paths(main, [id, want], { live } = {}) {
     fill($('#pane'), html`<div id="live" hidden></div><div class="seg wide" role="group" aria-label="Color by">${[['Filament', 0], ['Kind of line', 1]].map(([t, k]) => html`<button data-by="${k}" aria-pressed="${state.by === k}">${t}</button>`)}</div>
       <label class="switch"><input type="checkbox" id="only" ${state.only ? 'checked' : ''} /> Only this layer</label><label class="switch"><input type="checkbox" id="fade" ${u.faded.value ? 'checked' : ''} /> Pale lower layers</label>
       <div class="slider"><label for="part">Along the layer</label><input type="range" id="part" min="0" max="1" step="0.001" value="${state.part}" /></div><div class="acts"><button class="btn small" id="play">${icon(state.playing ? 'pause' : 'play', 15)} ${state.playing ? 'Stop' : 'Build it up'}</button></div><div id="here"></div>
-      ${risks()}<h3>Lines</h3><ul class="legend tick">${p.used.map(k => html`<li><label><input type="checkbox" data-kind="${k}" ${u.hidden.value[k] ? '' : 'checked'} /><i style="background:${PAINT[k]}"></i>${p.kinds[k]}</label></li>`)}</ul>
+      ${risks()}${stability(t?.stability)}<h3>Lines</h3><ul class="legend tick">${p.used.map(k => html`<li><label><input type="checkbox" data-kind="${k}" ${u.hidden.value[k] ? '' : 'checked'} /><i style="background:${PAINT[k]}"></i>${p.kinds[k]}</label></li>`)}</ul>
       <h3>Whole plate</h3><dl><div><dt>Time</dt><dd>≈ ${time(s.seconds)}</dd></div><div><dt>Material</dt><dd>≈ ${grams(s.grams)}</dd></div><div><dt>Color changes</dt><dd>${s.changes ?? 'unknown'}</dd></div><div><dt>Purge</dt><dd>${s.purge_g === null ? 'unknown' : html`≈ ${grams(s.purge_g)}`}</dd></div></dl>
       <p class="sub">${p.moves.toLocaleString('en-GB')} lines. ${off.map(f => (f.slicer === null ? `Filament ${f.tool + 1}: the slicer gives no length to compare.` : Math.abs(f.part) < 0.002 ? `Filament ${f.tool + 1}: all ${(f.slicer / 1000).toFixed(2)} m of the slicer are drawn.` : `Filament ${f.tool + 1}: ${(f.read / 1000).toFixed(2)} of ${(f.slicer / 1000).toFixed(2)} m are drawn; the rest is purged and has no line.`)).join(' ')} Travel moves are not drawn.</p>${s.jobs.length ? html`<h3>Printed as</h3><ul class="rows">${s.jobs.map(j => html`<li><a href="${link('job', j.id)}">${j.title}</a></li>`)}</ul>` : ''}`);
     show(state.at + 1); if (live) { live.listeners.add(heard); if (live.state) heard(live.state); }
