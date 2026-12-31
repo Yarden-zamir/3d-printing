@@ -12,7 +12,7 @@ import { openStore } from '../store.mjs';
 import { FACTS, record, state } from './record.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url)), PARTS = ['baselines', 'deposit', 'frame', 'gcode', 'materials', 'predict', 'simulate'];
-export const code = () => { const h = createHash('sha256'); for (const p of PARTS) h.update(readFileSync(join(HERE, `${p}.py`), 'utf8').replaceAll('\r\n', '\n')); return h.digest('hex').slice(0, 16); };
+export const code = () => { const h = createHash('sha256'); for (const p of PARTS) h.update(readFileSync(join(HERE, `${p}.py`), 'utf8').replaceAll('\r\n', '\n')); for (const [id, m] of Object.entries(JSON.parse(readFileSync(join(HERE, '../verify/materials.json'), 'utf8')).materials)) h.update(JSON.stringify([id, m.names, m.filament_ids, m.use?.modulus_z_mpa, m.use?.strength_z_mpa])); return h.digest('hex').slice(0, 16); };
 
 export function run(store, slice) {
   const s = store.get('SELECT * FROM slices WHERE id=?', slice);

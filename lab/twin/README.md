@@ -43,9 +43,9 @@ uv run lab/twin/watch.py <slice> <timelapse.mp4 | frames.json> --color E63237
 
 ## What is known about its quality
 
-**Blind test of `twin-1`, six real prints.** It put the one failure first (0.85) and called a good print almost as risky (0.81). It was right for a wrong reason. It took 90 MPa for Bambu TPU for AMS; the data sheet says 600 MPa between layers and 1190 MPa along them. With 600 MPa the same code gives 0.72 and ranks the good print first.
+**Blind test of `twin-1`, six real prints.** It put the one failure (C) first with 0.84 to 0.85 and called a good print (D) almost as risky, 0.81. It took 90 MPa across the layers for Bambu TPU for AMS. That is below the whole range that the sources allow, 131 to 600 MPa (260 to 1190 MPa along the layers). Over that range the same code gives C 0.84 down to 0.72, and D passes C at about 330 MPa across, or 655 MPa along. So the order depends on a value that nobody has measured. It may have been right for a wrong reason; we cannot say that it was. The lead of C was small at every stiffness, and D shows that its constant push of 0.15 N was too strong.
 
-**`twin-2`, made with the answers known.** Exact filament profiles, a weaker steady push of the nozzle, and the rule above. On the same six: one alarm, on the failure. This is a description, not a test. No other finished print has a file that is certain, so the next prints are the first real test.
+**`twin-2` and `twin-3`, made with the answers known.** `twin-2` brought a weaker steady push of the nozzle and the rule above. `twin-3` reads all filament values from `lab/verify/materials.json`. On the same six both give one alarm, on the failure, and the same answers everywhere in the range of the TPU. This is a description, not a test. No other finished print has a file that is certain, so the next prints are the first real test. `record` counts each version for itself.
 
 | On the six prints | Failure found | False alarms (of 4 good) | Shifted print found |
 | --- | --- | --- | --- |
@@ -55,12 +55,16 @@ uv run lab/twin/watch.py <slice> <timelapse.mp4 | frames.json> --color E63237
 | Height of plate content over its width | no | 0 | no |
 | Soft filament on supports over 30 mm (written after the failure) | yes | 0 | no |
 | Model of twin-2 alone | yes | 1 | no |
-| twin-2 | yes | 0 | no |
+| twin-2 and twin-3 | yes | 0 | no |
 
-**Synthetic parts**, sliced by us with our own labels: of 22, twin-2 alarms on 3 of the 7 weak ones and on none of the 15 sound ones. It lists the other 4 weak ones as places to look at. The rule alone also alarms on a standing wall, a wall hook and a ball on a tree. Two labels were withdrawn, because they assumed a soft TPU.
+**Synthetic parts**, sliced by us with our own labels: of 22, twin-3 alarms on 3 of the 7 weak ones and on none of the 15 sound ones. It lists the other 4 weak ones as places to look at. The rule alone also alarms on a standing wall, a wall hook and a ball on a tree. Two labels were withdrawn, because they assumed a soft TPU.
 
 **Camera check**, one real timelapse: the loose strand is first visible at layer 105, the warning comes at layer 108, about half an hour later. Before it there are 104 frames, about 2.2 hours, without a warning. The limits were set on this same video. Painted failures: a strand of 1 px, a missing quarter and a shift of 12 px are found at the second frame; a blob of 6 px across is missed, and a shift of 6 px in two of three tries.
 
+## Measure what limits it
+
+The stiffness of our filaments and the push of the nozzle are the two largest unknowns. `BENCH.md` explains a small test plate for each filament that measures both with a ruler, a known weight and a photo. `bench_plate.py` makes the shapes and reads the results. The design is `twin-bench` in the store.
+
 ## Tests
 
-`uv run lab/twin/test_twin.py`, `uv run lab/twin/test_watch.py` and `node --test lab/twin/record.test.mjs` need no slicer. `synthetic.py <folder>` slices pairs of sound and weakened parts with Bambu Studio without a window, and `evaluate.py <folder>` compares. `baselines.py` holds the simple rules. All material values and their sources are in `materials.py`.
+`uv run lab/twin/test_twin.py`, `uv run lab/twin/test_watch.py` and `node --test lab/twin/record.test.mjs` need no slicer. `synthetic.py <folder>` slices pairs of sound and weakened parts with Bambu Studio without a window, and `evaluate.py <folder>` compares. `baselines.py` holds the simple rules. Filament values and their sources are in `lab/verify/materials.json`; the forces and spreads are in `materials.py`.

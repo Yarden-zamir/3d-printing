@@ -2,7 +2,11 @@
 
 `s` is the spread as a log-normal sigma: 0.7 means that the true value lies within half to double about two times out of three.
 These numbers are frozen with the predictor. A finished print may correct them only through learn.py."""
-import math
+import json, math
+from pathlib import Path
+
+# Sheet values of each filament, shared with lab/verify. Only stiffness and strength between the layers are read here.
+BOOK = json.loads((Path(__file__).resolve().parents[1] / "verify/materials.json").read_text(encoding="utf8"))["materials"]
 
 # E: stiffness in Z as printed, MPa. y: strength between layers, MPa. bed: adhesion to hot textured PEI, MPa.
 # iface: hold of a part on a support with an air gap, MPa. bridge: mm that a line spans before it sags badly.
@@ -16,16 +20,11 @@ MATERIALS = {
     'PC':   dict(E=2000, y=18, bed=0.12, iface=0.10, bridge=20, curl=0.45, soft=112, rho=1.20),
     'PVA':  dict(E=1500, y=10, bed=0.15, iface=0.10, bridge=20, curl=0.30, soft=55, rho=1.23),
 }
-# The family row above is only the fallback. TPU runs from 10 to 1200 MPa, so one number for "TPU" means little: see sE.
-# Keyed by the name of the filament profile, without the part after "@". The sheet samples are printed solid, and for TPU for AMS dried and annealed.
-FILAMENTS = {
-    'Bambu TPU for AMS': dict(E=600, y=7.5, bridge=20, sE=0.5),   # sheet V1.0, ISO 527: 1190 MPa in X-Y, 600 MPa in Z, 11.2 MPa in Z
-    'Bambu PETG HF': dict(E=1540, y=15, sE=0.3),
-}
-FAMILY_SE = {'TPU': 1.2}      # spread of E when only the family is known. Others: SPREAD['E'].
+# E and y of this table count only for a family that the shared file does not hold.
+FAMILY = {'PLA': 'pla', 'PETG': 'petg', 'TPU': 'tpu'}       # the entries of the shared file for "make not named"
+WARM = 2 / 3                                               # share of the sheet strength that a short, hot layer reaches. An estimate.
 SOURCES = {
-    'E': 'Bambu PETG HF data sheet, Z: 1540 MPa. Bambu TPU for AMS sheet V1.0 (ISO 527, dried and annealed at 70 C for 12 h, test temperature and humidity not stated): 1190 MPa in X-Y, 600 MPa in Z. BASF lists about 260 to 560 MPa for moulded ester TPU of 64D to 74D and up to about 730 MPa for another 74D line, so a fresh, warm print may be softer than the sheet. twin-1 used 90 MPa for it, which was wrong. Other TPU: 80 MPa with a very wide spread. PLA: usual data sheet values.',
-    'y': 'Bambu data sheets, Z: PETG HF 23 MPa, TPU for AMS 11 MPa, reduced by a third for short hot layers.',
+    'E, y': 'lab/verify/materials.json, across the layers. Stiffness is the geometric middle of its low and high value, and the spread covers that range. For TPU for AMS this is 131 to 600 MPa: the sheet of dried, annealed bars at the top, a moulded grade of close hardness at the bottom.',
     'bed': 'PrusaSlicer 2.9 uses 0.30 MPa for PETG and a deliberately low 0.02 MPa for PLA. Snapp 2021 measured lateral removal of 90 cylinders: force rises with area and falls with height, with a large spread. No published value for textured PEI of this printer was found.',
     'iface': 'An estimate: removing a 20 x 20 mm support by hand takes some tens of newtons in peel, so about 0.1 MPa. PrusaSlicer 2.9 assumes 0.016 MPa for its small support points.',
     'force': 'PrusaSlicer 2.9: 10 gram-force for routine contact and 65 gram-force for each mm of curl. The plate of a P2S moves only in Z, so the acceleration of the head does not load the part.',
@@ -50,10 +49,15 @@ def family(name):
     return 'PLA'
 
 
-def filament(profile, kind):
-    """Values for the exact profile when we have them, else for its family. `known` says which."""
-    name = (profile or '').split('@')[0].strip(); f = family(kind); exact = FILAMENTS.get(name)
-    return {**MATERIALS[f], 'sE': FAMILY_SE.get(f, SPREAD['E']), **(exact or {}), 'known': exact is not None, 'profile': name or kind}
+def filament(profile, kind, code=''):
+    """Values for the exact filament when the shared file holds it, else for its family. `known` says which."""
+    f = family(kind); name = (profile or '').split('@')[0].strip(); low = name.lower(); low = [low, low.removeprefix('bambu ')]
+    key = next((k for k, m in BOOK.items() if code and code in m.get('filament_ids', [])), None) or next((k for k, m in BOOK.items() if any(n in m['names'] for n in low)), None)
+    if key is None or 'modulus_z_mpa' not in BOOK[key].get('use', {}): key = FAMILY.get(f)
+    out = {**MATERIALS[f], 'sE': SPREAD['E'], 'known': key is not None and key not in FAMILY.values(), 'profile': name or kind, 'E_range': None}
+    if key:
+        u = BOOK[key]['use']; lo, _, hi = u['modulus_z_mpa']; out.update(E=round(math.sqrt(lo * hi)), sE=max(SPREAD['E'], math.log(hi / lo) / 3.29), y=round(u['strength_z_mpa'][1] * WARM, 1), E_range=[round(lo), round(hi)])
+    return out
 
 
 def drag(speed, height, width):
