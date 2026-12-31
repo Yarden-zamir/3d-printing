@@ -65,9 +65,12 @@ test('published designs have one card, their own credits, history and discussion
       assert.ok(topics.includes('model-' + id));
       assert.match(load('published-geometry')[id], /^[0-9a-f]{64}$/);
     } else {
-      // Without a model, the card leads to a print record with our own photo.
+      // A facts-only print must not borrow another print's picture.
       assert.ok(!load('published-geometry')[id]);
-      assert.ok(jobs[0].media[0] && !jobs[0].media[0].by, id);
+      const card = linkedDesigns(prints, sources, models).find((m) => m.id === id);
+      const record = jobs.find((p) => p.id === card.printId);
+      if (record.media.length) assert.ok(!record.media[0].by, id);
+      else assert.equal(card.image, undefined, id);
     }
     for (const p of jobs) {
       assert.ok(topics.includes('print-' + p.id));

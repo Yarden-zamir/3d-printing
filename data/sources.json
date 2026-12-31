@@ -102,5 +102,23 @@
     "by": "Yarden’s workshop",
     "license": "Original design",
     "change": "A second modeling test, focused on wall thickness, cable access and fit. No physical sample yet."
+  },
+  "defy-stand": {
+    "standalone": true,
+    "by": "Yarden’s workshop",
+    "license": "Our own design, no license chosen yet",
+    "title": "Dygma Defy keyboard stand",
+    "device": "Keyboard stand",
+    "url": "https://github.com/Yarden-zamir/3d-printing/tree/main/designs/defy-stand",
+    "creditTitle": "Inspiration: Dygma Defy Keyboard Holder",
+    "creditUrl": "https://www.printables.com/model/1464768"
+  },
+  "poppy-axolotl": {
+    "standalone": true,
+    "by": "Yarden’s workshop",
+    "license": "Our own design, no license chosen yet",
+    "title": "Poppy the articulated axolotl",
+    "device": "Fidget toy",
+    "url": "https://github.com/Yarden-zamir/3d-printing/tree/main/designs/axolotl"
   }
 }
