@@ -1,7 +1,10 @@
 """Coordinator convenience for randomized public folders. No agent/tool invocation here."""
 
 from pathlib import Path
-import io, contextlib, json, sys
+import io
+import contextlib
+import json
+import sys
 
 sys.path.insert(0, str(Path(__file__).parent / "eval"))
 from setup import new, ARMS
@@ -42,7 +45,21 @@ def cold(target, tools, keys):
         row = groups[key]
         for obj, prev in row["initial"].items():
             if obj not in row["cold"]:
+                events = Path(prev) / "events.jsonl"
+                if not events.exists() or not any(
+                    e["action"] == "freeze" and e["stage"] == 1
+                    for e in map(json.loads, events.read_text().splitlines())
+                ):
+                    print(key, obj, "missing frozen fit; no cold edit")
+                    continue
                 row["cold"][obj] = make(tools, row["arm"], obj, prev)
+                if len(row["initial"]) == 4:
+                    with (Path(row["cold"][obj]) / "readme.md").open(
+                        "a", encoding="utf8"
+                    ) as f:
+                        f.write(
+                            "\n\nThis is an edit, not a new design. Read the existing model source and manifest.json before changing them; edit those files in place.\n"
+                        )
         print(key, *row["cold"].values())
     target.write_text(json.dumps(groups, indent=2))
 

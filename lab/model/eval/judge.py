@@ -541,7 +541,7 @@ def score(obj, stage, meshes, d, previous=None):
         edit=edit,
         **(
             {
-                "flex_at_260": (
+                "flex_at_260": bool(
                     0.05 <= v["closing_force_260_n"] <= 5
                     and v["peak_strain_pct"] <= 1.5
                 )

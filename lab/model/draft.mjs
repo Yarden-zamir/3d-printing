@@ -46,12 +46,24 @@ export function register(store, folder, { design, title, brief, label, parent=nu
   }
 }
 
-async function compile(folder,cad) {
+function parentMeshes(store,opt) {
+  if (!opt.parent) return null;
+  const prior=store.version(opt.parent);
+  if (prior?.design!==opt.design) throw Error('Parent must exist on the same design.');
+  return prior.assembly.parts.map(p=>{
+    const mesh=prior.files.find(f=>f.role==='mesh' && f.name===p.file);
+    return {id:p.id,transform:p.transform,path:mesh && /\.stl$/i.test(mesh.name)?store.pathOf(mesh.sha):null};
+  });
+}
+
+async function compile(folder,cad,previous) {
   const args=['run','--python','3.13.18','--locked','--project',here,...(cad?['--extra','cad']:[]),join(here,'compile.py'),folder];
   const env={...process.env,OPENBLAS_NUM_THREADS:'1',OMP_NUM_THREADS:'1',MKL_NUM_THREADS:'1',
     UV_PROJECT_ENVIRONMENT:join(here,cad?'.venv-cad':'.venv')};
   await withSlot(()=>new Promise((done,fail)=>{
-    const proc=spawn('uv',args,{cwd:folder,stdio:['ignore',process.stderr,process.stderr],windowsHide:true,env});
+    const proc=spawn('uv',args,{cwd:folder,stdio:['pipe',process.stderr,process.stderr],windowsHide:true,env});
+    proc.stdin.on('error',fail);
+    proc.stdin.end(JSON.stringify(previous));
     proc.once('error',fail);
     proc.once('exit',code=>code===0?done():fail(Error('Model failed. Nothing registered.')));
   }));
@@ -69,13 +81,15 @@ export async function draft(source,opt) {
   let store;
   try {
     copyFileSync(resolve(source),join(folder,'model.py'));
-    await compile(folder,opt.cad);
-    const compiled_ms=Math.round(performance.now()-start);
     store=openStore(process.env.LAB_HOME);
+    await compile(folder,opt.cad,parentMeshes(store,opt));
+    const compiled_ms=Math.round(performance.now()-start);
     const sizes=join(folder,'sizes.json');
     const provenance=existsSync(sizes)?{parameters:getJSON(sizes)}:{};
+    const part_changes=opt.parent?getJSON(join(folder,'part-changes.json')):undefined;
+    if (part_changes) provenance.part_changes=part_changes;
     const version=register(store,folder,{...opt,provenance,engine:readFileSync(join(folder,'engine.txt'),'utf8')});
-    return {...version,compiled_ms,total_ms:Math.round(performance.now()-start)};
+    return {part_changes,...version,compiled_ms,total_ms:Math.round(performance.now()-start)};
   } finally {
     store?.close();
     if (!opt.out) rmSync(folder,{recursive:true,force:true});

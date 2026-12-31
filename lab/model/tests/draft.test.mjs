@@ -24,9 +24,14 @@ test('replay and atomic parent-linked registration, including failed and repeate
   const keys=v=>v.files.filter(x=>['mesh','glb','render'].includes(x.role)).map(x=>x.sha);
   assert.equal(keys(first).length,8);
   assert.deepEqual(keys(second),keys(first));
+  assert.ok(second.part_changes.parts.every(p=>p.status==='unchanged' && p.changed_mm3===0));
   const changed=join(dir,'different.py');
   writeFileSync(changed,readFileSync(src,'utf8').replace('(52, 22, 5)','(54, 22, 5)'));
-  const other=await draft(changed,{...opt,design:'different',out:join(dir,'other')});
+  const other=await draft(changed,{...opt,label:'wider',parent:second.id,out:join(dir,'other')});
+  const edits=other.part_changes.parts;
+  assert.deepEqual(edits.filter(p=>p.status==='changed').map(p=>p.id),['base']);
+  assert.equal(edits.find(p=>p.id==='base').changed_mm3,220);
+  assert.deepEqual(db.version(other.id).provenance.part_changes,other.part_changes);
   assert.notDeepEqual(keys(other),keys(first));
   assert.notEqual(other.files.find(f=>f.name==='base.stl').sha,first.files.find(f=>f.name==='base.stl').sha);
   assert.equal(db.version(second.id).parent,first.id);
@@ -46,5 +51,5 @@ test('replay and atomic parent-linked registration, including failed and repeate
   assert.equal(db.design('failed'),undefined);
   writeFileSync(join(dir,'a','assembly.json'),JSON.stringify({parts:[{file:'absent.stl'}]}));
   assert.throws(()=>save({label:'c',parent:first.id}),/Missing mesh/);
-  assert.equal(db.design('signal').versions.length,2);
+  assert.equal(db.design('signal').versions.length,3);
 });
