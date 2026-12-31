@@ -1,0 +1,1 @@
+Route a cable through the west pier along X: rectangular 12 wide in Y, 8 high, centered y=0,z=10 across the full pier. Leave 0.15 mm clearance all around. Keep deck, pad and east pier unchanged and preserve the load requirements.

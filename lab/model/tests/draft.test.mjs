@@ -1,0 +1,50 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { openStore } from '../../store.mjs';
+import { draft, register } from '../draft.mjs';
+
+test('replay and atomic parent-linked registration, including failed and repeated writes', async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'model-test-'));
+  const previous=process.env.LAB_HOME;
+  process.env.LAB_HOME=join(dir,'store');
+  const db=openStore(process.env.LAB_HOME);
+  assert.equal(db.home,join(dir,'store'));
+  t.after(()=>{
+    db.close();
+    if(previous===undefined) delete process.env.LAB_HOME; else process.env.LAB_HOME=previous;
+    rmSync(dir,{recursive:true,force:true});
+  });
+  const opt={design:'signal',label:'a',reason:'Check assembly',changes:'First',out:join(dir,'a')};
+  const src=join(import.meta.dirname,'../examples/indicator.py');
+  const first=await draft(src,opt);
+  const second=await draft(src,{...opt,out:join(dir,'b'),label:'b',parent:first.id});
+  const keys=v=>v.files.filter(x=>['mesh','glb','render'].includes(x.role)).map(x=>x.sha);
+  assert.equal(keys(first).length,8);
+  assert.deepEqual(keys(second),keys(first));
+  const changed=join(dir,'different.py');
+  writeFileSync(changed,readFileSync(src,'utf8').replace('(52, 22, 5)','(54, 22, 5)'));
+  const other=await draft(changed,{...opt,design:'different',out:join(dir,'other')});
+  assert.notDeepEqual(keys(other),keys(first));
+  assert.notEqual(other.files.find(f=>f.name==='base.stl').sha,first.files.find(f=>f.name==='base.stl').sha);
+  assert.equal(db.version(second.id).parent,first.id);
+  const glb=readFileSync(join(dir,'a','assembly.glb'));
+  assert.equal(glb.readUInt32LE(),0x46546c67);
+  const scene=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
+  assert.deepEqual(scene.meshes.map(x=>x.name).sort(),['base','button','pointer']);
+  const save=(values)=>register(db,opt.out,{...opt,engine:'test',...values});
+  assert.throws(()=>save({}),/Already stored/);
+  assert.throws(()=>save({label:'c'}),/parent/);
+  assert.throws(()=>save({design:'other',parent:first.id}),/same design/);
+  // Simulate a storage fault after the version insert and before attachment.
+  const attach=db.attach;
+  db.attach=()=>{throw Error('injected fault')};
+  assert.throws(()=>save({design:'failed'}),/injected/);
+  db.attach=attach;
+  assert.equal(db.design('failed'),undefined);
+  writeFileSync(join(dir,'a','assembly.json'),JSON.stringify({parts:[{file:'absent.stl'}]}));
+  assert.throws(()=>save({label:'c',parent:first.id}),/Missing mesh/);
+  assert.equal(db.design('signal').versions.length,2);
+});

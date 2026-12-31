@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "@jscad/modeling": "^2.13.0",
+    "@jscad/stl-serializer": "^2.1.23",
+    "openscad-wasm-prebuilt": "^1.2.0"
+  }
+}
