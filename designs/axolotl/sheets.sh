@@ -1,0 +1,3 @@
+D=out/draft2; rm -rf $D; uv run --no-project --python 3.13 --with bpy --with numpy video.py $D face,turn,walk,curl,press,end 33 24 25 > out/v.log 2>&1; grep -A2 Error out/v.log
+for s in face turn walk curl press end; do n=0; for f in $D/$s/*.jpg; do cp $f $D/$s-$n.jpg; n=$((n+1)); done; ffmpeg -nostdin -v error -y -i $D/$s-%d.jpg -vf "scale=480:-1,tile=4x2" -frames:v 1 $D/sheet-$s.png; done
+ffmpeg -nostdin -v error -y -i $D/sheet-face.png -i $D/sheet-turn.png -i $D/sheet-walk.png -filter_complex vstack=3 $D/A.png; ffmpeg -nostdin -v error -y -i $D/sheet-curl.png -i $D/sheet-press.png -i $D/sheet-end.png -filter_complex vstack=3 $D/B.png
