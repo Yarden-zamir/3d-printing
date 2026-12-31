@@ -12,7 +12,7 @@ prints.yarden-zamir.com shows every print to everybody. Yarden signs in on the s
 
 A direct read of any of these collections needs `control`, because a list also names the account that wrote each row. The queries leave that out.
 
-A record of the archive and a row of the PC are one print when the row names the record, when the record has `job` with the ID of the row, or when both have the same day and weight and nothing else has. Other rows appear as prints of their own, without a release.
+A record of the archive names its print of the store in `job`. The two are then one print on the site, and a hide covers both. Nothing is joined by day or weight. A record without `job` shows only its story, and no owner panel. Other rows appear as prints of their own, without a release.
 
 ## What is public
 
@@ -28,7 +28,7 @@ The words of the failure test come only from `data/failure-test.json`, which a p
 
 **Hide** works for one print or a whole design. Each public row carries `needs`: hashes of the prints and designs that it tells about. The page deletes every row with the hash of the hidden one at once, also when the PC is off. Plans and the failure test go too; the PC writes them again without this print.
 
-A record of the archive disappears from the pages. The public row for it holds only a hash of its ID. The published files still contain the record, so somebody can compare the hash with them until the next release. The Desk says so. The next build leaves the record, its media and its own source out. It reads the store on this PC, else `private/hidden.json`, else it stops. Run `sync.mjs once` before a release, so the store knows the last hides. On another computer, save the output of `node lab/cli.mjs hidden` from the workshop PC as `private/hidden.json` first. `LAB_HIDDEN=none` says that nothing is hidden.
+A record of the archive disappears from the pages. The public row for it holds only a hash of its ID. The published files still contain the record, so somebody can compare the hash with them until the next release. The Desk says so. The next [release](#release) leaves the record, its media and its own source out.
 
 A copy of each hide stays on the owner's side of the site (`desk/hide-…`). An older copy of the store therefore cannot bring a print back.
 
@@ -197,11 +197,13 @@ An order is a small row: kind, subject, and if needed value, note and `base`. Fo
 | waiting | an answer is older than 24 hours | refused: look at the question again |
 | waiting | written by another account, or edited | refused. Rows that a foreign hide removed come back, and the Desk names it |
 | waiting | the ID was used before with other content | refused |
-| waiting | the owner is not known yet | it waits. A hide keeps its print offline meanwhile |
+| waiting | the owner is not known yet | it waits. A hide goes into the store as unverified and counts, also after `withdraw`, until Yarden presses **Keep it hidden** or **Show**, or the PC can check the order |
+| waiting | **Show** names another print or design than the hidden one | refused: it stays hidden |
+| waiting | the PC fails to carry it out | it tries in three passes, then sets the order aside with a receipt. The other orders go on. A hide counts meanwhile |
 | any | the PC runs under Yarden's own account | nothing is applied, because the creator would prove nothing. The Desk says so |
 | done or refused | 7 days later | row and receipt are removed online. The store keeps both |
 
-An answer on the site is never a go to print. `approve` refuses words that came from the site.
+An answer on the site is never a go to print. `approve` refuses words that came from the site, and words that contain an answer of the last 24 hours to a question about the same slice or job. Name the slice or job in `subject` when you ask. This is a guard against copying. The rule in the `print` skill is the real protection.
 
 A visitor request can become an idea or be declined. An idea is a design without a version: nothing can slice or print it.
 
@@ -220,24 +222,52 @@ Each pass lists every row of the site and compares it with the store. A row that
 - **IDs.** `publicId` makes every public ID. An ID that the site cannot hold, or that looks private, becomes `row-<hash>`; `plan` lists these. One bad row is reported and the others go on.
 - **Many removals.** A pass that would remove more than a quarter of the public rows removes none of them, because an empty or old store looks the same. The Desk says so. Look at the store, then run `once --allow-delete` if it is right. A hide always goes through.
 - **One at a time.** A lock on `LAB_HOME/site-lock.db` allows one sync for each store. The system frees it when the process ends, also after a crash.
-- **Errors.** A broken `site.json`, a missing card or an unknown command ends with exit code 1. A kitshn approval or refusal stops the sync; a lost connection makes it wait longer each time.
+- **Errors.** A broken `site.json`, a missing card or an unknown command ends with exit code 1. A kitshn approval or refusal stops the sync; a lost connection or rows that keep changing make it wait longer each time and never end `watch`.
+- **Another account.** The store remembers which account the sync used. Another one stops with an explanation, because the earlier rows and hides would lose their protection. If the change is meant, run `once --new-account`.
 
-Its account needs exactly `site.rows_list` and `site.rows_mutate` on the archive card. Never give it `site.import`: that call may name any creator, so it could forge Yarden's orders. The account must not be Yarden's own.
+Its account has `release.deploy`, `site.configure`, `site.rows_list` and `site.rows_mutate` on the archive card. The first two make releases, the other two sync. Never give it `site.import`: that call may name any creator, so it could forge Yarden's orders. The account must not be Yarden's own.
 
 ## Release
 
+Only `node tools/release.mjs` makes a release, and only on the workshop PC. It syncs once, reads the hidden prints from the store, builds `dist` without them and marks it. If `watch` runs, it waits for the next pass instead. It stops when
+
+- `site.json` in `LAB_HOME` does not name the archive card, or the store does not know the prints of the archive: a scratch store,
+- the store never synced, synced last more than a day ago, or is a copy in another folder,
+- the store has no table `hidden`,
+- its last pass was blocked by many removals,
+- `private/hidden.json` exists and says something else.
+
+`kitshn deploy` runs the build step of the recipe first, which is `node tools/release.mjs verify`. It refuses any other build, also `npm run build`, a release older than six hours, changed files, and a hide that came after the build. So run the tests first, then the release, then deploy.
+
+**The first release** has no pass before it, because the collections come with it. `node tools/release.mjs --first` leaves the sync out. It works only while the live site has no query `lab` and this store never synced. Nobody can have hidden something on the page then, so the store knows everything.
+
 1. Merge to `main` first. A release from an older tree would remove the new collections from the recipe.
 2. Run `npm run check`, `npm run test:site`, `npm run test:lab` and `npm run test:offline`.
-3. Deploy comments, then archive, as in the [archive guide](archive.md#permissions). Run `node tools/live.mjs`. The site now looks as before, because the new collections are empty.
-4. Give the account of the sync the two calls above.
-5. Run `plan` and read every name in `read_these_new_names`. Yarden hides what should not be public with `node lab/cli.mjs hide <job|design>` before anything goes online.
-6. Run `setup --card`, then `once`. Look at the site signed out.
-7. Yarden signs in, opens `#desk` and copies the ID. Run `setup --owner`.
-8. Yarden saves one private note. Run `once`. The Desk must say done, and the signed-out site must not show the note.
+3. Run `node lab/web/sync.mjs setup --card <archive card>`, then `plan`. Read every name in `read_these_new_names`. Yarden hides what should not be public with `node lab/cli.mjs hide <job|design>`. `node lab/cli.mjs hidden` lists the archive records that the release will leave out.
+4. Run `node tools/release.mjs --first`. Deploy comments, then archive, as in the [archive guide](archive.md#permissions). Run `node tools/live.mjs`. The site looks as before, because the new collections are empty.
+5. Give the account of the sync its [rights](#the-sync).
+6. Run `once`. Look at the site signed out.
+7. Yarden signs in, opens `#desk` and copies the ID. Run `setup --owner`, then `once`.
+8. Run the [checks on the live site](#checks-on-the-live-site).
 9. Start `watch`.
 
-**Back:** stop `watch` and run `node lab/web/sync.mjs withdraw`. It applies the orders that wait, then removes every row of `prints`, `pictures`, `previews`, `orders` and `desk`. The site falls back to the archive alone. The next `once` writes everything again. To undo the pages, deploy the previous release. The store on the PC keeps everything.
+Every later release: tests, `node tools/release.mjs`, deploy comments, deploy archive, `node tools/live.mjs`.
+
+### Checks on the live site
+
+Stop `watch`, then run `node lab/web/live-check.mjs`. It goes through these steps, stops at the first failure and removes its made-up data at the end, also after a failure. A number runs one step. `cleanup` removes what a crash left behind.
+
+1. The site says who wrote a row, and the sync is not Yarden.
+2. Nobody holds `site.import`. Read the printed list of rights.
+3. A signed-out visitor reads no collection. By hand: sign in without control and open `#desk`.
+4. The refusals of the site are understood.
+5. A list comes in pages without a gap.
+6. A hide from the phone while the PC is off. The script puts a made-up print online, prints its link and waits ten minutes for Yarden to hide it.
+7. A hidden record is gone from the published files. It is skipped until a release leaves one out.
+8. `withdraw`, then back. The facts are offline for a moment.
+
+**Back:** stop `watch` and run `node lab/web/sync.mjs withdraw`. It applies the orders that wait and keeps every hide that it could not check, then removes every row of `prints`, `pictures`, `previews`, `orders` and `desk`. The site falls back to the archive alone. The next `once` writes everything again. To undo the pages, deploy the previous release. The store on the PC keeps everything.
 
 ## Tests
 
-`npm run test:lab` runs the built site behind the real kitshn rules on this computer as owner, signed out, signed in, and with `view` only. `LAB_COPY=<folder>` uses a copy of a real store and only takes pictures. It may run at the same time as `npm run test:site`: each makes its own build folder and uses its own ports. `lab/web/tests/sync.test.mjs` covers lost replies, restarts, foreign changes and the list of public fields. `tests/hidden.test.mjs` covers a build without the hidden records.
+`npm run test:lab` runs the built site behind the real kitshn rules on this computer as owner, signed out, signed in, and with `view` only. `LAB_COPY=<folder>` uses a copy of a real store and only takes pictures. It may run at the same time as `npm run test:site`: each makes its own build folder and uses its own ports. `lab/web/tests/sync.test.mjs` covers lost replies, restarts, foreign changes and the list of public fields. `tests/hidden.test.mjs` covers a build without the hidden records and every reason to refuse a release. `npm run test:lab` also runs the checks for the live site.

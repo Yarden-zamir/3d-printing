@@ -50,7 +50,7 @@ const labFormula = (r) => {
   return `${how}${what ? ' ' + what : ''}.${r.result === 'incident' ? ' Usable, with a problem.' : ''}`;
 };
 
-// One attempt is one record. A shared ID joins both sources; else the same day and the same weight do.
+// One attempt is one record. The record in the archive names the job of the store.
 export function labMerge(prints, rows, gone = new Set()) {
   const jobs = rows.filter((r) => r.type === 'print');
   const day = (r) => (r.started || r.ended || '').slice(0, 10);
@@ -58,10 +58,8 @@ export function labMerge(prints, rows, gone = new Set()) {
   const out = prints
     .filter((p) => !gone.has(p.id))
     .map((p) => {
-      const alike = jobs.filter((r) => !r.record && day(r) === p.date && Math.abs(r.grams - p.weight) < 0.02);
-      const own =
-        jobs.find((r) => r.record === p.id || r.id === p.job) ||
-        (alike.length === 1 && prints.filter((x) => x.date === p.date && x.weight === p.weight).length === 1 ? alike[0] : null);
+      // The record names its job. Nothing is joined by a guess, because a hide would then miss the record.
+      const own = p.job && jobs.find((r) => r.id === p.job || r.record === p.id);
       left.delete(own);
       return own ? { ...p, lab: own } : p;
     });

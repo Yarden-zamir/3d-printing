@@ -8,13 +8,13 @@ import { clean, defectsOf, fitOf, pictureId, publicId, shownWords, tagOf, wordsO
 
 const QUIET = ['layer', 'ams', 'camera', 'temperature', 'cleared'];
 
-function job(store, j, pictures, statics) {
-  const design = j.version?.split('/')[0] ?? null, files = store.filesOf(j.id), record = statics.has(j.meta.public) ? j.meta.public : null, words = record ? null : wordsOf(j); // the archive tells the story of its own records
+function job(store, j, pictures, records) {
+  const design = j.version?.split('/')[0] ?? null, files = store.filesOf(j.id), record = records.get(j.id) ?? null, words = record ? null : wordsOf(j); // the archive tells the story of its own records
   const sha = item => store.get('SELECT sha FROM published WHERE subject=? AND item=?', j.id, item)?.sha ?? null, planned = ['planned', 'preparing'].includes(j.status);
   const has = roles => files.some(f => roles.includes(f.role)), chosen = JSON.parse(store.marksOf(j.id).public?.value ?? '[]') ?? [];
   return {
-    type: 'job', job: j.id, tags: [tagOf(j.id), ...(design ? [tagOf(design)] : [])], title: clean(j.title), status: j.status, at: j.started_at ?? j.ended_at ?? j.created_at, record, design, design_title: design && store.get('SELECT title FROM designs WHERE id=?', design)?.title,
-    hidden: store.isHidden(j.id), design_hidden: store.isHidden(design), result: resultOf(store, j.id), fit: fitOf(store, j.id), defects: defectsOf(store, j.id),
+    type: 'job', job: j.id, tags: [tagOf(j.id), ...(design ? [tagOf(design)] : [])], title: clean(j.title), status: j.status, at: j.started_at ?? j.ended_at ?? j.created_at, record, design, design_title: design && clean(store.get('SELECT title FROM designs WHERE id=?', design)?.title),
+    hidden: store.isHidden(j.id), design_hidden: store.isHidden(design), unsure: store.isHidden(j.id) ? store.unsure(j.id) : store.unsure(design), result: resultOf(store, j.id), fit: fitOf(store, j.id), defects: defectsOf(store, j.id),
     words: words && { ...shownWords(j), public: sha('words') === words, changed: sha('words') !== null && sha('words') !== words },
     pictures: pictures.of(j.id).map(p => ({ id: pictureId(j.id, p.sha), sha: p.sha, public: sha(`picture:${p.sha}`) !== null })),
     film: !record && has(['timelapse', 'video']) ? (chosen.some(f => ['timelapse', 'video'].includes(f.role)) ? 'chosen' : 'private') : null, model: j.version && store.filesOf(j.version).some(f => ['mesh', 'glb'].includes(f.role)) ? 'private' : null,
@@ -26,10 +26,10 @@ export function machine(live) {
   if (!live || live.link === 'never') return { link: 'never' };
   return { link: live.link, at: live.at, state: live.state, title: clean(live.title), layer: live.layer, layers: live.layers, percent: live.percent, remaining_s: live.remaining_s, temps: live.temps, trays: (live.trays ?? []).map(t => ({ slot: t.slot, material: t.material, hex: t.hex, remaining: t.remaining, active: t.active })), problems: (live.problems ?? []).map(p => ({ code: p.code, text: clean(p.message), action: clean(p.action), at: p.at })), look: live.problems?.length || live.state === 'paused' ? LOOK : null };
 }
-export function project(store, { pictures, statics = new Set() }) {
+export function project(store, { pictures, records = new Map() }) {
   const desk = new Map(), previews = new Map();
   for (const j of store.all("SELECT * FROM jobs ORDER BY coalesce(started_at,ended_at,created_at) DESC")) {
-    desk.set(publicId(j.id, 'job-'), job(store, j, pictures, statics));
+    desk.set(publicId(j.id, 'job-'), job(store, j, pictures, records));
     for (const p of pictures.of(j.id)) previews.set(pictureId(j.id, p.sha), { type: 'preview', job: j.id, sha: p.sha, width: p.width, height: p.height, data: `data:image/webp;base64,${p.data}` });
   }
   for (const q of store.all('SELECT * FROM questions WHERE answer IS NULL ORDER BY at')) desk.set(publicId(q.id, 'question-'), { type: 'question', question: q.id, subject: q.subject, text: clean(q.text), options: q.options, by: q.asked_by, at: q.at });

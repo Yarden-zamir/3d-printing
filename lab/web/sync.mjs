@@ -8,14 +8,14 @@
 // Order of one pass: list the rows, read and apply the orders, then change the site, then read the orders again. Without the orders nothing public changes, so a hidden print cannot come back.
 // The site is never trusted: every pass lists every row again and restores what somebody else changed.
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { HOME, openStore } from '../store.mjs';
+import { HOME, UNSURE, openStore } from '../store.mjs';
 import { machine, project as deskRows } from './desk.mjs';
-import { apply, read } from './orders.mjs';
+import { apply, read, setAside } from './orders.mjs';
 import { copies } from './pictures.mjs';
 import { project as publicRows, publicId, tagOf } from './public.mjs';
 import { liveOf } from './live.mjs';
@@ -73,9 +73,9 @@ export function preview(origin) {
   };
 }
 
-export function sync({ store, site, owner = null, statics = new Set(), released = new Set(), prose, live = () => null, now = () => Date.now(), log = () => {}, convert, allowDelete = false }) {
+export function sync({ store, site, owner = null, records = new Map(), released = new Set(), prose, live = () => null, now = () => Date.now(), log = () => {}, convert, allowDelete = false, newAccount = false }) {
   const seen = new Map(), wrote = new Map(), used = { reads: 0, writes: 0 }; // seen: collection → id → row, as this pass listed it. wrote: the revision that this program left there.
-  let self = site.self ?? null, writer = null, started = false, beat = 0, liveAt = 0, blocked = 0, refused = [];
+  let self = site.self ?? null, writer = null, former = new Set(), started = false, beat = 0, liveAt = 0, blocked = 0, refused = [];
   async function all(collection, extra = {}) {
     const rows = []; let cursor = null;
     do { const page = await site.list(collection, { limit: PAGE[collection] ?? 200, ...extra, ...(cursor && { cursor }) }); used.reads++; rows.push(...page.rows); cursor = page.cursor; } while (cursor);
@@ -104,6 +104,7 @@ export function sync({ store, site, owner = null, statics = new Set(), released 
   const settled = async work => { for (let i = 0; i < 5; i++) if (await work()) return; throw new SiteError('changed', 'Somebody keeps changing the same rows.'); };
   const notice = text => { const list = store.siteState('notices') ?? []; store.siteState('notices', [{ at: new Date(now()).toISOString(), text }, ...list].slice(0, 20)); log(text); };
   const hiddenTags = () => new Set(store.all('SELECT subject FROM hidden').map(h => tagOf(h.subject)));
+  const ours = r => r.createdBy === writer || former.has(r.createdBy);
   const names = (row, tags) => Array.isArray(row?.data?.needs) && row.data.needs.some(t => tags.has(t));
 
   // The state row says that this PC is here, what the printer reports, and whether orders can work.
@@ -111,33 +112,53 @@ export function sync({ store, site, owner = null, statics = new Set(), released 
   async function start() {
     if (started) return;
     // A fresh row tells who this program is on the site. If it were Yarden, a row by Yarden would prove nothing.
+    const known_ = store.siteState('accounts') ?? [], others = new Set(); for (const c of ['desk', 'prints', 'pictures']) for (const r of (await known(c)).values()) if (r.createdBy) others.add(r.createdBy);
     await settled(() => drop('desk', 'pc')); await settled(() => save('desk', 'pc', state()));
     const by = (await known('desk')).get('pc')?.createdBy; if (!by) throw new SiteError('unreachable', 'The site did not say who wrote the row.');
+    // The rows and hides of the earlier account would look like somebody else's, and lose their protection. A person has to say that the change is meant.
+    const before = known_.length ? known_ : [...others].filter(a => a !== by);
+    if (before.length && before[0] !== by && !newAccount) {
+      await settled(() => save('desk', 'pc', state({ stopped: new Date(now()).toISOString() })));
+      throw new SiteError('account', `The sync signs in with another account than before (now ${by}, before ${before.join(', ')}). Only the status row was written. If this is meant, run \`once --new-account\`: the rows and hides of the earlier account then count as our own. Else sign in with the earlier account.`);
+    }
+    store.siteState('accounts', [by, ...before.filter(a => a !== by)]); former = new Set(before.filter(a => a !== by));
     writer = by; self ??= by; beat = now(); started = true;
     await settled(() => save('desk', 'pc', state()));
   }
   // An older store may have lost a hide. The owner's side of the site still has it, and only a later "show" takes it back.
   async function remembered() {
     for (const r of (await known('desk')).values()) {
-      if (!r.id.startsWith('hide-') || r.createdBy !== writer || typeof r.data.subject !== 'string' || r.id !== `hide-${tagOf(r.data.subject)}` || store.isHidden(r.data.subject)) continue;
+      if (!r.id.startsWith('hide-') || !ours(r) || typeof r.data.subject !== 'string' || r.id !== `hide-${tagOf(r.data.subject)}` || store.isHidden(r.data.subject)) continue;
       if (!((store.get('SELECT at FROM shown WHERE subject=?', r.data.subject)?.at ?? '') >= String(r.data.at))) { store.hide(r.data.subject, true, 'the site remembered it'); notice('This store did not know a hide that the site remembers. It is hidden again.'); }
     }
   }
   const verified = () => Boolean(owner && self && self !== owner);
-  // Applies what is new. `held` are hides that nobody can check yet: they may wait, but nothing they name goes online meanwhile.
+  // Applies what is new. A hide that nobody can check yet goes into the store as unverified: it counts until the owner decides, also after a withdraw.
   async function orders(pictures) {
-    const open = await all('orders', { sort: 'createdAt', dir: 'asc' }), held = new Set(), receipts = new Map(); let applied = 0;
+    const open = await all('orders', { sort: 'createdAt', dir: 'asc' }), receipts = new Map(); let applied = 0;
     for (const o of open) {
-      if (!verified()) { if (o.data.kind === 'hide' && typeof o.data.subject === 'string') held.add(tagOf(o.data.subject)); continue; }
+      if (!verified()) { if (waits(o)) store.hide(o.data.subject, true, UNSURE + o.id); continue; }
       const old = store.get('SELECT * FROM orders WHERE id=?', o.id), request = !old && o.data.kind === 'idea' ? (await all('requests')).find(x => x.id === o.data.subject) ?? null : null;
-      const r = apply(store, o, { owner, now: now(), pictures, request });
+      let r;
+      try { r = apply(store, o, { owner, now: now(), pictures, request }); } catch (e) {
+        // One order that this PC cannot carry out never stops the others. A hide still keeps its print offline.
+        const tries = (stuck.get(o.id) ?? 0) + 1; stuck.set(o.id, tries); log(`Order ${o.id} failed (${tries} of 3): ${e.message.split('\n')[0]}`);
+        if (o.data?.kind === 'hide' && o.createdBy === owner && typeof o.data.subject === 'string') store.hide(o.data.subject, true, UNSURE + o.id);
+        if (tries < 3) continue;
+        r = setAside(store, o); notice('One order could not be carried out and was set aside. Its receipt says so.');
+      }
+      if (r.kind === 'hide' && r.state === 'refused' && r.made_by !== owner && store.get('SELECT 1 AS n FROM hidden WHERE subject=? AND by=?', r.subject, UNSURE + o.id)) store.hide(r.subject, false, 'the PC');
       if (!old) { applied++; if (r.kind === 'hide' && r.state === 'refused' && r.made_by !== owner) notice('Another account tried to hide a print. The print is visible again.'); else log(`Order ${read(o).kind}: ${r.state}. ${r.message}`); }
       receipts.set(o.id, { row: o, r });
     }
-    return { open: open.length, applied, held, receipts };
+    return { open: open.length, applied, receipts };
   }
   // Is there an order that this pass has not seen? Then stop writing, apply it first.
-  const news = async held => (await all('orders', { sort: 'createdAt', dir: 'desc' })).some(o => (verified() ? !store.get('SELECT id FROM orders WHERE id=?', o.id) : o.data.kind === 'hide' && typeof o.data.subject === 'string' && !held.has(tagOf(o.data.subject))));
+  // Orders of other accounts change nothing, so they can wait for the next pass and never keep this one from ending.
+  const news = async () => (await all('orders', { sort: 'createdAt', dir: 'desc' })).some(o => (verified() ? o.createdBy === owner && !stuck.has(o.id) && !store.get('SELECT id FROM orders WHERE id=?', o.id) : waits(o)));
+  const stuck = new Map(); // order → how often it failed
+  // A hide that is not in the store yet. A later "show" on this PC has decided it already.
+  const waits = o => o.data?.kind === 'hide' && typeof o.data.subject === 'string' && o.data.subject.length <= 130 && !store.isHidden(o.data.subject) && !(Date.parse(store.get('SELECT at FROM shown WHERE subject=?', o.data.subject)?.at) >= Number(new Date(o.createdAt)));
   async function receipts(done, want) {
     const old = at => now() - Date.parse(at) > KEEP_ORDERS_MS, form = r => ({ type: 'receipt', order: r.id, kind: r.kind, subject: r.subject, state: r.state, message: r.message, at: r.at }), rows = await known('desk');
     for (const r of store.all('SELECT * FROM orders')) if (!old(r.at)) want.set(`order-${r.id}`, form(r));
@@ -147,17 +168,16 @@ export function sync({ store, site, owner = null, statics = new Set(), released 
   }
 
   // The public rows. A hide always goes through; any other big removal waits for a person, because an empty or old store looks the same.
-  async function publish(open, held) {
-    const hidden = new Set([...hiddenTags(), ...held]), want = { pictures: open.pictures, prints: open.prints }, prints = await known('prints'), pictures = await known('pictures');
-    for (const m of Object.values(want)) for (const [id, data] of m) if (data.needs?.some(t => held.has(t))) m.delete(id);
+  async function publish(open) {
+    const hidden = hiddenTags(), want = { pictures: open.pictures, prints: open.prints }, prints = await known('prints'), pictures = await known('pictures');
     const gone = [...pictures.values()].map(r => ['pictures', r]).concat([...prints.values()].map(r => ['prints', r])).filter(([c, r]) => !want[c].has(r.id));
-    const expected = ([c, r]) => r.createdBy !== writer || names(r, hidden) || (c === 'prints' && (r.id === 'now' || r.id.startsWith('gone-'))) || (c === 'pictures' && open.prints.has(r.data.print));
-    const doubt = gone.filter(g => !expected(g)), total = [...pictures.values(), ...prints.values()].filter(r => r.createdBy === writer && r.id !== 'now').length;
+    const expected = ([c, r]) => !ours(r) || names(r, hidden) || (c === 'prints' && (r.id === 'now' || r.id.startsWith('gone-'))) || (c === 'pictures' && open.prints.has(r.data.print));
+    const doubt = gone.filter(g => !expected(g)), total = [...pictures.values(), ...prints.values()].filter(r => ours(r) && r.id !== 'now').length;
     blocked = !allowDelete && doubt.length * 4 > total ? doubt.length : 0;
     for (const [c, r] of gone) if (!(blocked && doubt.some(d => d[1] === r))) if (!(await drop(c, r.id))) return false;
     for (const c of ['pictures', 'prints']) for (const [id, data] of want[c]) {
       // A new row may belong to a print that was hidden a moment ago.
-      if (!(await known(c)).has(id) && (await news(held))) return false;
+      if (!(await known(c)).has(id) && (await news())) return false;
       if (!(await save(c, id, data))) return false;
     }
     return true;
@@ -171,17 +191,17 @@ export function sync({ store, site, owner = null, statics = new Set(), released 
     const quiet = report?.link !== 'live';
     for (let round = 0; ; round++) {
       done = await orders(pictures); applied += done.applied;
-      open = publicRows(store, { live: report, statics, ...(prose && { prose }) });
+      open = publicRows(store, { live: report, records, ...(prose && { prose }) });
       // The running print keeps its last row when the printer is silent: the page then says when that was. A minute is the fastest it changes.
       const last = store.siteState('now'), hidden = hiddenTags(), keep = last && !last.needs?.some(t => hidden.has(t)) && (quiet ? !(last.job && store.get("SELECT 1 AS n FROM jobs WHERE id=? AND status IN ('finished','failed','cancelled')", last.job)) : open.prints.has('now') && now() - liveAt < LIVE_MS - 2e3);
       if (keep) open.prints.set('now', last.data); else if (open.prints.has('now')) { liveAt = now(); const data = open.prints.get('now'), job = report.job && store.get('SELECT id FROM jobs WHERE id=? OR external=?', report.job, report.job)?.id; store.siteState('now', { data, needs: data.needs ?? [], job: job ?? null }); }
-      if ((await publish(open, done.held)) && !(await news(done.held))) break;
+      if ((await publish(open)) && !(await news())) break;
       if (round === 4) throw new SiteError('changed', 'The site keeps changing.');
     }
-    const lost = others.filter(([c, id, needs]) => !(c === 'desk' && id === 'pc') && !needs?.some(t => hiddenTags().has(t) || done.held.has(t)));
+    const lost = others.filter(([c, id, needs]) => !(c === 'desk' && id === 'pc') && !needs?.some(t => hiddenTags().has(t)));
     if (lost.length) notice(`Somebody else changed or removed ${lost.length} ${lost.length === 1 ? 'row' : 'rows'} of the site. The PC wrote them again.`);
     if (blocked) log(`${blocked} public rows are not in this store. They stay online. Look at the store; if this is right, run once with --allow-delete.`);
-    const own = deskRows(store, { pictures, statics }), withheld = [...open.withheld, ...refused];
+    const own = deskRows(store, { pictures, records }), withheld = [...open.withheld, ...refused];
     own.desk.set('withheld', { type: 'withheld', places: withheld.slice(0, 50) }); own.desk.set('notices', { type: 'notices', items: store.siteState('notices') ?? [] });
     await receipts(done, own.desk);
     for (const c of ['desk', 'previews']) await settled(async () => {
@@ -208,7 +228,17 @@ export function sync({ store, site, owner = null, statics = new Set(), released 
 const repo = resolve(import.meta.dirname, '../..');
 export function archive(root = repo) {
   const load = f => JSON.parse(readFileSync(join(root, 'data', f), 'utf8'));
-  return { statics: new Set(load('prints.json').map(p => p.id)), released: new Set(Object.values(load('published.json'))) };
+  const prints = load('prints.json').filter(p => p.job); if (new Set(prints.map(p => p.job)).size !== prints.length) throw Error('Two records in data/prints.json name the same job.');
+  return { records: new Map(prints.map(p => [p.job, p.id])), released: new Set(Object.values(load('published.json'))) };
+}
+// The release asks this store when its last pass was, for which card and in which folder. A copy of the store has another folder.
+export const passed = (store, card, r, at = Date.now()) => store.siteState('pass', r && { at: new Date(at).toISOString(), card, home: realpathSync.native(store.home), blocked: r.blocked });
+// When `watch` gives up. Only what a person has to change ends it. Rows that keep changing and a lost line only make it wait longer.
+export function after(e, failed) {
+  if (!(e instanceof SiteError) || ['approval', 'refused', 'account'].includes(e.code)) return { stop: true };
+  if (['changed', 'exists'].includes(e.code)) return { stop: false, wait: Math.min(5 * 60e3, 5e3 * 2 ** (failed - 1)) };
+  if (e.code === 'unreachable') return { stop: false, wait: Math.min(15 * 60e3, LIVE_MS * 2 ** (failed - 1)) };
+  return failed > 5 ? { stop: true } : { stop: false, wait: 5e3 };
 }
 export function settings(home) {
   const f = join(home, 'site.json'); if (!existsSync(f)) return {};
@@ -224,7 +254,7 @@ export function lock(home) {
 }
 
 async function main() {
-  const { values: v, positionals: [mode = 'help'] } = parseArgs({ allowPositionals: true, options: { card: { type: 'string' }, owner: { type: 'string' }, preview: { type: 'string' }, 'allow-delete': { type: 'boolean' } } });
+  const { values: v, positionals: [mode = 'help'] } = parseArgs({ allowPositionals: true, options: { card: { type: 'string' }, owner: { type: 'string' }, preview: { type: 'string' }, 'allow-delete': { type: 'boolean' }, 'new-account': { type: 'boolean' } } });
   const home = HOME(), file = join(home, 'site.json');
   if (!['once', 'watch', 'plan', 'setup', 'withdraw'].includes(mode)) { console.log('Use once, watch, plan, setup or withdraw. docs/one-site.md explains them.'); if (mode !== 'help') process.exitCode = 1; return; }
   const set = settings(home);
@@ -234,35 +264,33 @@ async function main() {
     return console.log(`Saved. Card: ${next.card ?? 'missing'}. Owner: ${next.owner ? 'set' : 'missing'}.`);
   }
   if (v['allow-delete'] && mode !== 'once') throw Error('--allow-delete works with once only.');
+  if (v['new-account'] && mode !== 'once') throw Error('--new-account works with once only.');
   // A preview has made-up people. Their orders must never reach the real store.
   if (v.preview && !process.env.LAB_HOME) throw Error('A preview needs its own LAB_HOME with a copy of the store.');
   const store = openStore(home); let free = () => {};
   try {
     const live = await liveOf(store);
     if (mode === 'plan') {
-      const p = publicRows(store, { live: live(), statics: archive().statics }), before = new Set(store.siteState('names') ?? []);
+      const p = publicRows(store, { live: live(), records: archive().records }), before = new Set(store.siteState('names') ?? []);
       return console.log(JSON.stringify({ read_these_new_names: p.names.filter(n => !before.has(`${n.field}: ${n.value}`)), withheld: p.withheld, renamed_ids: store.all('SELECT id FROM jobs').filter(j => publicId(j.id) !== j.id).map(j => [j.id, publicId(j.id)]), pictures: [...p.pictures.keys()], prints: Object.fromEntries(p.prints) }, null, 2));
     }
     if (!v.preview && !set.card) throw Error('The site is not set. Run setup first.');
     free = lock(home);
-    const say = s => console.log(`${new Date().toISOString().slice(0, 19)}Z ${s}`), run = sync({ store, site: v.preview ? preview(v.preview) : kitshn(set.card), owner: set.owner, ...archive(), live, log: say, allowDelete: v['allow-delete'] });
-    if (mode === 'withdraw') { const r = await run.withdraw(); return say(`${r.removed} rows removed.${r.waiting ? ` ${r.waiting} orders were never applied, because the owner is not set.` : ''} The store is unchanged. The pages show the archive alone.`); }
+    const say = s => console.log(`${new Date().toISOString().slice(0, 19)}Z ${s}`), run = sync({ store, site: v.preview ? preview(v.preview) : kitshn(set.card), owner: set.owner, ...archive(), live, log: say, allowDelete: v['allow-delete'], newAccount: v['new-account'] });
+    if (mode === 'withdraw') { if (!v.preview) store.siteState('pass', null); const r = await run.withdraw(); return say(`${r.removed} rows removed.${r.waiting ? ` ${r.waiting} orders were never applied, because the owner is not set. Their hides stay in the store until Yarden decides.` : ''} The store is unchanged. The pages show the archive alone.`); }
     if (!set.owner) say('The owner is not set, so orders wait. The signed-in page shows the ID.');
     let stop = new AbortController(), lastOrder = 0, failed = 0;
     for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => stop.abort());
     for (;;) {
       let wait = LIVE_MS;
       try {
-        const r = await run.pass(); failed = 0; if (r.applied) lastOrder = Date.now();
+        const r = await run.pass(); failed = 0; if (!v.preview) passed(store, set.card, r); if (r.applied) lastOrder = Date.now();
         if (mode === 'once' || r.writes) say(`${r.writes} written, ${r.reads} read, ${r.applied} orders applied${r.withheld.length ? `, ${r.withheld.length} withheld` : ''}`);
         if (mode === 'once') { for (const w of r.withheld) say(`Withheld: ${w}`); if (r.blocked) process.exitCode = 1; }
         if (Date.now() - lastOrder < 10 * 60e3) wait = SOON_MS;
       } catch (e) {
-        if (!(e instanceof SiteError)) throw e;
-        // An approval, a refusal or a wrong form does not heal by repeating.
-        if (mode === 'once' || ['approval', 'refused'].includes(e.code)) throw e;
-        failed++; wait = e.code === 'unreachable' ? Math.min(15 * 60e3, LIVE_MS * 2 ** (failed - 1)) : 5e3; say(`${e.code}: ${e.message.split('\n')[0]} Next try in ${Math.round(wait / 1e3)} s.`);
-        if (e.code !== 'unreachable' && failed > 5) throw e;
+        const next = after(e, ++failed); if (mode === 'once' || next.stop) throw e;
+        wait = next.wait; say(`${e.code}: ${e.message.split('\n')[0]} Next try in ${Math.round(wait / 1e3)} s.`);
       }
       if (mode === 'once' || stop.signal.aborted) break;
       await pause(wait, null, { signal: stop.signal }).catch(() => {});

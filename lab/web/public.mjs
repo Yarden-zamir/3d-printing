@@ -19,6 +19,8 @@ export const clean = v => (typeof v === 'string' ? v.replace(/(?:[a-z]:)?(?:[\\/
 // Yarden agrees to words as the Desk shows them, so exactly these words become public. The page makes the same hash from what it displays.
 export const shownWords = job => (job.outcome || job.story ? { summary: clean(job.outcome) ?? '', story: clean(job.story) ?? '' } : null);
 export const wordsOf = job => { const w = shownWords(job); return w && sha(JSON.stringify([w.summary, w.story])); };
+// The same for a hidden print or design that becomes visible again: what it is, by the name and day on the screen.
+export const showOf = (kind, x) => sha(JSON.stringify(kind === 'design' ? ['design', clean(x.title) ?? ''] : ['print', clean(x.title) ?? '', x.started_at ?? x.ended_at ?? x.created_at ?? '']));
 export const questionOf = q => sha(JSON.stringify([clean(q.text), q.options]));
 
 // Every ID on the site comes from here. The site takes 64 of [A-Za-z0-9_-]; an ID of the store may be longer, hold other signs, look private or be one of our own names.
@@ -40,13 +42,13 @@ export const defectsOf = (store, job) => [...new Set(store.all("SELECT data FROM
 export const pictureId = (job, item) => `${publicId(job).slice(0, 40)}-${sha(`${job} ${item.replace('picture:', '')}`).slice(0, 20)}`;
 
 const first = v => (Array.isArray(v) ? v[0] : v);
-function print(store, j) {
+function print(store, j, record) {
   const { version, design } = designOf(store, j), s = j.slice ? store.get('SELECT * FROM slices WHERE id=?', j.slice) : null, q = s?.settings ?? {};
   const checks = [j.id, j.version, j.slice].filter(Boolean).flatMap(id => store.checksOf(id)), source = design?.meta.source, compared = version && plans(store, version.id);
   const shown = wordsOf(j) !== null && published(store, j.id, 'words') === wordsOf(j);
   // The purge comes from the G-code. The slicer reports support only for plates of the planner.
   return {
-    type: 'print', needs: needsOf(j, design), record: j.meta.public && publicId(j.meta.public), title: j.title, design: design?.title, version: version?.label, status: j.status, result: j.status === 'cancelled' ? null : result(store, j), started: j.started_at, ended: j.ended_at,
+    type: 'print', needs: needsOf(j, design), record: record && publicId(record), title: j.title, design: design?.title, version: version?.label, status: j.status, result: j.status === 'cancelled' ? null : result(store, j), started: j.started_at, ended: j.ended_at,
     seconds: { planned: s?.seconds ?? j.estimated_s, real: j.actual_s, paused: j.paused_s }, grams: j.grams, grams_from: j.grams === null ? null : /estimate/.test(j.provenance.grams ?? '') ? 'estimate' : /measured|weighed/.test(j.provenance.grams ?? '') ? 'measured' : null,
     filaments: j.filaments.map(f => ({ material: f.material, hex: f.hex, grams: f.grams, metres: f.metres })), waste: s && { purge: s.purge_g, support: s.support_g, changes: s.changes },
     layers: j.layers ?? s?.layers, layer: j.layer, plate: s?.label,
@@ -88,7 +90,7 @@ export function running(store, live) {
   return { type: 'now', needs: j ? needsOf(j, designOf(store, j).design) : [], print: j && publicId(j.id), title: j?.title, state: live.state, percent: live.percent, layer: live.layer, layers: live.layers, ends, at: new Date(live.at).toISOString() };
 }
 // Every row that should be online, by collection and id. The caller removes what is not in here. One bad row never stops the others: it stays off the site and is named in `withheld`.
-export function project(store, { live = null, statics = new Set(), prose = committed() } = {}) {
+export function project(store, { live = null, records = new Map(), prose = committed() } = {}) {
   const prints = new Map(), pictures = new Map(), withheld = [], names = [];
   const put = (into, id, make) => {
     try {
@@ -99,9 +101,9 @@ export function project(store, { live = null, statics = new Set(), prose = commi
     } catch (e) { withheld.push(`${id}: ${e.message}`); }
   };
   const jobs = store.all("SELECT * FROM jobs WHERE status IN ('finished','failed','cancelled') ORDER BY created_at,id"), open = jobs.filter(j => !hiddenPrint(store, j)), ids = new Set(open.map(j => j.id));
-  for (const j of jobs) if (!ids.has(j.id) && statics.has(j.meta.public)) put(prints, `gone-${sha(j.meta.public).slice(0, 20)}`, () => ({ type: 'gone', hash: sha(j.meta.public) }));
+  for (const j of jobs) if (!ids.has(j.id) && records.has(j.id)) put(prints, `gone-${sha(records.get(j.id)).slice(0, 20)}`, () => ({ type: 'gone', hash: sha(records.get(j.id)) }));
   for (const j of open) {
-    put(prints, publicId(j.id), () => print(store, j));
+    put(prints, publicId(j.id), () => print(store, j, records.get(j.id)));
     for (const p of picturesOf(store, j.id)) put(pictures, pictureId(j.id, p.item), () => { const m = store.get("SELECT meta FROM files WHERE subject=? AND role='public-picture' AND sha=?", j.id, p.sha)?.meta; return { type: 'picture', needs: needsOf(j, designOf(store, j).design), print: publicId(j.id), width: m?.width, height: m?.height, data: `data:image/webp;base64,${readPicture(store, p.sha)}` }; });
   }
   for (const v of new Set(open.map(j => j.version).filter(Boolean))) put(prints, plansId(v), () => (plans(store, v)?.plans.length ? comparison(store, v, open.filter(j => j.version === v)) : null) ?? { type: 'plans' });

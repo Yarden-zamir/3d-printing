@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { validate, topicsFor } from '../site/shared/core.js';
 import { checkFilaments } from '../site/archive/filaments.js';
 import { linkedDesigns } from './linked-designs.mjs';
-import { hiddenRecords, leaveOut } from './hidden.mjs';
+import { leaveOut, listed } from './hidden.mjs';
 import { approvedParts, viewerBundle } from './preview-build.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
@@ -24,8 +24,9 @@ let models = ['cases', 'studies', 'published-models'].flatMap(json);
 const colors = json('view-colors');
 let prints = json('prints').sort((a, b) => b.date.localeCompare(a.date));
 let sources = json('sources');
-// A local build shows everything unless a test names a list.
-const hidden = local && !process.env.LAB_HIDDEN ? [] : hiddenRecords(prints);
+// tools/release.mjs passes the hidden records. Without it, the build is for tests and says so in its note.
+const hidden = listed(process.env.LAB_HIDDEN, prints);
+if (new Set(prints.filter((p) => p.job).map((p) => p.job)).size !== prints.filter((p) => p.job).length) throw Error('Two records name the same job');
 const filaments = { ...json('filaments'), shades: json('filament-colors'), spools: json('spools') };
 checkFilaments(filaments);
 validate({ models, prints, sources });
@@ -186,6 +187,8 @@ for (const [digest, part] of parts) write(path + '/archive/shapes/' + digest + '
 write(path + '/archive/viewer.js', await viewerBundle());
 write(path + '/archive/catalog.json', data);
 write(path + '/comments/topics.json', JSON.stringify(topics));
+// Outside of both sites. The build step of the recipe refuses this note; only tools/release.mjs writes another one.
+write(path + '/release.json', JSON.stringify({ kind: 'test' }) + '\n');
 console.log(
   `Built ${models.length} 3D models, ${linked.length} linked designs, ${parts.size} preview parts, ${prints.length} print records, ${assets.size} reviewed media files and ${topics.length} comment topics.${hidden.length ? ` ${hidden.length} hidden records were left out.` : ''}`,
 );

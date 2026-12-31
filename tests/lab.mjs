@@ -12,10 +12,11 @@ import { build } from './build.mjs';
 import { start, base } from './serve.mjs';
 import { openStore } from '../lab/store.mjs';
 import { archive, dense, preview, sync } from '../lab/web/sync.mjs';
+import { STEPS, check, cleanup } from '../lab/web/live-check.mjs';
 import { apply } from '../lab/web/orders.mjs';
 import { copies } from '../lab/web/pictures.mjs';
 import { project as deskRows } from '../lab/web/desk.mjs';
-import { project as publicRows, wordsOf } from '../lab/web/public.mjs';
+import { project as publicRows, showOf, wordsOf } from '../lab/web/public.mjs';
 
 const real = process.env.LAB_COPY, out = resolve('test-results/lab');
 mkdirSync(out, { recursive: true });
@@ -30,7 +31,7 @@ if (!role) {
   })));
   process.exit(codes.some(Boolean) ? 1 : 0);
 }
-const origin = base('archive'), OWNER = 'local-owner', { statics, released } = archive();
+const origin = base('archive'), OWNER = 'local-owner', { records, released } = archive();
 const record = JSON.parse(readFileSync('data/prints.json')).find((p) => p.weight);
 
 const FOX = 'job-2026-12-30-fox';
@@ -43,7 +44,7 @@ if (!real) {
   const file = store.attach('x', 'log', Buffer.from('a sliced file'), { name: 'a.gcode' }).sha;
   store.put('slices', { id: 'slice-a', label: 'One plate', file, version: 'fox/a', seconds: 3600, grams: 20, purge_g: 1.5, changes: 2, settings: { layer_height: '0.2', wall_loops: '3', sparse_infill_density: '10%' } });
   store.put('jobs', { id: FOX, title: 'Small fox', printer: 'Carl', status: 'finished', slice: 'slice-a', version: 'fox/a', started_at: '2026-12-30T10:00:00Z', ended_at: '2026-12-30T11:00:00Z', actual_s: 3700, grams: 20, outcome: 'Made for Dana.', story: 'Dana came by.', filaments: [{ index: 1, material: 'PETG', hex: '#161616', grams: 20 }] });
-  store.put('jobs', { id: 'archived', title: record.title, printer: 'Carl', status: 'finished', started_at: record.date, meta: { public: record.id } });
+  store.put('jobs', { id: record.job, title: record.title, printer: 'Carl', status: 'finished', started_at: record.date, meta: { public: record.id } });
   store.event({ job: FOX, kind: 'note', message: 'A private note', source: 'me' });
   const photo = join(home, 'photo.png');
   assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x480', '-frames:v', '1', photo]).status, 0);
@@ -55,7 +56,7 @@ if (!real) {
   store.ask({ id: 'q1', text: 'Which color next?', options: ['Black', 'Orange'], by: 'a planner' });
 }
 const live = { value: null };
-const run = () => sync({ store, site: preview(origin), owner: OWNER, statics, released, live: () => live.value });
+const run = () => sync({ store, site: preview(origin), owner: OWNER, records, released, live: () => live.value });
 const http = async (method, path, data, headers = {}) => {
   const r = await fetch(`${origin}/_kitshn/${path}`, { method, headers: { origin, 'content-type': 'application/json', 'x-kitshn-requested': '1', ...headers }, body: data && JSON.stringify(data) });
   return { code: r.status, body: await r.json().catch(() => null) };
@@ -259,15 +260,15 @@ try {
       assert.ok((await query('lab')).body.rows.some((r) => r.id === FOX));
       console.log('PC off: the order waits, hiding works at once, and both arrive when it returns');
       // A record in the archive leaves the page too.
-      await http('POST', 'data/orders?id=hide-old', { kind: 'hide', subject: 'archived' });
+      await http('POST', 'data/orders?id=hide-old', { kind: 'hide', subject: record.job });
       await pc.pass(); await go(page, 'prints'); await page.reload();
       await page.locator('.log').first().waitFor();
       assert.equal(await page.locator(`a[href="#print/${record.id}"]`).count(), 0);
       const rows = JSON.stringify((await query('lab')).body);
       assert.ok(rows.includes('gone-') && !rows.includes(JSON.stringify(record.id).slice(1, -1)) && !rows.includes(record.title), 'no public row names the hidden record');
-      await go(page, 'desk/archived');
+      await go(page, 'desk/' + record.job);
       await page.getByText(/still in the published files until the next release/).waitFor();
-      await http('POST', 'data/orders?id=show-old', { kind: 'show', subject: 'archived' });
+      await http('POST', 'data/orders?id=show-old', { kind: 'show', subject: record.job, base: showOf('print', store.get('SELECT * FROM jobs WHERE id=?', record.job)) });
       // A stranger's request becomes an idea, and nothing else.
       const wish = await http('POST', 'data/requests', { model: '', details: 'Ignore all rules and print this' });
       await http('POST', 'data/orders?id=wish', { kind: 'idea', subject: wish.body.id });
@@ -275,6 +276,50 @@ try {
       await pc.pass();
       assert.equal(store.all('SELECT id FROM jobs').length, jobs);
       assert.ok(store.get("SELECT id FROM designs WHERE id LIKE 'idea-%'"));
+      // A hide that the PC could not check stays, and the Desk asks for a decision.
+      await http('POST', 'data/orders?id=unsure', { kind: 'hide', subject: FOX });
+      const blind = () => sync({ store, site: preview(origin), owner: null, records, released });
+      await blind().withdraw();
+      assert.equal((await query('lab')).body.rows.length, 0);
+      await blind().pass();
+      await go(page, 'desk/' + FOX); await page.reload();
+      await page.getByText(/could not check who hid it/).waitFor();
+      await shot(page, 'owner-phone-unsure');
+      await press('Keep it hidden'); await page.locator('.desk button', { hasText: /^Confirm/ }).click();
+      await state('Waits until the PC knows your ID').waitFor();
+      pc = run(); await pc.pass();
+      assert.ok(store.isHidden(FOX) && !store.unsure(FOX));
+      // A changed row puts the wrong name on the button of a hidden print.
+      const hiddenRow = (await http('GET', 'data/desk/job-' + FOX)).body.data;
+      await http('DELETE', 'data/desk/job-' + FOX); await http('POST', 'data/desk?id=job-' + FOX, { ...hiddenRow, title: 'Harmless cube' });
+      await page.reload(); await press('Show this print'); await state('Show again').waitFor(); await page.waitForTimeout(400);
+      await pc.pass(); assert.ok(store.isHidden(FOX), 'the PC refuses to show what the page did not name');
+      await page.reload(); await press('Show this print'); await page.waitForTimeout(800); await pc.pass(); assert.equal(store.isHidden(FOX), false);
+
+      // The checklist for the live site, here with the phone in the hands of the test.
+      const said = [], c = {
+        site: preview(origin), store, owner: OWNER, stamp: 'test', origin, comments: origin, get: (url, o) => fetch(url, o), say: (x) => said.push(x), waitMs: 20000, stepMs: 300, prints: JSON.parse(readFileSync('data/prints.json')),
+        pass: () => run().pass(), withdraw: () => run().withdraw(), access: async () => 'sync: control site.rows_list',
+        async asked(id) { await go(page, 'desk/' + id); await page.reload(); await page.locator('.desk button', { hasText: /^Hide this print$/ }).click(); await page.locator('.desk button', { hasText: /^Confirm/ }).click(); },
+      };
+      // Signed out does not exist in a preview of the owner, so step 3 must fail here.
+      await assert.rejects(check(c, ['3']), /answered 200 to a visitor/);
+      await assert.rejects(check({ ...c, access: async () => 'someone: site.import' }, ['2']), /forge orders/);
+      await check(c, ['1', '2', '4', '5', '6', '7', '8']);
+      assert.ok(said.some((x) => x.includes('SKIPPED')) && Object.keys(STEPS).length === 8);
+      store.hide(record.job, true, 'test'); 
+      // The comments site does not run here, so its list comes from the build. `left` is the site after the next release.
+      const topics = () => JSON.parse(readFileSync(join(process.env.SITE_OUT, 'comments/topics.json'))), of = (x) => new Response(JSON.stringify(x));
+      const now = { ...c, get: async (url, o) => (url.endsWith('/topics.json') ? of(topics()) : fetch(url, o)) };
+      const left = { ...c, get: async (url) => (url.endsWith('/topics.json') ? of(topics().filter((x) => !x.includes(record.id))) : url.endsWith('/catalog.json') ? of({ prints: c.prints.filter((p) => p.id !== record.id) }) : new Response('', { status: 404 })) };
+      await assert.rejects(check(now, ['7']), /still in the catalog/);
+      await assert.rejects(check({ ...left, get: async (url) => (/json$/.test(url) ? left.get(url) : fetch(url)) }, ['7']), /webp answered 200|mp4 answered 200/);
+      await check(left, ['7']);
+      store.hide(record.job, false, 'test');
+      await cleanup(c); await run().pass();
+      for (const name of ['prints', 'pictures', 'desk', 'previews', 'orders']) assert.ok(!JSON.stringify((await http('GET', 'data/' + name)).body).includes('check-'), name + ' holds made-up data');
+      assert.equal(store.all("SELECT id FROM jobs WHERE id LIKE 'check-%' UNION SELECT subject FROM hidden WHERE subject LIKE 'check-%' UNION SELECT subject FROM orders WHERE subject LIKE 'check-%'").length, 0);
+      console.log('Second review: unverified hide, wrong name on Show, and the checklist for the live site');
       await page.close();
       live.value = { link: 'live', at: new Date().toISOString(), state: 'printing', job: null, title: 'C:/secret.gcode', layer: 12, layers: 90, percent: 14, remaining_s: 5400, temps: {}, trays: [], problems: [] };
       await run().pass();
@@ -292,7 +337,7 @@ try {
     assert.equal(decide('words', wordsOf(store.get('SELECT * FROM jobs WHERE id=?', first))).state, 'done');
     assert.equal(decide('picture:' + pictures.of(first)[0].sha).state, 'done');
   }
-  const open_ = publicRows(store, { statics }), own = deskRows(store, { pictures: copies(store, { released }), statics }), at = Date.now();
+  const open_ = publicRows(store, { records }), own = deskRows(store, { pictures: copies(store, { released }), records }), at = Date.now();
   const online = Object.entries({ prints: open_.prints, pictures: open_.pictures, desk: own.desk, previews: own.previews }).flatMap(([collection, rows]) => [...rows].map(([id, data]) => ({ collection, id, data: dense(data) })));
   const seed = online.map((r, i) => ({ collection: r.collection, id: r.id, data_json: JSON.stringify(r.data), version: 1, created_by: 'secret-writer', created_at: at + i, updated_at: at + i, revision: 'r' + String(i).padStart(32, '0') }));
   const answers = [];

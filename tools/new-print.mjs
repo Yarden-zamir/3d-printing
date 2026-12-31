@@ -40,7 +40,8 @@ if (job.start <= jobs.until && !held) fail('Print History up to ' + jobs.until +
 if (!['printed', 'failed'].includes(job.outcome)) fail('outcome is printed or failed.');
 for (const key of ['title', 'summary', 'story', 'material', 'setup']) text(key);
 if (job.duration !== undefined && !/^(\d+h)?( ?\d+m)?$/.test(job.duration)) fail('Write duration as 1h 56m.');
-if (job.job !== undefined && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(job.job)) fail('job is the ID of the print in the workshop store.');
+if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(job.job ?? '')) fail('job is the ID of the print in the workshop store (node lab/cli.mjs job list), or "none" when the store has no such print.');
+if (job.job !== 'none' && prints.some((p) => p.job === job.job)) fail('Another record names the job ' + job.job + '.');
 if (job.weight !== undefined && !(job.weight > 0)) fail('weight is in grams.');
 const sources = load('data/sources.json');
 const { key, ...listing } = job.listing ?? fail('Missing listing');
@@ -97,7 +98,7 @@ if (mode === 'prepare') {
   }
   const record = {
     id: job.id,
-    ...(job.job && { job: job.job }),
+    ...(job.job !== 'none' && { job: job.job }),
     title: job.title,
     date: job.start.slice(0, 10),
     summary: job.summary,

@@ -32,6 +32,7 @@ Write a job file in `.local/new-prints`:
   "start": "2026-12-26 09:32",
   "studioTitle": "Curved Star Fidget",
   "title": "Curved Star Fidget",
+  "job": "job-curved-star",
   "outcome": "printed",
   "duration": "1h 56m",
   "weight": 88.08,
@@ -48,7 +49,7 @@ Write a job file in `.local/new-prints`:
 }
 ```
 
-Add `"job": "<ID>"` when the workshop store has this print (`node lab/cli.mjs job list`). The site then joins both. Without it, the same day and weight join them.
+`"job": "<ID>"` names the print in the workshop store (`node lab/cli.mjs job list`). The site joins both by this ID only. Write `"none"` when the store has no such print; the record then has no facts and no owner panel.
 
 For a known design give only the `key` of its listing. Set `tall` when the print is higher than about 60 mm. `plate` is a crop of the last frame. Yarden’s own photos go to `media/approved` first and into `photos`, with `id`, `file` and `caption`. They lead the record.
 
@@ -56,6 +57,4 @@ Run `node tools/new-print.mjs prepare <job.json>` and look at the contact sheet 
 
 ## 5. Publish
 
-On a computer without the workshop store, save the output of `node lab/cli.mjs hidden` from the workshop PC as `private/hidden.json` first. The build leaves these prints out and stops without the list.
-
-Run `node tools/new-print.mjs add <job.json>`, `npm run check` and `node tests/site.mjs anonymous`. Commit and push. Deploy comments, then archive, and run `node tools/live.mjs`. Stop at the first failure, publish nothing and tell Yarden. Report what was added, with links, and what waits for a link or a photo. Say nothing when there was nothing new.
+Run `node tools/new-print.mjs add <job.json>`, `npm run check` and `node tests/site.mjs anonymous`. Commit and push. On the workshop PC run `node tools/release.mjs`: it leaves out what Yarden hid, and a deploy of any other build is refused. Another computer can prepare the record but cannot release it. Deploy comments, then archive, and run `node tools/live.mjs`. Stop at the first failure, publish nothing and tell Yarden. Report what was added, with links, and what waits for a link or a photo. Say nothing when there was nothing new.

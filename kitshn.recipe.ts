@@ -18,7 +18,8 @@ export default defineApps({
     hostname: 'prints.yarden-zamir.com',
     card: 'd4016b27-d06d-411e-be64-5b12002a5f7f',
     output: 'dist/archive',
-    build: 'node tools/build.mjs',
+    // Refuses a build that did not come from tools/release.mjs, because it may contain hidden prints.
+    build: 'node tools/release.mjs verify',
     uploads: {
       enabled: true,
       create: 'use',
@@ -108,7 +109,8 @@ export default defineApps({
     hostname: 'print-comments.yarden-zamir.com',
     card: 'bffcb6ce-227f-451d-b6d0-fd1bac8d7114',
     output: 'dist/comments',
-    build: 'node tools/build.mjs',
+    // Refuses a build that did not come from tools/release.mjs, because it may contain hidden prints.
+    build: 'node tools/release.mjs verify',
     collections: {
       comments: {
         rules: { create: 'use', read: 'author | control', update: 'none', delete: 'author | control' },

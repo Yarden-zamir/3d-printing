@@ -105,6 +105,8 @@ CREATE INDEX IF NOT EXISTS files_subject ON files(subject);
 `;
 // Words that Yarden wrote on the public site carry this name. They are never a go to print.
 export const SITE_VOICE = 'Yarden, on the site';
+// The PC could not check who wrote this hide. It counts until Yarden decides. The ID of the order follows.
+export const UNSURE = 'unverified:';
 const plain = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const JSONS = new Set(['meta', 'assembly', 'provenance', 'filaments', 'settings', 'strategy', 'data', 'detail', 'options']);
 const KEYS = { designs: 'id', versions: 'id', slices: 'id', jobs: 'id', checks: 'id', spools: 'id', printer_state: 'id' };
@@ -184,6 +186,10 @@ export function openStore(home = HOME()) {
       ...all("SELECT json_extract(meta,'$.request.details') AS t FROM designs WHERE json_extract(meta,'$.idea')=1"),
     ].map(r => plain(r.t)).filter(Boolean);
     if (!said || /\b(?:on|from|via|in) (?:the|a) (?:site|desk|website)\b/.test(said) || other.some(t => t === said || (t.length >= 12 && said.includes(t)) || (said.length >= 12 && t.includes(said)))) throw Error('These words come from the site. An answer or a note there is never a go. Ask Yarden for a go for this file and quote it.');
+    // "Yes, go" may only repeat a "Yes" that belongs to a question about this print.
+    const near = [slice, row.version, row.version?.split('/')[0], ...all('SELECT id FROM jobs WHERE slice=?', slice).map(j => j.id)].filter(Boolean), day = Date.now() - 24 * 3600e3;
+    const answers = all('SELECT subject,answer,answered_at FROM questions WHERE answered_by=? AND answer IS NOT NULL', SITE_VOICE).filter(q => near.includes(q.subject) && Date.parse(q.answered_at) > day).map(q => plain(q.answer)).filter(Boolean);
+    if (answers.some(a => ` ${said} `.includes(` ${a} `))) throw Error('Yarden gave this answer on the site for this print in the last 24 hours. An answer there is never a go. Ask Yarden for a go in the thread and quote other words that name the file.');
     const id = randomUUID();
     db.prepare('INSERT INTO approvals (id,slice,sha,words,plate_clear,at,expires_at) VALUES (?,?,?,?,?,?,?)')
       .run(id, slice, row.file, words, plateClear === true ? 1 : 0, now(), new Date(Date.now() + minutes * 60e3).toISOString());
@@ -249,11 +255,12 @@ export function openStore(home = HOME()) {
     return { ...known(), repeated: false };
   }
   function hide(subject, on, by) {
-    if (on) { db.prepare('INSERT OR IGNORE INTO hidden (subject,by,at) VALUES (?,?,?)').run(subject, by, now()); db.prepare('DELETE FROM shown WHERE subject=?').run(subject); }
+    if (on) { db.prepare('INSERT INTO hidden (subject,by,at) VALUES (?,?,?) ON CONFLICT (subject) DO UPDATE SET by=excluded.by, at=excluded.at WHERE substr(hidden.by,1,11)=\'unverified:\' AND substr(excluded.by,1,11)<>\'unverified:\'').run(subject, by, now()); db.prepare('DELETE FROM shown WHERE subject=?').run(subject); }
     else { db.prepare('DELETE FROM hidden WHERE subject=?').run(subject); db.prepare('INSERT INTO shown (subject,at) VALUES (?,?) ON CONFLICT (subject) DO UPDATE SET at=excluded.at').run(subject, now()); }
   }
   // A design hides all of its prints and plans.
   const isHidden = (...subjects) => subjects.some(s => s && db.prepare('SELECT 1 FROM hidden WHERE subject=?').get(s) !== undefined);
+  const unsure = subject => Boolean(subject && get('SELECT 1 AS n FROM hidden WHERE subject=? AND substr(by,1,11)=?', subject, UNSURE));
   function siteState(key, value) {
     if (value !== undefined) db.prepare('INSERT INTO site_state (key,value) VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value));
     const r = db.prepare('SELECT value FROM site_state WHERE key=?').get(key); return r ? JSON.parse(r.value) : null;
@@ -269,7 +276,7 @@ export function openStore(home = HOME()) {
   const filesOf = subject => all('SELECT * FROM files WHERE subject=? ORDER BY role,name', subject);
   const checksOf = subject => all('SELECT * FROM checks WHERE subject=? ORDER BY name', subject);
   return {
-    home, db, all, get, put, keep, attach, event, check, approve, consumeApproval, predict, mark, settle, hide, isHidden, siteState, ask, marksOf, commentsOf, pathOf, filesOf, checksOf,
+    home, db, all, get, put, keep, attach, event, check, approve, consumeApproval, predict, mark, settle, hide, isHidden, unsure, siteState, ask, marksOf, commentsOf, pathOf, filesOf, checksOf,
     size: sha => statSync(pathOf(sha)).size,
     version: id => { const v = get('SELECT * FROM versions WHERE id=?', id); return v && { ...v, marks: marksOf(id), comments: commentsOf(id), files: filesOf(id), checks: checksOf(id), slices: all('SELECT * FROM slices WHERE version=? ORDER BY created_at', id), jobs: all('SELECT * FROM jobs WHERE version=? ORDER BY started_at', id) }; },
     design: id => { const d = get('SELECT * FROM designs WHERE id=?', id); return d && { ...d, versions: all('SELECT * FROM versions WHERE design=? ORDER BY created_at,id', id).map(v => ({ ...v, marks: marksOf(v.id) })) }; },

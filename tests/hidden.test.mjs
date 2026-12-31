@@ -5,7 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../lab/store.mjs';
-import { hiddenRecords, recordsOf } from '../tools/hidden.mjs';
+import { recordsOf } from '../tools/hidden.mjs';
+import { cardOf, check, isFirst, release, verify } from '../tools/release.mjs';
+import { passed } from '../lab/web/sync.mjs';
 import { html } from '../site/shared/forms.js';
 
 const prints = JSON.parse(readFileSync('data/prints.json'));
@@ -33,17 +35,108 @@ test('4. the store names the archive records of a hidden print and a hidden desi
   store.hide('d', true, 'test');
   store.hide('job-c', true, 'test');
   assert.deepEqual(recordsOf(store.db, list), ['a', 'b', 'c']);
-  assert.deepEqual(hiddenRecords(list, { env: { LAB_HOME: store.home }, root: store.home }), ['a', 'b', 'c']);
 });
-test('4. a computer that does not know what is hidden builds no release', (t) => {
-  const root = temp(t), env = { LAB_HOME: join(root, 'none') };
-  assert.throws(() => hiddenRecords(prints, { env, root }), /lab\/cli\.mjs hidden/);
-  assert.deepEqual(hiddenRecords(prints, { env: { ...env, LAB_HIDDEN: 'none' }, root }), []);
-  mkdirSync(join(root, 'private'));
-  writeFileSync(join(root, 'private/hidden.json'), '["a"]');
-  assert.deepEqual(hiddenRecords(prints, { env, root }), ['a']);
-  writeFileSync(join(root, 'private/hidden.json'), '{"a":1}');
-  assert.throws(() => hiddenRecords(prints, { env, root }), /list of record IDs/);
+const CARD = cardOf(readFileSync('kitshn.recipe.ts', 'utf8'));
+// A store as on the workshop PC: it names the card, knows the jobs of the archive and has just synced.
+function workshop(t, { pass = true, card = CARD } = {}) {
+  let store;
+  t.after(() => store.close());
+  const root = temp(t);
+  store = openStore(join(root, 'home'));
+  for (const p of prints) store.put('jobs', { id: p.job, title: p.title, printer: 'Carl', status: 'finished' });
+  writeFileSync(join(store.home, 'site.json'), JSON.stringify({ card }));
+  if (pass) passed(store, CARD, { blocked: 0 });
+  const at = { home: store.home, card: CARD, prints, root, out: join(root, 'dist') };
+  const calls = [];
+  const run = (more = {}) =>
+    release({
+      ...at, origin: 'https://site.example', say: () => {},
+      once: async () => { calls.push('once'); await new Promise((r) => setTimeout(r, 5)); passed(store, CARD, { blocked: 0 }); },
+      build: async (hidden) => { calls.push('build ' + hidden); mkdirSync(at.out, { recursive: true }); writeFileSync(join(at.out, 'catalog.json'), JSON.stringify(hidden)); },
+      get: async () => { calls.push('look'); return new Response('{"error":{"code":"not-found"}}', { status: 404 }); },
+      ...more,
+    });
+  return { store, root, at, calls, run };
+}
+test('A. a release syncs, then reads what is hidden, then builds, and only its result can be deployed', async (t) => {
+  const { store, at, calls, run } = workshop(t);
+  // The hide is still on the site when the release starts. The sync brings it.
+  await run({ once: async () => { calls.push('once'); await new Promise((r) => setTimeout(r, 5)); store.hide(prints[1].job, true, 'site'); passed(store, CARD, { blocked: 0 }); } });
+  assert.deepEqual(calls, ['once', 'build ' + prints[1].id]);
+  assert.deepEqual(verify(at).hidden, [prints[1].id]);
+  assert.throws(() => verify({ ...at, now: Date.now() + 7 * 3600e3 }), /six hours/);
+  store.hide(prints[2].job, true, 'site');
+  assert.throws(() => verify(at), /hidden or shown since/);
+  store.hide(prints[2].job, false, 'site');
+  writeFileSync(join(at.out, 'catalog.json'), '["changed"]');
+  assert.throws(() => verify(at), /files changed/);
+  writeFileSync(join(at.out, 'release.json'), '{"kind":"test"}');
+  assert.throws(() => verify(at), /only for tests/);
+  rmSync(join(at.out, 'release.json'));
+  assert.throws(() => verify(at), /only for tests/);
+});
+test('A. a store that may not know every hide makes no release', async (t) => {
+  const refuses = async (w, why, more) => { await assert.rejects(w.run(more), why); assert.ok(!w.calls.some((c) => c.startsWith('build')), String(why)); };
+  await refuses(workshop(t, { card: 'another' }), /does not belong/);
+  await refuses(workshop(t, { pass: false }), /never reached the site/);
+  let w = workshop(t);
+  passed(w.store, CARD, { blocked: 0 }, Date.now() - 25 * 3600e3);
+  await refuses(w, /last pass was/);
+  w = workshop(t);
+  passed(w.store, 'another', { blocked: 0 });
+  await refuses(w, /another site/);
+  await refuses(workshop(t), /last pass was/, { once: async () => {} });
+  await refuses(workshop(t), /would remove 9/, { once: async () => { passed(w.store, CARD, { blocked: 0 }); throw Error('would remove 9'); } });
+  w = workshop(t);
+  passed(w.store, CARD, { blocked: 9 });
+  await refuses(w, /would remove 9/);
+  // A copy for tests, also one with its site.json.
+  w = workshop(t);
+  w.store.siteState('pass', { ...w.store.siteState('pass'), home: 'C:/original' });
+  await refuses(w, /copy of the store/);
+  w = workshop(t);
+  w.store.db.exec('DROP TABLE hidden');
+  await refuses(w, /never opened by the present version/);
+  w = workshop(t);
+  w.store.db.exec('DELETE FROM jobs');
+  await refuses(w, /does not know these prints/);
+  w = workshop(t);
+  mkdirSync(join(w.root, 'private'));
+  writeFileSync(join(w.root, 'private/hidden.json'), JSON.stringify([prints[0].id]));
+  await refuses(w, /disagree/);
+  w.store.hide(prints[0].job, true, 'test');
+  await w.run();
+  assert.throws(() => check({ ...w.at, home: temp(t) }), /does not belong/);
+});
+test('A. the first release needs no sync, and only the first', async (t) => {
+  const w = workshop(t, { pass: false });
+  w.store.hide(prints[0].job, true, 'cli');
+  await w.run({ first: true });
+  assert.deepEqual(w.calls, ['look', 'build ' + prints[0].id]);
+  assert.equal(verify(w.at).first, true);
+  // The comments are out, and the first pass may come before the archive follows.
+  passed(w.store, CARD, { blocked: 0 });
+  assert.equal(verify(w.at).first, true);
+  await assert.rejects(w.run({ first: true }), /not the first release/);
+  const later = workshop(t, { pass: false });
+  await assert.rejects(later.run({ first: true, get: async () => new Response('{"rows":[]}') }), /already has the collections/);
+  await assert.rejects(later.run({ first: true, get: async () => { throw Error('offline'); } }), /offline/);
+  assert.equal(await isFirst('https://x.example', async () => new Response('<h1>Not found</h1>', { status: 404 })), false, 'an unknown answer proves nothing');
+});
+test('A. an ordinary build is refused by the step that a deploy runs', (t) => {
+  const { at, store } = workshop(t);
+  const out = '.local/preview-plain-' + process.pid;
+  t.after(() => rmSync(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const run = spawnSync(process.execPath, ['tools/build.mjs'], { encoding: 'utf8', env: { ...process.env, REHEARSE: 'local', SITE_OUT: out, LAB_HIDDEN: '' } });
+  assert.equal(run.status, 0, run.stderr);
+  assert.throws(() => verify({ ...at, out }), /only for tests/);
+  assert.equal(existsSync(join(out, 'archive/release.json')), false, 'the note is not published');
+  const recipe = readFileSync('kitshn.recipe.ts', 'utf8');
+  assert.deepEqual([...recipe.matchAll(/build: '([^']+)'/g)].map((m) => m[1]), Array(2).fill('node tools/release.mjs verify'));
+  // The command itself, with a store that never synced.
+  const cli = spawnSync(process.execPath, ['tools/release.mjs', 'verify'], { encoding: 'utf8', env: { ...process.env, LAB_HOME: join(store.home, 'none') } });
+  assert.equal(cli.status, 1);
+  assert.match(cli.stderr, /No release/);
 });
 test('4. a hidden record leaves the build with its media, its sources and every mention', (t) => {
   const dir = temp(t), out = '.local/preview-hidden-' + process.pid;

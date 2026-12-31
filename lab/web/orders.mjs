@@ -1,7 +1,7 @@
 // What Yarden may decide on the public site. An order is a small row that nobody can edit; the PC applies it once.
 // There is no order for the printer, and a visitor request can only become an idea.
 import { SITE_VOICE } from '../store.mjs';
-import { fitOf, questionOf, sha, wordsOf } from './public.mjs';
+import { fitOf, questionOf, sha, showOf, wordsOf } from './public.mjs';
 
 export const FITS = ['fits', 'tight', 'loose', 'does not fit'];
 export const DEFECTS = ['stringing', 'layer shift', 'warping', 'support marks', 'broken part', 'rough surface', 'other'];
@@ -72,7 +72,13 @@ const KINDS = {
     store.hide(known.id, true, by);
     return 'Hidden. Its live record leaves the site now.';
   },
-  show(store, o) { store.hide(o.subject, false, by); return 'Visible again.'; },
+  // Yarden saw a name and a day. A changed row may name something else that is hidden.
+  show(store, o) {
+    const j = store.get('SELECT * FROM jobs WHERE id=?', o.subject), d = !j && store.get('SELECT * FROM designs WHERE id=?', o.subject);
+    if (!j && !d) no('This is not in the store.');
+    if (o.base !== showOf(j ? 'print' : 'design', j || d)) no('The page showed something else than what is hidden. It stays hidden. Look again.');
+    store.hide(o.subject, false, by); return 'Visible again.';
+  },
   publish(store, o, now, { pictures }) {
     const j = job(store, o.subject), put = (item, sha) => store.db.prepare('INSERT INTO published (subject,item,sha,by,at) VALUES (?,?,?,?,?) ON CONFLICT (subject,item) DO UPDATE SET sha=excluded.sha, by=excluded.by, at=excluded.at').run(j.id, item, sha, by, o.at);
     if (o.value === 'words') {
@@ -120,8 +126,10 @@ export const ORDER_KINDS = Object.keys(KINDS);
 export function read(row) {
   const d = row.data ?? {}, short = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
   const o = { kind: short(d.kind, 40) ?? 'unknown', subject: short(d.subject, 130) ?? '', value: short(d.value, 200), note: short(d.note, 2000), base: short(d.base, 200) };
-  return { id: row.id, ...o, sha: sha(JSON.stringify([o.kind, o.subject, o.value, o.note, o.base])), by: row.createdBy ?? null, at: new Date(row.createdAt).toISOString(), edited: row.version !== 1 };
+  return { id: row.id, ...o, sha: sha(JSON.stringify([o.kind, o.subject, o.value, o.note, o.base])), by: row.createdBy ?? null, at: new Date(Number.isFinite(Date.parse(row.createdAt)) || Number.isFinite(row.createdAt) ? row.createdAt : 0).toISOString(), edited: row.version !== 1 };
 }
+// The PC tried several times and failed. The order gets its receipt, so it never stands in the way of the others.
+export const setAside = (store, row) => store.settle(read(row), () => no('The PC could not carry this out after three tries, so it was set aside. Nothing was changed. Send it again or tell the workshop.'));
 export function apply(store, row, { owner, now = Date.now(), pictures = null, request = null } = {}) {
   if (!owner) throw Error('The owner is not set.');
   const o = read(row);

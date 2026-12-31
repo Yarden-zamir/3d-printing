@@ -1,14 +1,10 @@
 // Prints that Yarden hid leave the next release: the record, its pictures and films, and a source that only it uses.
-// The list comes from LAB_HIDDEN (a file, or the word none), else from the store on this PC, else from private/hidden.json.
-import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
 
 const has = (db, table) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table));
 // The records of the archive that belong to a hidden print or a hidden design.
 export function recordsOf(db, prints) {
-  if (!has(db, 'hidden') || !has(db, 'jobs')) return [];
+  if (!has(db, 'hidden') || !has(db, 'jobs')) throw Error('This store cannot say what is hidden.');
   const hidden = new Set(db.prepare('SELECT subject FROM hidden').all().map((h) => h.subject));
   const jobs = db.prepare('SELECT id,version,meta FROM jobs').all();
   const out = new Set(prints.filter((p) => hidden.has(p.job)).map((p) => p.id));
@@ -19,28 +15,12 @@ export function recordsOf(db, prints) {
   }
   return [...out].sort();
 }
-const list = (file) => {
+// The list for one build. Only tools/release.mjs knows it from the store; a build without it is for tests.
+export function listed(file, prints) {
+  if (!file) return [];
   const ids = JSON.parse(readFileSync(file, 'utf8'));
-  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) throw Error(file + ' must hold a list of record IDs.');
+  if (!Array.isArray(ids) || ids.some((id) => !prints.some((p) => p.id === id))) throw Error(file + ' must hold a list of record IDs.');
   return ids;
-};
-export function hiddenRecords(prints, { env = process.env, root = '.' } = {}) {
-  if (env.LAB_HIDDEN === 'none') return [];
-  if (env.LAB_HIDDEN) return list(env.LAB_HIDDEN);
-  const store = join(env.LAB_HOME || join(homedir(), '.print-lab'), 'lab.db');
-  if (existsSync(store)) {
-    const db = new DatabaseSync(store, { readOnly: true });
-    try {
-      return recordsOf(db, prints);
-    } finally {
-      db.close();
-    }
-  }
-  const copy = join(root, 'private/hidden.json');
-  if (existsSync(copy)) return list(copy);
-  throw Error(
-    'This computer does not know which prints are hidden. On the workshop PC run "node lab/cli.mjs hidden", save the list as private/hidden.json here and build again. If nothing is hidden, set LAB_HIDDEN=none.',
-  );
 }
 export function leaveOut({ models, prints, sources }, ids) {
   const gone = new Set(ids), kept = prints.filter((p) => !gone.has(p.id)), left = prints.filter((p) => gone.has(p.id));

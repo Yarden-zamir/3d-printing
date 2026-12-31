@@ -1,6 +1,7 @@
 [
   {
     "id":"infinity-cubes",
+    "job":"job-infinity-cubes",
     "title":"Four Infinity Cubes",
     "date":"2026-12-26",
     "summary":"Four cubes on one plate, after a single one worked on 13 December.",
@@ -18,6 +19,7 @@
   },
   {
     "id":"curved-star",
+    "job":"job-curved-star",
     "title":"Curved Star Fidget",
     "date":"2026-12-26",
     "summary":"Rings of a ten-pointed star that slide through each other. The handle turns a deep bowl into a tall cone.",
@@ -38,6 +40,7 @@
   },
   {
     "id":"articulated-axolotl",
+    "job":"job-articulated-axolotl",
     "title":"Articulated Axolotl",
     "date":"2026-12-25",
     "summary":"A black axolotl with red gills, feet and tail tip. The body bends between its segments.",
@@ -56,6 +59,7 @@
   },
   {
     "id":"draks-figure",
+    "job":"job-draks-figure",
     "title":"Draks",
     "date":"2026-12-24",
     "summary":"A warrior with two knives on a base of broken rock, printed in one color.",
@@ -74,6 +78,7 @@
   },
   {
     "id":"flexi-pangolin",
+    "job":"job-flexi-pangolin",
     "title":"Flexi Pangolin",
     "date":"2026-12-22",
     "summary":"A pangolin with overlapping scales and a body that bends, printed in one piece.",
@@ -90,6 +95,7 @@
   },
   {
     "id":"flexi-dragon",
+    "job":"job-flexi-dragon",
     "title":"Flexi Dragon",
     "date":"2026-12-21",
     "summary":"A jointed dragon that came off the plate in one piece, ready to bend.",
@@ -110,6 +116,7 @@
   },
   {
     "id":"daybreak-solo",
+    "job":"job-daybreak-solo",
     "title":"Daybreak",
     "date":"2026-12-20",
     "summary":"A low sun and sweeping rays, printed in red TPU. Turning the case face up kept the supports short and the artwork clear.",
@@ -131,6 +138,7 @@
   },
   {
     "id":"upright-pair",
+    "job":"job-upright-pair",
     "title":"Daybreak & Superbloom",
     "date":"2026-12-19",
     "summary":"Two upright cases shared one plate. The toolhead cover came loose, supports broke and neither case finished.",
@@ -151,6 +159,7 @@
   },
   {
     "id":"cat-phone-stand",
+    "job":"job-cat-phone-stand",
     "title":"Cat Phone Stand",
     "date":"2026-12-19",
     "summary":"Two phone stands on one plate. Each cat stretches its front paws out to support a phone.",
@@ -171,6 +180,7 @@
   },
   {
     "id":"pop-up-card-holder",
+    "job":"job-pop-up-card-holder",
     "title":"Slim Pop Up Card Holder",
     "date":"2026-12-14",
     "summary":"A pocket wallet with a lever that lifts the cards in steps. The shell and mechanism printed on one plate.",
@@ -190,6 +200,7 @@
   },
   {
     "id":"infinity-cube",
+    "job":"job-infinity-cube",
     "title":"Infinity Cube",
     "date":"2026-12-13",
     "summary":"Eight linked blocks print flat and fold into a cube. This is the first job in Carl’s Studio history.",

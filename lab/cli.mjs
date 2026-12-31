@@ -18,9 +18,9 @@ const HELP = {
   'slice show <id>': '', 'job list': '', 'job show <id>': 'with events, files and checks', 'job put <file.json|->': '',
   'event add <file.json|->': '', 'spool list': '', 'spool put <file.json|->': '',
   'mark list [subject]': "what Yarden marked as favourite, chosen, rejected or public, with their note. Marks are made in lab/web.",
-  'question add <file.json|->': 'ask Yarden on the site: text, by, and if useful subject and options. Nobody else sees it', 'question list': 'with the answers',
+  'question add <file.json|->': 'ask Yarden on the site: text, by, and if useful options. Name the slice or job in subject, so an answer can never pass as a go for it. Nobody else sees it', 'question list': 'with the answers',
   'hide <job|design>': 'keep it off the public site, such as a gift. `show <job|design>` takes it back', 'show <job|design>': '',
-  hidden: 'the archive records that the next build leaves out. Save the list as private/hidden.json on a computer without this store',
+  hidden: 'the archive records that the next release leaves out',
   "approve <slice> --words <Yarden's words> [--plate-clear]": 'one print of one file, valid for an hour. Never invent these words.',
 };
 const input = path => JSON.parse(readFileSync(path === '-' ? 0 : path, 'utf8'));
@@ -71,7 +71,7 @@ function run(store) {
       if ((noun === 'hide' || noun === 'show') && verb) {
         found(store.get('SELECT id FROM jobs WHERE id=? UNION SELECT id FROM designs WHERE id=?', verb, verb), verb);
         store.hide(verb, noun === 'hide', 'cli');
-        return { subject: verb, hidden: store.isHidden(verb), note: 'The site follows when lab/web/sync.mjs runs. A record in data/prints.json also needs a release.' };
+        return { subject: verb, hidden: store.isHidden(verb), note: 'The site follows when lab/web/sync.mjs runs. A record in data/prints.json also needs a release with tools/release.mjs.' };
       }
       if (noun === 'approve') return store.approve(need(verb), { words: values.words, plateClear: values['plate-clear'] });
       return { usage: 'node lab/cli.mjs <command>', commands: HELP };
