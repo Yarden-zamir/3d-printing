@@ -10,6 +10,9 @@ once. Do not fall back to this route after a lost MQTT reply. Use the exact
 printer name, full current task title and **fresh MQTT `subtask_id` as a nonzero
 decimal string**, not the store key, profile ID, file name or a title match.
 The caller records the attempt and checks the same job on fresh MQTT afterward.
+The same [operator interlocks](README.md#operator-only-control) apply here:
+pause needs no approval, stop requires the owner's words and resume claims a
+single-use approval for that pause **before** invoking the helper.
 
 - `pause`, `resume`, `stop`: no value. They can invoke only a dedicated, job-bound
   button. No selecting tabs or rows, opening Studio, bringing it to the front,

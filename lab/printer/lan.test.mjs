@@ -74,6 +74,24 @@ test('invalid LAN target or missing private file fails before dialing', async t 
   await assert.rejects(session({ ...opts, codeFile: null }, null, dial), /JSON file/);
 });
 
+test('only a pinned, still-running watcher witnesses the idle interval', async t => {
+  for (const [once, pinned] of [[true, true], [false, false], [false, true]]) {
+    const { s, opts } = setup(t);
+    const witness = () => s.get("SELECT meta FROM printer_state WHERE id='carl'").meta.idleWatch;
+    let during;
+    await watch(s, { ...opts, once, pin: pinned ? pin : undefined }, {
+      connect: async (options, use) => {
+        options.onReport(frame(baseline));
+        options.onReport(frame({ bed_temper: 26 }));
+        during = witness();
+        return use({ fingerprint: pin });
+      },
+    });
+    assert.equal(during?.count ?? 0, !once && pinned ? 2 : 0);
+    assert.ok(!witness());
+  }
+});
+
 test('continuous watch backs off, reconnects to the same task and captures the pause once', async t => {
   const { s, opts } = setup(t);
   const waits = [], photos = [];
