@@ -15,8 +15,9 @@ def run():
         ("mid-slot", "case", 1, lambda i: alt.case(i, "windowmid"), None),
         ("cap", "case", 1, lambda i: alt.case(i, "cap"), None),
         ("pin-slot", "gauge", 3, lambda i: alt.gauge_alt(i, False), None),
-        ("pointer", "gauge", 1, alt.gauge_alt, None),
-        ("press", "gauge", 1, lambda i: alt.gauge_ref(i, plug=6.6), None),
+        ("pointer", "gauge", 3, alt.gauge_alt, None),
+        ("press", "gauge", 3, lambda i: alt.gauge_ref(i, plug=6.6, flex=True), None),
+        ("solid", "gauge", 3, alt.gauge_ref, "flex"),
         ("ribbed", "stand", 3, alt.stand_alt, None),
         ("rim", "stand", 1, lambda i: alt.stand_alt(i, True), None),
         ("hull", "pet", 3, alt.pet_alt, None),
@@ -41,6 +42,8 @@ def run():
             r = score(obj, i, p, d, old)
             if fault:
                 assert r["checks"][fault] is False, (label, i, r)
+                if label == "solid":
+                    assert r["checks"]["spring"]
                 if label == "thin":
                     assert not r["checks"]["interlock"]
                 if label == "needles" and i == 2:

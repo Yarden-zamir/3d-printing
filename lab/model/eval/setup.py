@@ -38,6 +38,7 @@ def prepare(root):
     root.mkdir(parents=True, exist_ok=True)
     for name in (
         "trial.py",
+        "work.mjs",
         "engine.py",
         "js.cjs",
         "scad.mjs",

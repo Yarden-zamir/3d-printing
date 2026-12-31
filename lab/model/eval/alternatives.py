@@ -109,20 +109,30 @@ GAUGE_J = lambda st: dict(
 )
 
 
-def gauge_ref(stage, hw=4.0, plug=6.0, strip_h=5.0):
+def gauge_ref(stage, hw=4.0, plug=6.0, strip_h=5.0, flex=False):
     dia = 7 if stage else 6
     bore = lambda p: p - rod(dia + 0.6, 20, -1)
     base = bore(box(43, 75, 3, 12, 0))
     a = radians(60) + asin((3 + hw - 0.8) / 28)
     x, y = 28 * cos(a), 28 * sin(a)
+    if flex:
+        x, y = (
+            14 * cos(radians(60)) - 8 * sin(radians(60)),
+            14 * sin(radians(60)) + 8 * cos(radians(60)),
+        )
     base -= rod(6.4, 5, -1, x, y)
     for stop in [63, -42] if stage == 2 else [63]:
-        t = radians(stop) + np.sign(stop) * asin((2 + hw) / 20)
-        base += rod(4, 5.6, 2.8, 20 * cos(t), 20 * sin(t))
+        r = 10 if flex else 20
+        t = radians(stop) + np.sign(stop) * asin((2 + hw) / r)
+        base += rod(4, 5.6, 2.8, r * cos(t), r * sin(t))
     zc = 3.4 + (5 - strip_h) / 2
     arm = bore(rod(15, 5, 3.4) + box(37, 2 * hw, strip_h, 18.5, 0, zc))
     dial = bore(rod(16, 4.8, 8.8) + box(30, 10, 4.8, -15, 0, 8.8))
     spring = rod(plug, 8.2, 0, x, y)
+    if flex:
+        spring += (box(18, 1.4, 4.9, 23, 6, 3.3) + rod(3.2, 4.9, 3.3, 32, 5.2)).rotate(
+            (0, 0, 60)
+        )
     d = decl(
         "gauge",
         mates=[
@@ -139,9 +149,9 @@ def gauge_ref(stage, hw=4.0, plug=6.0, strip_h=5.0):
 def gauge_alt(stage, fin=True):
     dia = 7 if stage else 6
     bore = lambda p: p - rod(dia + 0.5, 20, -1)
-    a = radians(60) + asin((3.5 + 4 - 0.8) / 28)
-    px, py = 28 * cos(a), 28 * sin(a)
-    base = rod(70, 3) + rod(3, 5.4, 2.9, px, py)
+    turn = lambda m: m.rotate((0, 0, 60))
+    base = rod(70, 3) - turn(rod(7.4, 4, 0.6, 14, 8))
+    base += turn(rod(3, 8, 0.3, 14, 8))
     lo = -40.0 if stage == 2 else -3.0
     for t in list(np.arange(lo, 61.6, 1.0)) + [61.6]:
         base -= rod(3.6, 3, 1.2, 18 * cos(radians(t)), 18 * sin(radians(t)))
@@ -150,7 +160,12 @@ def gauge_alt(stage, fin=True):
     if fin:
         arm += box(2, 2, 2.2, 34, 0, 8.2)
     dial = bore(rod(16, 4.8, 8.8) + box(30, 10, 4.8, -15, 0, 8.8))
-    spring = rod(7, 5.3, 3.0, px, py) - rod(3.4, 7, 2.5, px, py)
+    spring = turn(
+        rod(7, 7.5, 0.8, 14, 8)
+        + box(16, 1.4, 5, 24, 6, 3.3)
+        + rod(3.2, 5, 3.3, 32, 5.2)
+        - rod(3.4, 9, 0, 14, 8)
+    )
     d = decl(
         "gauge",
         mates=[

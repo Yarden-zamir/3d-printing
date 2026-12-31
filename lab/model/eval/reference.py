@@ -118,23 +118,43 @@ def controls(obj, stage, cad=False, fault=""):
         def bore(p):
             return cut(p, R(hole if fault != "bore" else r - 0.5, 20, -1))
 
-        base = bore(B(43, 75, 3, 12, 0))
-        # Terminal compression at +60 degrees; hard contact slightly later.
-        a = radians(60) + asin((7 - 0.8) / 28)
-        x, y = 28 * cos(a), 28 * sin(a)
-        base = cut(base, R(6.4, 5, -1, x, y))
+        base = bore(B(43, 84, 3, 12, 0))
+
+        def end(p):
+            return p.rotate((0, 0, 0), (0, 0, 1), 60) if cad else p.rotate((0, 0, 60))
+
+        if cad:
+            # Shallow arch restrained on two keyed seats.
+            lower = [(13, 4.9), (24, 3.84), (28, 3.84), (39, 4.9)]
+            spring = (
+                cq.Workplane("XY", origin=(0, 0, 3.3))
+                .polyline(lower + [(x, y + 1.2) for x, y in reversed(lower)])
+                .close()
+                .extrude(5)
+                .val()
+            )
+            for x in (13, 39):
+                spring = add(spring, B(3, 4, 8.3, x, 6.4))
+                base = cut(base, end(B(3.4, 4.4, 5, x, 6.4, -1)))
+        else:
+            # A straight leaf with a contact bead and a keyed foot.
+            spring = (
+                B(4, 4, 8.3, 13, 6.4)
+                + B(18, 1.4, 5, 23, 6, 3.3)
+                + R(3.2, 5, 3.3, 32, 5.2)
+            )
+            base = cut(base, end(B(4.4, 4.4, 5, 13, 6.4, -1)))
         for stop in [63, -42] if stage == 2 and fault != "reverse" else [63]:
-            t = radians(stop) + np.sign(stop) * asin(6 / 20)
+            radius = 10.2 if stop > 0 else 20
+            t = radians(stop) + np.sign(stop) * asin(6 / radius)
             if fault == "blocked":
                 t = radians(35)
-            base = add(base, R(4, 5.6, 2.8, 20 * cos(t), 20 * sin(t)))
+            base = add(base, R(4, 5.6, 2.8, radius * cos(t), radius * sin(t)))
         put("base", base)
         put("arm", bore(add(R(15, 5, 3.4), B(37, 8, 5, 18.5, 0, 3.4))))
         put("dial", bore(add(R(16, 4.8, 8.8), B(30, 10, 4.8, -15, 0, 8.8))))
-        put(
-            "spring",
-            R(6, 8.2, 0, x if fault != "idle" else 28, y if fault != "idle" else -20),
-        )
+        put("spring", end(spring) if fault != "idle" else R(6, 8.2, 0, 28, -20))
+        d["parts"]["spring"]["print"] = [180, 0, 0]
         d.update(
             mates=[
                 ["arm", "fixture", 0.4],

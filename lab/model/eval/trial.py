@@ -110,7 +110,8 @@ def main(action, *args):
         row["exit"] = subprocess.call(
             [
                 "node",
-                ROOT / "slots.mjs",
+                ROOT / "work.mjs",
+                dst / "queue",
                 "uv",
                 "run",
                 "--no-project",
@@ -121,7 +122,8 @@ def main(action, *args):
             ]
         )
         began = float((dst / "began").read_text())
-        row["wait"] = began - row["start"]
+        row["wait"] = float((dst / "queue").read_text())
+        row["launch"] = began - row["start"] - row["wait"]
         row["compile"] = float((dst / "compiled").read_text()) - began
         if action == "build":
             row["missing"] = [

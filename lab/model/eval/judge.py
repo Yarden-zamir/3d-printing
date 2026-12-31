@@ -5,13 +5,15 @@ from math import cos, pi, sin
 
 import manifold3d as md
 import numpy as np
+from flex import measure
+from shapely.errors import GEOSException
 from fixtures import LIMIT, ROLES, SOFT, M, box, fixture, rod
 from scipy.spatial import ConvexHull
 
 COMMON = "export closed declaration envelope contacts fit history".split()
 SPEC = {
     "case": "cushion shell restraint retention release strain access",
-    "gauge": "shaft capture reach strength sweep spring stop",
+    "gauge": "shaft capture reach strength sweep spring flex stop",
     "stand": "support span interlock piers mass stiffness tipping passage",
     "pet": "socket margin turn silhouette cheeks crown",
 }
@@ -241,6 +243,24 @@ def check_gauge(p, d, stage, old, c, v):
         and fixed(spring, base)
         and all(not clash(m, spring) for m in positions[:-3])
     )
+    try:
+        v.update(measure(arm, base, spring))
+        c["flex"] = 0.05 <= v["closing_force_n"] <= 5 and v["peak_strain_pct"] <= 1.5
+    except (
+        ValueError,
+        RuntimeError,
+        GEOSException,
+        np.linalg.LinAlgError,
+        md.ManifoldError,
+    ) as e:
+        # A clamped contact cannot move. Other unresolved sections stay unknown.
+        c["flex"] = (
+            False
+            if isinstance(e, ValueError) and str(e).startswith("Clamped")
+            else None
+        )
+    else:
+        v["closing_force_260_n"] = v["closing_force_n"] * 260 / 1190
     stops = [i for i in range(61, 67) if clash(arm.rotate((0, 0, i)), base)]
     c["stop"] = bool(stops) and (
         stage != 2 or any(clash(arm.rotate((0, 0, -i)), base) for i in range(39, 46))
@@ -519,6 +539,18 @@ def score(obj, stage, meshes, d, previous=None):
         )
     return dict(
         edit=edit,
+        **(
+            {
+                "flex_at_260": (
+                    0.05 <= v["closing_force_260_n"] <= 5
+                    and v["peak_strain_pct"] <= 1.5
+                )
+                if "closing_force_260_n" in v
+                else checks["flex"]
+            }
+            if obj == "gauge"
+            else {}
+        ),
         checks=checks,
         measurements={k: round(float(z), 5) for k, z in v.items()},
         errors=err,

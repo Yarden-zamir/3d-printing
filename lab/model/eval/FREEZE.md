@@ -1,4 +1,4 @@
-# Functional trials v3 · preregistration
+# Functional trials v4 · preregistration
 
 V1 was rejected before use. Six earlier bracket/spinner/head exercises were pilots only. Nothing in those pilots counts here. No public archive or printer use. [Public tasks](prompts), [protocol for authors](author.md), [geometric scorer](judge.py), [positive fixtures](reference.py), [mutations](prove.py). Never hand out this document, judge, controls, future edits, other entries or a repo checkout as task input.
 
@@ -36,14 +36,14 @@ Use a **new** LAB_HOME, not the printer store. All heavy work uses shared slots.
 
 ```powershell
 $env:LAB_HOME="$env:USERPROFILE/.print-lab-model-trials"
-$tools="$env:TEMP/shape-v3"
-node lab/slots.mjs uv run --project lab/model --locked --extra cad lab/model/eval/prove.py
+$tools="$env:TEMP/shape-v4"
+foreach ($test in 'prove','contrast','calibrate') { node lab/slots.mjs uv run --project lab/model --locked --extra cad lab/model/eval/$test.py }
 node lab/slots.mjs uv run --project lab/model --locked --extra cad lab/model/eval/setup.py prepare $tools
 node lab/slots.mjs uv run --project lab/model --locked --extra cad lab/model/eval/setup.py new $tools build gauge
 # Repeat new per object. For stage 2 append the previous folder after gauge.
 # Manual intake: setup.py intake <fresh-private-folder>
 ```
 
-Give each session only: “Independent CAD trial. Work in these directories, in this order: [paths]. In each read readme.md and follow it exactly. No repository reads/writes, external help or other folders.” Keep setup tools separate from author folders. The launcher sends compiler work and pictures through slots. To replay, copy each attempt's source and manifest to a new directory, run engine.command with the names in entry.json, load raw STLs without processing, call judge.score with the previous raw meshes. Always validate file hashes and local source before execution. Local environment pins and adapter flags: [engine.py](engine.py), [JS lock](package-lock.json), [judge lock](../uv.lock).
+Give each session only: “Independent CAD trial. Work in these directories, in this order: [paths]. In each read readme.md and follow it exactly. No repository reads/writes, external help or other folders.” Keep setup tools separate from author folders. The launcher sends compiler work and pictures through a two-worker gate then shared lab slots; queue delay measures only the wait for a port. To replay, copy each attempt's source and manifest to a new directory, run engine.command with the names in entry.json, load raw STLs without processing, call judge.score with the previous raw meshes. Always validate file hashes and local source before execution. Local environment pins and adapter flags: [engine.py](engine.py), [JS lock](package-lock.json), [judge lock](../uv.lock).
 
 For automated replay install the locked JS packages with `npm ci --prefix lab/model/eval --ignore-scripts --no-audit --no-fund`, then run `node lab/slots.mjs uv run --project lab/model --locked --extra cad lab/model/eval/collect.py <initial-folder> <cold-folder>`. It reports the full per-stage vector. Geometry-only fixtures are supplied as context, never as printed parts.

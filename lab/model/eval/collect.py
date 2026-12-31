@@ -45,6 +45,7 @@ def records(*dirs):
             json.loads(s) for s in (root / "events.jsonl").read_text().splitlines()
         ]
         names = config["names"]
+        start_stage = None
         for stage in range(config["first"], config["last"] + 1):
             rows = [e for e in events if e["stage"] == stage]
             builds = [e for e in rows if e["action"] == "build"]
@@ -108,7 +109,7 @@ def records(*dirs):
                 source_lines=len(lines),
                 changed_lines=changed,
                 builds=len(builds),
-                wall_s=rows[-1]["end"] - rows[0]["start"],
+                wall_s=rows[-1]["end"] - (start_stage or rows[0]["start"]),
                 wait_s=sum(e.get("wait", 0) for e in rows),
                 compile_s=entry["compile"],
                 picture_s=entry["end"] - entry["start"] - entry["wait"],
@@ -117,6 +118,7 @@ def records(*dirs):
                 repeat=repeat,
                 **result,
             )
+            start_stage = rows[-1]["end"]
 
 
 if __name__ == "__main__":
