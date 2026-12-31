@@ -115,7 +115,7 @@ def spoil(key, i=None, **new):
 
 @pytest.mark.parametrize("change, word", [
     (spoil(None, units="cm"), "units"),
-    (spoil("parts", 1, id="rail"), "used 2 times"),
+    (spoil("parts", 1, id="rail"), "more than once"),
     (spoil("parts", 0, print_up=[0, 0, 0]), "print_up"),
     (spoil("parts", 0, infill=15), "infill"),
     (spoil("joints", 0, axis=[0, 0, 0]), "axis"),

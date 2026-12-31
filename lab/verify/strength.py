@@ -4,13 +4,12 @@ from dataclasses import replace
 from itertools import combinations
 
 import numpy as np
-import trimesh
 
 import fe
 import snap as sn
-from common import BOOK, LAYER, LINE, misses, supports
-from fit import MOVES, Mover, apart, escape, near_pairs
-from solid import Body, Scene, index, large, tensor
+from common import BOOK, LAYER, LINE, RANK, called, misses, supports
+from fit import MOVES, Mover, Two, apart, closed, escape, near_pairs
+from solid import Body, Scene, Table, index, large, tensor
 
 ENOUGH = 2.0  # safety factor
 THUMB = 60  # N. A usual limit for one thumb, assumed
@@ -49,6 +48,29 @@ def sizes(parts, nodes, scale=1.0):
 def gap(A, B):
     """Least distance between two parts, from evenly spread points of both."""
     return min(B.field(A.samples(4000)[0]).min(), A.field(B.samples(4000)[0]).min())
+
+
+TOUCH = 0.6  # mm. Parts that are closer pass a force on: a drawn gap closes under a load
+
+
+def carriers(v, start):
+    """Printed parts that carry a device: they touch it, or touch a pad, a screw or another device that touches it.
+    Also the nearest printed part that does not, with its distance."""
+    todo, seen, out, clear = [start], {start}, [], []
+    pairs = list(near_pairs(v, 6))
+    while todo:
+        k = todo.pop()
+        for p in pairs:
+            o = p[1] if p[0] == k else p[0] if p[1] == k else None
+            if o is None or o in seen:
+                continue
+            d = gap(v.parts[k], v.parts[o])
+            if d < TOUCH:
+                seen.add(o)
+                (out if o in v.printed else todo).append(o)
+            elif o in v.printed:
+                clear.append((float(d), o))
+    return out, min(clear, default=None)
 
 
 def linked(v, start):
@@ -103,7 +125,7 @@ def screwed(v, ids):
 
 def holds(v, load, ids, rep):
     """Where the scene is held: declared supports, or the table and the pads on it. A text says why the supports cannot be used."""
-    asked = supports(v, load, load.get("number"))
+    asked = supports(v, load)
     if asked:
         wrong = next(filter(None, (misses(v, s, "support") for s in asked)), None)
         if wrong:
@@ -162,9 +184,12 @@ def held_scene(v, ids, h, held, e, up, infill, bond):
     bodies = [Body(v.parts[k], *h[k], e, None if up is None else up.get(k), infill) for k in ids]
     by = {b.part.id: b for b in bodies}
     S = Scene(bodies, ties=ties)
-    n = 0
+    n, stands = 0, []
     for kind, k, a, r in held:
         b = by[k]
+        if kind == "table":
+            S.pairs.append(Table(b, a))
+            continue
         area = b.mesh.node_area()
         P = b.mesh.P
         if kind == "floor":
@@ -179,6 +204,12 @@ def held_scene(v, ids, h, held, e, up, infill, bond):
         if len(q):
             S.hold(b, q)
             n += len(q)
+            if kind in ("floor", "pad"):
+                stands.append(P[q, :2])
+    if stands:
+        p = np.vstack(stands)
+        if np.ptp((p - p.mean(0)) @ np.linalg.svd(p - p.mean(0), full_matrices=False)[2][-1]) < 1:  # on one edge or one point it falls over
+            return None
     return (S, by) if n else None
 
 
@@ -286,7 +317,7 @@ def default_loads(v, rep, full=False, left=None):
 
 def run(v, rep, full=False):
     left = []
-    loads = [dict(x, id=str(x.get("id", i)), number=i) for i, x in enumerate(v.assembly.get("loads", []))] or default_loads(v, rep, full, left)
+    loads = [{k: x[k] for k in ("id", "part", "at", "force_n", "radius", "why") if k in x} for x in v.assembly.get("loads", [])] or default_loads(v, rep, full, left)
     if all(p.infill == 0.15 for p in v.printed.values()):
         rep.assume("Infill is taken as 15% gyroid with 3 walls and 4 layers of roof and floor, unless a part gives `infill`.")
     statics(v, rep, loads, full, left)
@@ -301,17 +332,16 @@ def run(v, rep, full=False):
 
 def prepare(v, rep, load, full):
     """The parts that carry a load and what holds them. Or the reason why the load cannot be tested."""
-    name = load.get("why") or load["id"]
+    name = called(load)
     wrong = None if "grip" in load else misses(v, load)
     if wrong:
         return None, wrong
     part = v.parts[load["part"]]
     if part.context or not part.material or part.material.rigid:
         # A device passes its load on to the printed part that carries it.
-        near = [(a if b == load["part"] else b) for a, b in near_pairs(v, 3) if load["part"] in (a, b)]
-        near = [k for k in near if k in v.printed and v.parts[k].good]
+        near, clear = carriers(v, load["part"])
         if not near:
-            return None, f"no printed part touches {load['part']}"
+            return None, f"no printed part touches {load['part']}" + (f". The nearest one is {clear[1]}, {clear[0]:.1f} mm away" if clear else "") + ". Put the load on the printed part that carries it, or model what lies between them"
         at = np.asarray(load["at"], float)
         k = min(near, key=lambda k: abs(v.parts[k].field(at[None])[0]))
         load = {**load, "part": k, "at": v.parts[k].field.closest(at[None])[0][0]}
@@ -339,6 +369,10 @@ def solved(v, ids, load, held, nodes, scale, fits=()):
     for k in fits:
         h[k] = (float(1.3 * min(h[k][0], v.parts[k].wall)), False)
     got = scene(v, ids, h, load, held)
+    z = table(v, load)
+    if got and z is not None and sinks(got[0], got[2], z) > 0.1 and np.linalg.norm(got[2].reshape(-1, 3), axis=1).max() < away(v, ids):  # it comes down to the table, so the table must be there to carry it
+        got = scene(v, ids, h, load, [*held, *(("table", k, z, 0) for k in ids)])
+        got[3]["on_table"] = True
     return got and (got, judge(got[0], got[1], got[2], got[4]))
 
 
@@ -360,38 +394,54 @@ def smoothed(by, r):
     return out
 
 
+def table(v, load):
+    """Height of the table, when the load is carried by it."""
+    return None if "grip" in load or supports(v, load) else min(p.mesh.bounds[0, 2] for p in v.parts.values())
+
+
+def away(v, ids):
+    """A part that moves this far is not held: it left its place."""
+    return 0.3 * min(np.linalg.norm(v.parts[k].mesh.extents) for k in ids)
+
+
+def sinks(S, u, z):
+    """How far a scene bends below the table."""
+    return z - min(float((b.mesh.P[:, 2] + S.of(b, u).reshape(-1, 3)[:, 2]).min()) for b in S.bodies)
+
+
 def least(run):
     return min(x["factor"][1] for x in run[1].values())
 
 
 def statics(v, rep, loads, full, left=()):
     rows, worst, shown, todo = [], None, {}, []
-    fly = lambda run, ids: max(x["move_mm"] for x in run[1].values()) > 0.3 * min(np.linalg.norm(v.parts[k].mesh.extents) for k in ids)
+    fly = lambda run, ids: max(x["move_mm"] for x in run[1].values()) > away(v, ids)
     for i, load in enumerate(loads):
-        rep.say(f"strength: load {i + 1} of {len(loads)}, {load.get('why') or load['id']}")
+        rep.say(f"strength: load {i + 1} of {len(loads)}, {called(load)}")
         ready, why = prepare(v, rep, load, full)
         first = ready and solved(v, ready[1], ready[0], ready[2], NODES[full], 1.45)
         into = first[0][3]["patch"]["share_into_support"] if first else 0
         if into > 0.1:
             first, why = None, f"{into:.0%} of the force goes straight into the support, so it says nothing about the part. Move the load or the support"
         if first:
-            todo.append((load.get("why") or load["id"], *ready, [first]))
+            todo.append((called(load), *ready, [first]))
         else:
-            rows.append({"load": load.get("why") or load["id"], "status": "unknown", "reason": "missing", "why": why or "nothing holds these parts: declare supports"})
-    # Of the pulls in several directions on one joint only the worst goes on. The others stay in its row.
+            rows.append({"id": load["id"], "load": called(load), "status": "unknown", "reason": "missing", "why": why or "nothing holds these parts, or they stand on one edge: declare supports"})
+    # The default pulls on one joint are one test in several directions: only the worst goes on, the others stay in its row.
+    # A declared load has no `group`, so it always keeps its own row.
     ways = {}
-    for job in todo:
-        ways.setdefault(job[1].get("group", job[0]), []).append(job)
+    for n, job in enumerate(todo):
+        ways.setdefault(job[1].get("group", n), []).append(job)
     todo, others = [], {}
     for jobs in ways.values():
         jobs.sort(key=lambda j: (fly(j[4][0], j[2]), least(j[4][0])))
         todo.append(jobs[0])
-        others[jobs[0][0]] = [{"load": j[0], "force_n": j[1]["force_n"], "factor_low_mid_high": None if fly(j[4][0], j[2]) else min((x["factor"] for x in j[4][0][1].values()), key=lambda x: x[1])} for j in jobs] if len(jobs) > 1 else None
+        others[jobs[0][1]["id"]] = [{"load": j[0], "force_n": j[1]["force_n"], "factor_low_mid_high": None if fly(j[4][0], j[2]) else min((x["factor"] for x in j[4][0][1].values()), key=lambda x: x[1])} for j in jobs] if len(jobs) > 1 else None
     # Two element sizes: the change between them belongs to the result. The quick set does it for the worst load only.
     # A part that slides away has no stress to refine.
     for job in [j for j in todo if max(x["share"] for x in j[4][0][1].values()) < 1e-6]:
         todo.remove(job)
-        rows.append({"load": job[0], "status": "unknown", "reason": "missing", "why": "no stress reaches the part between the load and the support: check both places"})
+        rows.append({"id": job[1]["id"], "load": job[0], "status": "unknown", "reason": "missing", "why": "no stress reaches the part between the load and the support: check both places"})
     fixed = [j for j in todo if not fly(j[4][0], j[2])]
     low = lambda j: min(x["factor"][0] for x in j[4][0][1].values())
     near = [j for j in fixed if ENOUGH <= low(j) < 2 * ENOUGH]  # a finer mesh has nearly halved a factor: a narrow pass must prove itself
@@ -411,7 +461,7 @@ def statics(v, rep, loads, full, left=()):
         lost = {} if loose else smoothed(by, r)
         change = w["share"] / max(coarse["share"], 1e-9) - 1 if two else None
         kind = w["kind"] + (", which slide over each other" if w["slides"] else ", which pull apart" if w["kind"] == "across layers" else "")
-        row = {"load": name, "force_n": load["force_n"], "part": k, "factor_low_mid_high": w["factor"], "at": w["at"], "kind": kind, "stress_mpa": w["stress_mpa"], "strain_pct": w["strain_pct"], "bend_mm": bend, "acts_on": info["patch"], "directions": others.get(name),
+        row = {"id": load["id"], "load": name, "force_n": load["force_n"], "part": k, "factor_low_mid_high": w["factor"], "at": w["at"], "kind": kind, "stress_mpa": w["stress_mpa"], "strain_pct": w["strain_pct"], "bend_mm": bend, "acts_on": info["patch"], "directions": others.get(load["id"]),
                "mesh": {"sizes_mm": [coarse["h"], w["h"]] if two else [w["h"]], "stress_change": change, "bend_change": bend / max(bend0, 1e-9) - 1 if two else None, "volume_error": w["volume_error"], "sharp_corner": bool(change > 0.15) if two else None, "filled_notches": lost or None},
                "parts": {a: {"factor": x["factor"][1], "bend_mm": x["bend_mm"], "move_mm": x["move_mm"], "at": x["at"]} for a, x in r.items()}, "contact": info["contacts"], "contact_settled": info["settled"], "print_direction": turns(w, v.parts[k])}
         if loose:
@@ -428,7 +478,18 @@ def statics(v, rep, loads, full, left=()):
         if (not info["settled"] or lost) and row["status"] == "pass":
             row["status"] = "warn"
             row["why"] = "the elements fill a small notch in a loaded place, so the stress there may be up to 3 times higher" if lost else "the contact between the parts did not settle"
-        row["_"] = None if loose else (ids, load, held, k, w)
+        guessed = [a for a in ids if not v.parts[a].up_known and v.parts[a].material.s_z]
+        row["print_up"] = {a: {"up": v.parts[a].up, "declared": v.parts[a].up_known} for a in ids}
+        if guessed and not loose:
+            text = f"`print_up` is not declared for {', '.join(guessed)}: the direction of the layers is a guess, and it decides the strength"
+            if row["status"] == "pass":
+                row["status"], row["reason"], row["why"] = "unknown", "missing", text
+            else:
+                row["note"] = " ".join(filter(None, (row.get("note"), text + ".")))
+        if info.get("on_table"):
+            row["on_table_n"] = sum(c["push_n"] for c in info["contacts"] if c["b"] == "table")
+            row["note"] = " ".join(filter(None, (row.get("note"), f"It bends down to the table, which then carries {row['on_table_n']:.0f} N of the load.")))
+        row["_"] = None if loose else (ids, load, [*held, *(("table", a, table(v, load), 0) for a in ids if info.get("on_table"))], k, w)
         rows.append(row)
         if loose:
             continue
@@ -449,6 +510,9 @@ def statics(v, rep, loads, full, left=()):
                 tip = f"Make the section {max(1.1, (ENOUGH / w['factor'][0]) ** 0.5):.1f} times thicker here" + (" and round the corner by 1 mm or more." if row["mesh"]["sharp_corner"] else ".")
             rep.problem(70 if row["status"] == "fail" else 45, "strength.load", k, what, tip, at, ENOUGH - w["factor"][0])
     more = {id(r): r.pop("_", None) for r in rows}
+    given = {x["id"] for x in loads if "group" not in x}
+    rows += [{"id": k, "load": k, "status": "unknown", "reason": "stopped", "why": "this load has no result"} for k in sorted(given - {r["id"] for r in rows})]
+    rows.sort(key=lambda r: (-RANK[r["status"]], r.get("factor_low_mid_high", [np.inf])[0]))  # worst first
     if full and worst is not None:  # these answers cost many solutions, so only for the load that comes closest to the limit
         ids, load, held, k, w = more[id(worst)]
         rep.say(f"strength: other directions, infill and material for {worst['load']}")
@@ -558,18 +622,6 @@ def snaps(v, rep, full):
     risk = [r for r in ok if r["strength_used_tightest"] > 1 or r["push_in"]["high"] is None or r["push_in"]["high"] > THUMB]
     rep.check("strength.snap", "warn" if risk else "unknown" if not top or left else "pass", top and 100 * top["strength_used"], 100, "% of what it can bear",
               "Both parts bend. Contact with friction, step by step along the way out and in. Pieces of one part go in one at a time. low to high spans friction and stiffness.", "Linear material, held far from the snap. Against 16 printed hooks the push-in force was 0.5 to 1.1 times the measured one, the pull-out force 0.5 to 2.6 times. Those hooks were ABS, so for TPU the force is a risk, not a measurement. Use pull-out only to rank designs. The peak stress beside a contact grows with a finer mesh, so this check warns and never fails.", reason=None if risk or top and not left else "missing" if left else "unsure", not_tested=left, snaps=rows)
-
-
-def closed(solid):
-    m = solid.to_mesh()
-    return trimesh.Trimesh(m.vert_properties[:, :3], m.tri_verts, process=False)
-
-
-class Two:
-    """Only these two parts, for the search of the way out."""
-
-    def __init__(self, a, b):
-        self.parts = {a.id: a, b.id: b}
 
 
 def alike(v, todo, overlaps):

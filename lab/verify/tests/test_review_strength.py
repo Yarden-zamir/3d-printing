@@ -140,7 +140,7 @@ def test_kit_passes_on_what_the_bench_needs(tmp_path):
     from kit import Assembly
 
     a = Assembly()
-    a.add("base", None, print_up=(0, 0, -1), infill=0.4, keep_pose=True)
+    a.add("base", None, print_up=(0, 0, 1), infill=0.4, keep_pose=True)
     a.add("pad", None, material="TPU for AMS")
     a.add("desk", None, scenery=True)
     a.mate("base", "pad", -0.1, clearance=(-0.2, 0), insert=(0, 0, 1), travel=4)
@@ -149,8 +149,8 @@ def test_kit_passes_on_what_the_bench_needs(tmp_path):
     d = a.description()
     stop, faults = common.inspect(d)
     assert not stop and not faults
-    assert d["parts"][0]["print_up"] == [0, 0, -1] and d["parts"][0]["infill"] == 0.4 and d["parts"][0]["keep_pose"] and d["parts"][2]["scenery"]
-    assert d["supports"] == [{"part": "base", "at": [0, 0, 0], "radius": 5, "load": "hand", "rest": True}]
+    assert d["parts"][0]["print_up"] == [0, 0, 1] and d["parts"][0]["infill"] == 0.4 and d["parts"][0]["keep_pose"] and d["parts"][2]["scenery"]
+    assert d["supports"] == [{"part": "base", "at": [0, 0, 0], "radius": 5, "load": "hand", "rest": True, "id": "support 1"}]
     assert d["mates"][0] == {"a": "base", "b": "pad", "gap_mm": -0.1, "allowed_overlap_mm": 0.1, "clearance_mm": [-0.2, 0], "insert": [0, 0, 1], "travel_mm": 4}
     with pytest.raises(ValueError):
         a.support("nothing", (0, 0, 0))

@@ -1,6 +1,7 @@
 """Printed parts as elastic bodies: infill, layers, contact between parts, large deformation, and the safety factor."""
 
 import os
+from types import SimpleNamespace
 
 import numpy as np
 import scipy.sparse as sp
@@ -169,6 +170,28 @@ class Contacts:
         return sp.csr_matrix((np.concatenate(V), (np.concatenate(R), np.concatenate(C))), (m, size)), np.concatenate(gap), np.concatenate(area), np.vstack(at), np.vstack(normal)
 
 
+class Table:
+    """The table under a body, as one more surface that only pushes. For parts that bend down to it."""
+
+    screws = False
+
+    def __init__(self, a, z, reach=20.0):
+        w = a.mesh.node_area()
+        down = a.part.field.normal(a.mesh.P)[:, 2] < -0.5
+        self.a, self.z = a, z
+        self.k = np.flatnonzero((w > 0) & down & (a.mesh.P[:, 2] < z + reach))
+        self.w, self.b = w[self.k], SimpleNamespace(part=SimpleNamespace(id="table"))
+        self.rows = len(self.k)
+
+    def tied(self, at):
+        return np.zeros(len(at), bool)
+
+    def build(self, start, size):
+        m = np.arange(len(self.k))
+        P = self.a.mesh.P[self.k]
+        return sp.csr_matrix((np.ones(len(m)), (m, start[self.a] + 3 * self.k + 2)), (len(m), size)), P[:, 2] - self.z, self.w, P, np.tile([0, 0, 1.0], (len(m), 1))
+
+
 def on_skin(M, c):
     """Boundary triangle and quadratic weights for points on the surface."""
     cen = M.P[M.tri[:, :3]].mean(1)
@@ -237,7 +260,8 @@ class Scene:
         for b in self.bodies:
             i, held, P = self.start[b], self.fixed[self.start[b] :: 3], b.mesh.P
             for q in b.pieces():
-                if held[q].any():
+                h = P[q[held[q]]]
+                if len(h) > 2 and np.linalg.matrix_rank(h - h.mean(0), tol=0.05) > 1:  # held along one line it still turns
                     continue
                 x = P[q]
                 a = np.linalg.norm(x - x.mean(0), axis=1).argmax()

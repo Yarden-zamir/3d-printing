@@ -254,12 +254,13 @@ def merge(assembly, extra):
     a = json.loads(json.dumps(assembly))
     for k, v in extra.items():
         if k in ("parts", "joints"):
-            have = {x["id"]: x for x in a.setdefault(k, [])}
-            for x in v:
-                if x["id"] in have:
-                    have[x["id"]].update(x)
-                else:
+            have = {x.get("id"): x for x in a.setdefault(k, [])}
+            for x in v:  # each known one is changed once: a second entry with its id is added, and then `inspect` refuses it
+                known = have.pop(x.get("id"), None)
+                if known is None:
                     a[k].append(x)
+                else:
+                    known.update(x)
         elif isinstance(v, list):
             a.setdefault(k, []).extend(v)
         elif not k.startswith("_"):
@@ -275,16 +276,34 @@ def numbers(x, n):
     return x.shape == (n,) and bool(np.isfinite(x).all())
 
 
+def twice(names):
+    return sorted({n for n in names if names.count(n) > 1})
+
+
+def label(a):
+    """Every joint, load and support gets a name. One without an id is named by its place in the list."""
+    for kind in ("joint", "load", "support"):
+        for i, x in enumerate(a.get(kind + "s", [])):
+            x["id"] = f"{kind} {i + 1}" if x.get("id") in (None, "") else str(x["id"])
+
+
 def inspect(a):
     """What is wrong with the declarations. Returns faults that stop the run, and faults that only spoil one joint, load, support or mate."""
     stop, faults = [], []
     if a.get("units", "mm") != "mm":
         stop.append(("assembly", f"units are '{a['units']}'", "Export in millimetres and declare `units: \"mm\"`."))
+    label(a)
     ids = [p.get("id") for p in a.get("parts", [])]
     if not ids:
         stop.append(("assembly", "there are no parts", "Declare at least one part with its mesh file."))
-    for k in sorted({str(k) for k in ids if ids.count(k) > 1 or not k}):
-        stop.append((k, f"part id '{k}' is used {ids.count(k)} times", "Give each part its own id."))
+    if not all(ids):
+        stop.append(("assembly", "a part has no id", "Give each part its own id."))
+    # Results are kept under these names, so a name that is used twice would hide one of the two. This is the only place that asks.
+    for kind in ("part", "joint", "load", "support"):
+        for k in twice([str(x.get("id")) for x in a.get(kind + "s", [])]):
+            stop.append((k, f"{kind} id '{k}' is used more than once", f"Give each {kind} its own id."))
+    for k in twice([" / ".join(sorted((str(x.get("a")), str(x.get("b"))))) for x in a.get("mates", [])]):
+        stop.append((k, f"the mate {k} is declared more than once", "Declare one mate for each pair of parts. With --assume, leave out the one that the version already has."))
     for p in a.get("parts", []):
         T = p.get("transform")
         if T is not None and (not numbers(T, 16) or abs(np.linalg.det(np.reshape(T, (4, 4), order="F")[:3, :3])) < 1e-9):
@@ -294,9 +313,8 @@ def inspect(a):
         if "infill" in p and not (isinstance(p["infill"], (int, float)) and 0 <= p["infill"] <= 1):
             stop.append((p.get("id"), f"infill is {p['infill']}", "Give a share between 0 and 1."))
     known = set(ids)
-    for i, j in enumerate(a.get("joints", [])):
-        name = j.get("id") or f"joint {i + 1}"
-        j.setdefault("id", name)
+    for j in a.get("joints", []):
+        name = j["id"]
         for side in ("parent", "child"):
             if j.get(side) not in known:
                 faults.append((name, f"{side} '{j.get(side)}' is not a part", "Name an existing part."))
@@ -309,20 +327,21 @@ def inspect(a):
         if j.get("limits") is not None and not (numbers(j["limits"], 2) and j["limits"][0] <= 0 <= j["limits"][1]):
             faults.append((name, f"limits {j['limits']} do not go from a low to a high value around 0", "Limits count from the stored position, so 0 lies between them."))
     loads = a.get("loads", [])
-    for i, x in enumerate(loads):
-        name = f"load '{x.get('why') or x.get('id') or i}'"
+    for x in loads:
+        name = f"load '{x['id']}'"
         if x.get("part") not in known:
             faults.append((name, f"part '{x.get('part')}' is not in the assembly", "Name an existing part."))
         if not numbers(x.get("at"), 3) or not numbers(x.get("force_n"), 3) or not np.linalg.norm(x["force_n"]) > 0:
             faults.append((name, "it needs a point `at` and a force `force_n` that is not zero", "Give three finite numbers for each."))
-    names = {str(x.get("id", i)) for i, x in enumerate(loads)}
-    for i, x in enumerate(a.get("supports", [])):
+    names = {x["id"] for x in loads}
+    for x in a.get("supports", []):
+        name = f"support '{x['id']}'"
         if x.get("part") not in known:
-            faults.append((f"support {i}", f"part '{x.get('part')}' is not in the assembly", "Name an existing part."))
+            faults.append((name, f"part '{x.get('part')}' is not in the assembly", "Name an existing part."))
         if not numbers(x.get("at"), 3):
-            faults.append((f"support {i}", "it needs a point `at`", "Give three coordinates."))
+            faults.append((name, "it needs a point `at`", "Give three coordinates."))
         if x.get("load") is not None and str(x["load"]) not in names:
-            faults.append((f"support {i}", f"load '{x['load']}' does not exist", "Use the `id` of a load, or its number from 0."))
+            faults.append((name, f"load '{x['load']}' does not exist", "Use the `id` of a load. Its place in the list is not a name."))
     for x in a.get("mates", []):
         name = f"mate {x.get('a')} / {x.get('b')}"
         if x.get("a") not in known or x.get("b") not in known or x.get("a") == x.get("b"):
@@ -362,7 +381,7 @@ def load(source, assume=None):
         m.update_faces(m.nondegenerate_faces(height=1e-9))
         T = np.array(x.get("transform") or np.eye(4).ravel(), float).reshape(4, 4, order="F")
         m.apply_transform(T)
-        up = T[:3, :3] @ np.array(x.get("print_up") or [0, 0, 1.0])
+        up = np.array(x["print_up"], float) if "print_up" in x else T[:3, :3] @ [0, 0, 1.0]  # given in assembly coordinates, like every other place
         parts[x["id"]] = Part(x["id"], m, material(x.get("material")), x.get("material"), bool(x.get("context")), up / np.linalg.norm(up), "print_up" in x, float(x.get("infill", 0.15)))
     return Version(vid, a, parts, stored, stop, faults)
 
@@ -379,10 +398,14 @@ def misses(v, item, what="load"):
     return None if d <= r else f"the {what} at {r3(at)} is {d:.1f} mm away from the surface of {item['part']}, more than its radius of {r:g} mm. The nearest place is {r3(q)}"
 
 
-def supports(v, load, i=None):
-    """The declared supports that count for a load."""
-    names = {str(load.get("id")), str(i)}
-    return [s for s in v.assembly.get("supports", []) if s.get("load") is None or str(s["load"]) in names]
+def supports(v, load):
+    """The declared supports that count for a load: those without `load`, and those that name its id."""
+    return [s for s in v.assembly.get("supports", []) if s.get("load") is None or str(s["load"]) == str(load.get("id"))]
+
+
+def called(load):
+    """The words for a load in a report. The id is there whenever the words alone could mean two loads."""
+    return load["id"] if load.get("why") in (None, "", load["id"]) else f"{load['why']} [{load['id']}]"
 
 
 def r3(p):

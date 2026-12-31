@@ -155,6 +155,40 @@ LEDGE = 1.5  # mm that a near-flat layer may stick out with nothing at its end, 
 STEP = 0.2
 
 
+def beyond(g, foot, home, span):
+    """Places of an unsupported region where no strand reaches an anchor on both sides, or only a much longer one than in its middle.
+    A tab at the side of a bridge hangs on the bridge, so it sticks out from there."""
+    step = max(0.5, (g.area / 250) ** 0.5)
+    x0, y0, x1, y1 = g.bounds
+    q = np.stack(np.meshgrid(np.arange(x0 + step / 4, x1, step), np.arange(y0 + step / 4, y1, step)), -1).reshape(-1, 2)
+    q = np.vstack([q, shapely.get_coordinates(g.buffer(-0.05).segmentize(step))])
+    p = shapely.points(q)
+    ok = shapely.contains(g, p)
+    q, p = q[ok], p[ok]
+    if not len(q):
+        return []
+    a = np.arange(32) * np.pi / 16
+    ends = q[:, None] + 400 * np.stack([np.cos(a), np.sin(a)], -1)
+    rays = shapely.linestrings(np.stack([np.broadcast_to(q[:, None], ends.shape), ends], 2))
+    shapely.prepare(foot)
+    hit = shapely.distance(p[:, None], shapely.intersection(rays, foot))
+    edge = shapely.distance(p[:, None], shapely.intersection(rays, home.boundary))
+    reach = np.where(np.isnan(hit) | (hit > np.nan_to_num(edge, nan=np.inf) + 0.01), np.inf, hit)
+    best = (reach[:, :16] + reach[:, 16:]).min(1)
+    held, out = np.isfinite(best), []
+    size = lambda k: float(np.linalg.norm(np.ptp(q[k], axis=0)))
+    if (held & (best > max(ROOF, span) + step)).any():
+        i = int(np.where(held, best, 0).argmax())
+        out.append(("bridge", float(best[i]), size(held & (best > ROOF)), q[i]))
+    if (~held).any():
+        away = shapely.distance(p[~held], foot)
+        if held.any():
+            away = np.minimum(away, np.linalg.norm(q[~held][:, None] - q[held][None], axis=2).min(1))
+        i = int(away.argmax())
+        out.append(("ledge", float(away[i]), size(~held), q[~held][i]))
+    return out
+
+
 def roofs(part, most):
     """Places where a layer has nothing under it: how far it must span between two anchors, or stick out from one.
     The model stands in its print direction. Only layers with a downward face that is near to flat are cut."""
@@ -209,6 +243,9 @@ def roofs(part, most):
             long = max(np.hypot(x[1] - x[0], y[1] - y[0]), np.hypot(x[2] - x[1], y[2] - y[1]))
             if np.isfinite(span):
                 out.append(("bridge", float(span), float(long), spot))
+                # The middle has a strand. Does every other place of this layer have one?
+                for kind, size, wide, (x, y) in beyond(g, foot, home, float(span)):
+                    out.append((kind, size, wide, T[:, :3].T @ [x, y, z0 + (i + 0.5) * STEP]))
             else:
                 b = shapely.boundary(g)
                 p = shapely.points(shapely.get_coordinates(b.segmentize(0.5)))

@@ -5,10 +5,11 @@ from scipy.optimize import linprog
 from scipy.spatial import ConvexHull
 from trimesh.transformations import rotation_matrix
 
-from common import BOOK, misses, supports
+from common import BOOK, called, misses, supports
 from fit import MOVES, Mover, apart, escape
 
 HIT = 0.03  # mm
+SHORT = 0.05  # degrees or mm that a range may end early, as long as no point is more than HIT away from its place
 
 
 def turn(j, x):
@@ -153,9 +154,10 @@ def run(v, rep, full=False):
         more = 15 if j["type"] != "prismatic" else 5
         step = min(travel / max(arc(pair, j), 1e-6), 1.0)
         (a, pa), (b, pb) = sweep(pair, j, lo - more if known else lo, hi + more if known else hi, step)
-        need = lambda want, got: abs(got) + 0.05 < abs(want)
+        early = min(SHORT, HIT / max(arc(pair, j), 1e-6))
+        need = lambda want, got: abs(got) + early < abs(want)
         blocked = known and (need(lo, a) or need(hi, b)) or rest > HIT
-        row = {"joint": j["id"], "declared": [lo, hi] if known else None, "real": [round(a, 2), round(b, 2)], "press_at_rest_mm": rest, "blocked": bool(blocked), "stop_at": [pa, pb], "step": step}
+        row = {"joint": j["id"], "declared": [lo, hi] if known else None, "real": [round(a, 3), round(b, 3)], "press_at_rest_mm": rest, "blocked": bool(blocked), "stop_at": [pa, pb], "step": step}
         # Can the child come out, at rest and at the ends of the range?
         out = np.inf
         for x in (0.0,) if not full else (0.0, max(a, lo), min(b, hi)):
@@ -171,7 +173,7 @@ def run(v, rep, full=False):
         unit = "mm" if j["type"] == "prismatic" else "°"
         if blocked:
             at = pa if known and need(lo, a) and pa is not None else pb
-            rep.problem(85, "motion.range", j["id"], f"moves {a:.1f} to {b:.1f}{unit}, declared {lo:g} to {hi:g}{unit}" if known else f"the joint is pressed {rest:.2f} mm at rest", "Take material off at the marked point, or lower the declared range.", at, max(abs(lo) - abs(a), abs(hi) - abs(b)) if known else rest)
+            rep.problem(85, "motion.range", j["id"], f"moves {a:.2f} to {b:.2f}{unit}, declared {lo:g} to {hi:g}{unit}" if known else f"the joint is pressed {rest:.2f} mm at rest", "Take material off at the marked point, or lower the declared range.", at, max(abs(lo) - abs(a), abs(hi) - abs(b)) if known else rest)
         row["comes_off"] = apart(j)
         if out < 0.1 and not apart(j):
             rep.problem(65, "motion.release", j["id"], f"the joint comes apart with {out:.2f} mm of press", "Close the opening or add a lip of 0.4 mm or more.", j.get("origin"), out)
@@ -246,10 +248,14 @@ def chain(v, rep, joints, group, good, rows, full):
     rep.check("motion.poses", "fail" if d > 2 * HIT else "pass", d, 2 * HIT, "mm", f"{len(poses)} poses of all joints together: both ends, zigzag, random", "Joints are taken in the listed order, from the root outwards.", worst=who, pose=q)
 
 
+MOST = 1000  # times the load: more than this means that the load does not tip it
+
+
 def rests(v, places, weight, com, force, at, mu):
-    """Supports that only push, like the edge of a desk. Returns how many times the load they can take before the thing slides or tips.
-    Exact balance of forces and moments: each support may push along its face normal and hold with friction."""
-    rows = []
+    """Supports that only push, like the edge of a desk. Each may push along its face normal and hold with friction. Exact balance of
+    forces and moments. It is asked three times, because a load can also be what keeps the thing up: does it stay without the load,
+    with the load, and how many times the load can it take? `tilt`: it also stays when the supports lean 5 degrees to any side."""
+    rows, size = [], 10.0
     for s in places:
         f = v.parts[s["part"]].field
         q = f.closest(np.asarray(s["at"], float)[None])[0][0]
@@ -257,15 +263,28 @@ def rests(v, places, weight, com, force, at, mu):
         a = np.cross(n, [1, 0, 0] if abs(n[0]) < 0.9 else [0, 1, 0])
         a /= np.linalg.norm(a)
         b, r = np.cross(n, a), float(s.get("radius", 5))
+        size = max(size, float(np.linalg.norm(q - com)))
         for t in np.linspace(0, 2 * np.pi, 8, endpoint=False):
             p = q + r * (np.cos(t) * a + np.sin(t) * b)
             if abs(f(p[None])[0]) > 0.3:  # beyond the edge of the part there is nothing to push on
                 p = q
-            rows += [np.concatenate([x, np.cross(p, x)]) for x in (-n + mu * (np.cos(u) * a + np.sin(u) * b) for u in np.linspace(0, 2 * np.pi, 8, endpoint=False))]
-    G = np.array([0, 0, -weight])
-    own, push = np.concatenate([G, np.cross(com, G)]), np.concatenate([force, np.cross(at, force)])
-    s = linprog([0] * len(rows) + [-1], A_eq=np.c_[np.array(rows).T, push], b_eq=-own, bounds=[(0, None)] * len(rows) + [(0, 1000)], method="highs")
-    return None if s.status == 2 else float(s.x[-1])
+            rows += [(p, x) for x in (-n + mu * (np.cos(u) * a + np.sin(u) * b) for u in np.linspace(0, 2 * np.pi, 8, endpoint=False))]
+    wrench = lambda p, x: np.concatenate([x, np.cross(np.asarray(p) - com, x) / size])  # around the centre of mass, all in one unit
+    A = np.array([wrench(p, x) for p, x in rows]).T
+
+    def share(down, push, low, high):
+        s = linprog([0] * len(rows) + [-1], A_eq=np.c_[A, push], b_eq=-wrench(com, down), bounds=[(0, None)] * len(rows) + [(low, high)], method="highs")
+        return float(s.x[-1]) if s.status == 0 else None
+
+    none, down = np.zeros(6), np.array([0, 0, -1.0])
+    lean = np.tan(np.radians(5))
+    out = {"alone": share(down, none, 0, 0) is not None}
+    out["tilt"] = out["alone"] and all(share(down + lean * np.array([np.cos(t), np.sin(t), 0]), none, 0, 0) is not None for t in np.linspace(0, 2 * np.pi, 8, endpoint=False))
+    if force is not None:
+        push = wrench(at, np.asarray(force, float) / weight)
+        out["with_load"] = share(down, push, 1, 1) is not None
+        out["times"] = share(down, push, 1 if out["with_load"] else 0, MOST) if out["with_load"] or out["alone"] else None
+    return out
 
 
 def stand(v, rep):
@@ -282,28 +301,37 @@ def stand(v, rep):
     mass = sum(a for a, _ in m.values())
     com = sum(a * c for a, c in m.values()) / mass
     if hangs:  # it does not stand on the table
-        lean, hull = 90.0, None
+        lean, hull = None, None
     else:
         _, _, lean, hull = tipping(foot, mass, com)
-    rows, held, lost = [], [], []
-    for i, w in enumerate(v.assembly.get("loads", [])):
-        name = w.get("why") or w.get("id") or w.get("part")
+    rows, held, lost, mu = [], [], [], BOOK["friction"]["low"]
+    balance = lambda places, force=None, at=None: rests(v, places, mass * 9.81 / 1000, com, force, at, mu)
+    alone = []  # does it stay on its resting places with no load at all?
+    always = [s for s in v.assembly.get("supports", []) if s.get("load") is None]
+    if always and all(s.get("rest") for s in always) and not any(misses(v, s, "support") for s in always):
+        alone.append(balance(always))
+    for w in v.assembly.get("loads", []):
+        name = called(w)
         why = misses(v, w)
         if why:
             lost.append({"load": name, "why": why})
             continue
         f = np.asarray(w["force_n"], float)
-        places = supports(v, w, i)
+        places = supports(v, w)
         if places and all(s.get("rest") for s in places):
             why = next(filter(None, (misses(v, s, "support") for s in places)), None)
             if why:
                 lost.append({"load": name, "why": why})
                 continue
-            times = rests(v, places, mass * 9.81 / 1000, com, f, np.asarray(w["at"], float), BOOK["friction"]["low"])
-            row = {"load": name, "force_n": f, "tips_at_times_load": times or 0.0, "rests_on": len(places), "friction": BOOK["friction"]["low"]}
-            rows.append(row)
-            if (times or 0) < 1.5:
-                rep.problem(75 if (times or 0) < 1 else 45, "motion.tip", w["part"], "it does not stay on its supports even without the load" if times is None else f"it slides or tips off its supports at {times:.1f} times the load '{name}'", "Move the supports apart, add a lip on the side where it leaves, or add weight.", w["at"], times or 0.0)
+            r = balance(places, f, np.asarray(w["at"], float))
+            alone.append(r)
+            times = r["times"] if r["with_load"] and r["alone"] else 0.0 if not r["alone"] else min(r["times"], 1.0)
+            rows.append({"load": name, "force_n": f, "tips_at_times_load": None if times >= MOST * 0.999 else times, "stays_without_the_load": r["alone"], "stays_with_the_load": r["with_load"], "rests_on": len(places), "friction": mu})
+            if r["alone"] and times < 1.5:
+                rep.problem(75 if times < 1 or not r["with_load"] else 45, "motion.tip", w["part"], f"it slides or tips off its supports at {times:.1f} times the load '{name}'", "Move the supports apart, add a lip on the side where it leaves, or add weight.", w["at"], times)
+            continue
+        if places and hull is None:  # clamped or screwed down, and it does not stand on the table either
+            held.append({"load": name, "force_n": f, "tips_at_times_load": None})
             continue
         if hull is None:
             lost.append({"load": name, "why": "it hangs on supports that are declared for other loads only"})
@@ -321,9 +349,13 @@ def stand(v, rep):
         rep.assume("The declared supports must hold it down: without them it tips under " + ", ".join(f"'{r['load']}'" for r in held if (r["tips_at_times_load"] or 9) < 1.5) + ".")
     least = min((r["tips_at_times_load"] for r in rows if r["tips_at_times_load"] is not None), default=None)
     pushed = np.inf if least is None else least
-    status = "fail" if lean <= 0 and not held or pushed < 1 else "warn" if lean < 5 and not held or pushed < 1.5 else "unknown" if lost or held and not rows else "pass"
-    if lean <= 0 and not held:
-        rep.problem(75, "motion.tip", "assembly", "it falls over without any load", "Move the weight over the base or widen the base.", com)
+    falls = not all(r["alone"] for r in alone) or lean is not None and lean <= 0 and not held
+    shaky = not all(r["tilt"] for r in alone) or lean is not None and lean < 5 and not held
+    blind = hull is None and not alone and not held  # it hangs on places that nobody could test
+    pushed = 0.0 if any(r.get("stays_with_the_load") is False for r in rows) else pushed
+    status = "fail" if falls or pushed < 1 else "warn" if shaky or pushed < 1.5 else "unknown" if blind or lost or held and not rows else "pass"
+    if falls:
+        rep.problem(75, "motion.tip", "assembly", "it does not stay on its supports without any load" if alone else "it falls over without any load", "Move the weight over the base, widen the base or move the supports.", com)
     if hull is not None:
         rep.points("motion.base", "Base on the table", np.c_[hull, np.full(len(hull), z0)], np.ones(len(hull)), "")
-    rep.check("motion.tip", status, least if rows else lean, 1.5 if rows else 5, "x load" if rows else "° of tilt", "Balance of moments around each edge of the base, or around the declared supports that only push (exact for rigid parts).", f"Loose parts count as one body. {'' if rows else 'No loads are declared. '}Infill weight is an estimate.", reason=None if status != "unknown" else "missing" if lost else "does_not_apply", tilt_deg=None if hangs else lean, mass_g=mass, centre=com, loads=rows, held_loads=held, not_tested=lost, friction_seen=BOOK["friction"]["nominal"])
+    rep.check("motion.tip", status, least if rows else lean, 1.5 if rows else 5 if lean is not None else None, "x load" if rows else "° of tilt", "Balance of moments around each edge of the base, or around the declared supports that only push (exact for rigid parts).", f"Loose parts count as one body. {'' if rows else 'No loads are declared. '}Infill weight is an estimate.", reason=None if status != "unknown" else "missing" if lost or blind else "does_not_apply", tilt_deg=lean, stays_without_load=None if blind else not falls, stays_at_5_degrees=None if blind else not shaky, mass_g=mass, centre=com, loads=rows, held_loads=held, not_tested=lost, friction_seen=BOOK["friction"]["nominal"])
