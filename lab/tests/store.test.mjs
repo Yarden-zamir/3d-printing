@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openStore } from '../store.mjs';
+
+function fresh(t) { const home = mkdtempSync(join(tmpdir(), 'lab-')); const s = openStore(home); t.after(() => { s.close(); rmSync(home, { recursive: true }); }); return s; }
+const sha = 'a'.repeat(64);
+
+test('an unknown value stays null and a partial change keeps the rest', t => {
+  const s = fresh(t);
+  s.put('jobs', { id: 'j', title: 'J', printer: 'carl', status: 'finished', grams: 4 });
+  const j = s.put('jobs', { id: 'j', actual_s: 60 });
+  assert.equal(j.grams, 4); assert.equal(j.actual_s, 60); assert.equal(j.paused_s, null);
+});
+test('unknown fields, statuses and parents are refused', t => {
+  const s = fresh(t);
+  assert.throws(() => s.put('jobs', { id: 'j', title: 'J', printer: 'carl', status: 'done' }));
+  assert.throws(() => s.put('jobs', { id: 'j', title: 'J', printer: 'carl', status: 'finished', colour: 'x' }), /Unknown fields/);
+  assert.throws(() => s.put('versions', { id: 'x/1', design: 'nope', label: '1', status: 'draft' }));
+});
+test('a go works once, for the same file, with an empty plate', t => {
+  const s = fresh(t);
+  s.put('slices', { id: 's', label: 'S', file: sha });
+  assert.throws(() => s.approve('s', { words: ' ', plateClear: true }));
+  const busy = s.approve('s', { words: 'go' });
+  assert.throws(() => s.consumeApproval(busy.id, sha), /No valid go/);
+  const late = s.approve('s', { words: 'go', plateClear: true, minutes: -1 });
+  assert.throws(() => s.consumeApproval(late.id, sha), /No valid go/);
+  const go = s.approve('s', { words: 'go, plate is empty', plateClear: true });
+  assert.throws(() => s.consumeApproval(go.id, 'b'.repeat(64)), /No valid go/);
+  assert.equal(s.consumeApproval(go.id, sha).slice, 's');
+  assert.throws(() => s.consumeApproval(go.id, sha), /No valid go/);
+});
+test('repeated events count once and replaced files keep their old bytes', t => {
+  const s = fresh(t), e = { at: '2026-12-31T12:00:00Z', kind: 'pause', message: 'Paused', source: 'test', key: 'k' };
+  assert.equal(s.event(e), true); assert.equal(s.event(e), false);
+  const p = join(s.home, 'a.txt');
+  writeFileSync(p, 'one'); const a = s.attach('x', 'source', p);
+  writeFileSync(p, 'two'); const b = s.attach('x', 'source', p);
+  assert.notEqual(a.sha, b.sha); assert.equal(s.size(a.sha), 3); assert.equal(s.filesOf('x').length, 1);
+});

@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+// The one command for agents. Every command prints JSON. A failure prints {"error"} and exits 1.
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { parseArgs } from 'node:util';
+import { openStore } from './store.mjs';
+import { readSliceFile } from './slice-file.mjs';
+
+const HELP = {
+  'design list': '', 'design show <id>': 'with every version', 'design put <file.json|->': 'create or change a design',
+  'version show <id>': 'with files, checks, slices and jobs', 'version put <file.json|->': 'create or change a draft: design, label, parent, rationale, changes, engine, assembly',
+  'file add <subject> <role> <path>': 'roles: source, step, mesh, glb, render, video, report, project, gcode, photo, timelapse, recording, log',
+  'check add <subject> <file.json|->': 'one check or a list: name, status, value, limit_value, unit, method, limitations, detail',
+  'slice add <file.gcode.3mf> [--version id] [--label text]': 'reads time, grams, filaments and changes from the file',
+  'slice show <id>': '', 'job list': '', 'job show <id>': 'with events, files and checks', 'job put <file.json|->': '',
+  'event add <file.json|->': '', 'spool list': '', 'spool put <file.json|->': '',
+  "approve <slice> --words <Yarden's words> [--plate-clear]": 'one print of one file, valid for an hour. Never invent these words.',
+};
+const input = path => JSON.parse(readFileSync(path === '-' ? 0 : path, 'utf8'));
+const { values, positionals: [noun, verb, ...rest] } = parseArgs({
+  allowPositionals: true,
+  options: { version: { type: 'string' }, label: { type: 'string' }, words: { type: 'string' }, 'plate-clear': { type: 'boolean' }, plate: { type: 'string' } },
+});
+export function addSlice(store, path, { version = null, label = basename(path).replace(/\.gcode\.3mf$/, ''), plate } = {}) {
+  const facts = readSliceFile(path);
+  const p = plate ? facts.plates.find(x => x.index === Number(plate)) : facts.plates[0];
+  if (!p || (!plate && facts.plates.length > 1)) throw Error(`Choose one of plates ${facts.plates.map(x => x.index).join(', ')} with --plate`);
+  const { sha } = store.keep(path);
+  const known = store.get('SELECT id FROM slices WHERE file=?', sha);
+  const slice = store.put('slices', {
+    id: known?.id ?? `slice-${sha.slice(0, 12)}`, version: version ?? undefined, label, file: sha, seconds: p.seconds, grams: p.grams, layers: p.layers, changes: p.changes, purge_g: p.purge_g,
+    filaments: p.filaments, settings: { slicer: facts.slicer, overrides: facts.overrides, plate: p.index, support: p.support, warnings: p.warnings, ...facts.settings },
+    provenance: { seconds: 'slicer estimate', grams: 'slicer estimate', purge_g: 'flush lengths in the G-code, without the prime tower' },
+  });
+  store.attach(slice.id, 'gcode', path);
+  return slice;
+}
+function run(store) {
+  const need = v => { if (v === undefined) throw Error('An argument is missing. Run without arguments for help.'); return v; };
+  const found = (v, id) => { if (!v) throw Error(`Not found: ${id}`); return v; };
+  switch (`${noun ?? ''} ${verb ?? ''}`) {
+    case 'design list': return store.all('SELECT d.id,d.title,d.created_at,(SELECT count(*) FROM versions v WHERE v.design=d.id) AS versions FROM designs d ORDER BY d.created_at DESC');
+    case 'design show': return found(store.design(need(rest[0])), rest[0]);
+    case 'version show': return found(store.version(need(rest[0])), rest[0]);
+    case 'slice show': return found(store.get('SELECT * FROM slices WHERE id=?', need(rest[0])), rest[0]);
+    case 'job list': return store.all('SELECT id,title,status,started_at,ended_at,estimated_s,actual_s,grams FROM jobs ORDER BY started_at DESC');
+    case 'job show': return found(store.job(need(rest[0])), rest[0]);
+    case 'spool list': return store.all('SELECT * FROM spools ORDER BY slot,id');
+    case 'design put': case 'version put': case 'job put': case 'spool put': return store.put(`${noun}s`, input(need(rest[0])));
+    case 'file add': return store.attach(need(rest[0]), need(rest[1]), need(rest[2]));
+    case 'check add': return [input(need(rest[1]))].flat().map(c => store.check(rest[0], c));
+    case 'slice add': return addSlice(store, need(rest[0]), values);
+    case 'event add': return { added: store.event(input(need(rest[0]))) };
+    default:
+      if (noun === 'approve') return store.approve(need(verb), { words: values.words, plateClear: values['plate-clear'] });
+      return { usage: 'node lab/cli.mjs <command>', commands: HELP };
+  }
+}
+if (import.meta.main) {
+  let store;
+  try { store = openStore(); console.log(JSON.stringify(run(store), null, 2)); }
+  catch (e) { console.log(JSON.stringify({ error: e.message })); process.exitCode = 1; }
+  finally { store?.close(); }
+}
