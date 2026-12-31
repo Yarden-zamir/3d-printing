@@ -5,6 +5,18 @@ export const esc = (s) =>
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
+// Page text from data. html`…` escapes every value that is not html`…` itself, so nothing from a row can become a tag. Lists are joined, empty values vanish.
+class Markup {
+  constructor(text) {
+    this.text = text;
+  }
+  toString() {
+    return this.text;
+  }
+}
+const placed = (v) =>
+  v instanceof Markup ? v.text : Array.isArray(v) ? v.map(placed).join('') : v === undefined || v === null || v === false ? '' : esc(v);
+export const html = (parts, ...values) => new Markup(parts.reduce((out, part, i) => out + placed(values[i - 1]) + part));
 export const stamp = (at) =>
   new Date(Number(at)).toLocaleString('en-GB', {
     day: 'numeric',
@@ -27,11 +39,11 @@ export function notice(e) {
 }
 export const sameWriter = (a, b) =>
   a.signedIn && a.canUse && a.leafId === b.leafId && a.principalId === b.principalId;
-async function fingerprint(data) {
-  const bytes = new TextEncoder().encode(JSON.stringify(data));
-  const hash = await crypto.subtle.digest('SHA-256', bytes);
+export async function digest(bytes) {
+  const hash = await crypto.subtle.digest('SHA-256', typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes);
   return [...new Uint8Array(hash)].map((n) => n.toString(16).padStart(2, '0')).join('');
 }
+export const fingerprint = (data) => digest(JSON.stringify(data));
 
 // Private drafts stay in memory. Persist only the recoverable handle and an exact-input check.
 export function wireForm(form, kit, me, name, topic, fields, reload, files, hasSelection) {

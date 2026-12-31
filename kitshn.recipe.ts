@@ -78,7 +78,8 @@ export default defineApps({
       // Public by name: the data of a row and its time, never who wrote it.
       lab: {
         level: 'view',
-        sql: `SELECT id, data_json AS data, updated_at AS at FROM rows WHERE collection='prints' ORDER BY id LIMIT 500`,
+        params: ['after'],
+        sql: `SELECT id, data_json AS data, updated_at AS at FROM rows WHERE collection='prints' AND id>:after ORDER BY id LIMIT 200`,
       },
       lab_now: {
         level: 'view',

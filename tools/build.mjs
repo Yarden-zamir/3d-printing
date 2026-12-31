@@ -13,20 +13,24 @@ import { fileURLToPath } from 'node:url';
 import { validate, topicsFor } from '../site/shared/core.js';
 import { checkFilaments } from '../site/archive/filaments.js';
 import { linkedDesigns } from './linked-designs.mjs';
+import { hiddenRecords, leaveOut } from './hidden.mjs';
 import { approvedParts, viewerBundle } from './preview-build.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const json = (name) => JSON.parse(read('data/' + name + '.json', 'utf8'));
-const models = ['cases', 'studies', 'published-models'].flatMap(json);
+const local = process.env.REHEARSE === 'local';
+if (process.env.REHEARSE && !local) throw Error('Unknown build mode');
+let models = ['cases', 'studies', 'published-models'].flatMap(json);
 const colors = json('view-colors');
-const prints = json('prints').sort((a, b) => b.date.localeCompare(a.date));
-const sources = json('sources');
+let prints = json('prints').sort((a, b) => b.date.localeCompare(a.date));
+let sources = json('sources');
+// A local build shows everything unless a test names a list.
+const hidden = local && !process.env.LAB_HIDDEN ? [] : hiddenRecords(prints);
 const filaments = { ...json('filaments'), shades: json('filament-colors'), spools: json('spools') };
 checkFilaments(filaments);
 validate({ models, prints, sources });
-const linked = linkedDesigns(prints, sources, models);
-const assets = new Set([
-  ...linked.map((m) => m.image).filter(Boolean),
+const assetsOf = () => new Set([
+  ...linkedDesigns(prints, sources, models).map((m) => m.image).filter(Boolean),
   ...models.map((m) => m.image),
   ...models.flatMap((m) =>
     ['cover', 'card', 'spin', 'orbit', 'inspect'].map((type) => 'orbit/' + m.id + '-' + type + '.webp'),
@@ -34,7 +38,11 @@ const assets = new Set([
   ...prints.flatMap((p) => p.media.flatMap((x) => [x.file, x.poster].filter(Boolean))),
 ]);
 const manifest = { ...json('published'), ...json('turntables') };
-if (Object.keys(manifest).length !== assets.size) throw Error('Publication list and media count differ');
+if (Object.keys(manifest).length !== assetsOf().size) throw Error('Publication list and media count differ');
+({ models, prints, sources } = leaveOut({ models, prints, sources }, hidden));
+validate({ models, prints, sources });
+const linked = linkedDesigns(prints, sources, models);
+const assets = assetsOf();
 for (const f of assets) {
   const file = resolve('media', f);
   if (!file.startsWith(resolve('media') + sep) || realpathSync(file) !== file || !lstatSync(file).isFile())
@@ -111,9 +119,8 @@ const topics = topicsFor(models, prints);
 if (new Set(topics).size !== topics.length || topics.some((t) => t.length > 64))
   throw Error('Duplicate or long discussion target');
 const out = '.local';
-if (process.env.REHEARSE && process.env.REHEARSE !== 'local') throw Error('Unknown build mode');
-const local = process.env.REHEARSE === 'local';
-const path = local ? '.local/preview' : 'dist';
+const path = local ? process.env.SITE_OUT || '.local/preview' : 'dist';
+if (local && !/^\.local\/preview(-[\w-]+)?$/.test(path)) throw Error('Unsafe build path');
 if (local) {
   mkdirSync(out, { recursive: true });
   if (realpathSync(out) !== resolve(out)) throw Error('Unsafe build path');
@@ -156,6 +163,7 @@ const extra = [
   'choices.js',
   'files.js',
   'request-input.js',
+  'fields.js',
   'lab.js',
   'lab.css',
   'desk.js',
@@ -179,5 +187,5 @@ write(path + '/archive/viewer.js', await viewerBundle());
 write(path + '/archive/catalog.json', data);
 write(path + '/comments/topics.json', JSON.stringify(topics));
 console.log(
-  `Built ${models.length} 3D models, ${linked.length} linked designs, ${parts.size} preview parts, ${prints.length} print records, ${assets.size} reviewed media files and ${topics.length} comment topics.`,
+  `Built ${models.length} 3D models, ${linked.length} linked designs, ${parts.size} preview parts, ${prints.length} print records, ${assets.size} reviewed media files and ${topics.length} comment topics.${hidden.length ? ` ${hidden.length} hidden records were left out.` : ''}`,
 );

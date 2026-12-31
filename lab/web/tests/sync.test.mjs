@@ -1,12 +1,16 @@
 // The path between the store and the public site: what may leave, and what an order may do.
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { openStore } from '../../store.mjs';
 import { apply, ORDER_KINDS } from '../orders.mjs';
-import { FIELDS, project, row, running, shaped, wordsOf } from '../public.mjs';
+import { FIELDS, isPrivate, project, publicId, questionOf, row, running, shaped, tagOf, wordsOf } from '../public.mjs';
+import { MATERIALS, readRow } from '../../../site/archive/fields.js';
 import { machine } from '../desk.mjs';
-import { SiteError, dense, patchOf, sync } from '../sync.mjs';
+import { SiteError, dense, lock, patchOf, settings, sync } from '../sync.mjs';
 import { home } from './fixture.mjs';
 
 const OWNER = 'yarden', PC = 'workshop-pc';
@@ -39,6 +43,9 @@ function lab(t, options = {}) {
   const order = (kind, subject, more = {}, by = OWNER, at) => { const id = `o${++n}`; site.put('orders', id, { kind, subject, ...more }, by, at); return id; };
   return { path, store, site, make, order, receipt: id => site.get('desk', `order-${id}`)?.data };
 }
+// The hash that the page makes from what it displays.
+const shown = v => createHash('sha256').update(JSON.stringify(v.type === 'question' ? [v.text, v.options ?? []] : [v.summary ?? '', v.story ?? ''])).digest('hex');
+const GIFT_PLANS = `plans-${tagOf('gift/a')}`;
 const publicText = site => JSON.stringify([...site.of('prints'), ...site.of('pictures')].map(r => r.data));
 
 test('a field that is not in the list stops the sync', () => {
@@ -55,8 +62,8 @@ test('names that carry something private are withheld and named', () => {
   assert.equal(shaped(FIELDS.print.source, { url: 'http://example.com' }), undefined); assert.equal(shaped(FIELDS.print.source, { url: 'https://example.com/a?token=1' }), undefined); assert.equal(row({ type: 'print', filaments: [{ hex: 'red;}' , material: 'PLA' }] }).filaments[0].hex, undefined);
 });
 test('a date in an ID is no phone number, and a lost ID is reported', () => {
-  const id = 'job-2026-12-28-defy-right-stand'; assert.equal(row({ type: 'picture', print: id }).print, id); assert.equal(row({ type: 'now', print: id }).print, id);
-  for (const bad of ['job-442079460958', 'job-2026-12-28-442079460958']) { const lost = []; assert.equal(row({ type: 'now', print: bad, layer: 1 }, lost).print, undefined); assert.deepEqual(lost, ['print']); }
+  const id = 'job-2026-12-28-defy-right-stand'; assert.equal(row({ type: 'picture', print: id }).print, id); assert.equal(row({ type: 'now', print: id }).print, id); assert.equal(publicId(id), id);
+  for (const bad of ['job-442079460958', 'job-2026-12-28-442079460958']) assert.match(publicId(bad), /^row-[0-9a-f]{12}$/);
 });
 test('the first pass writes facts and no free words, and a second pass writes nothing', async t => {
   const { site, make } = lab(t), run = make(); await run.pass();
@@ -111,25 +118,25 @@ test('two tabs: the second decision sees the first', async t => {
   await make().pass(); assert.equal(receipt(one).state, 'done'); assert.match(receipt(same).message, /already/); assert.equal(receipt(other).state, 'refused'); assert.match(receipt(other).message, /changed meanwhile/); assert.equal(receipt(aware).state, 'done'); assert.equal(store.all("SELECT * FROM events WHERE kind='twin-outcome'").length, 2);
 });
 test('words become public only as Yarden read them', async t => {
-  const { site, store, make, order, receipt } = lab(t), run = make(); await run.pass(); const base = site.get('desk', 'job-job-a').data.words.sha;
+  const { site, store, make, order, receipt } = lab(t), run = make(); await run.pass(); const base = shown(site.get('desk', 'job-job-a').data.words);
   store.put('jobs', { id: 'job-a', story: 'Dana paid 5 pounds.' }); const stale = order('publish', 'job-a', { value: 'words', base }); await run.pass(); assert.equal(receipt(stale).state, 'refused'); assert.ok(!publicText(site).includes('Dana'));
-  store.put('jobs', { id: 'job-a', story: 'A nice fox.', outcome: 'Good.' }); await run.pass(); const good = order('publish', 'job-a', { value: 'words', base: site.get('desk', 'job-job-a').data.words.sha }); await run.pass(); assert.equal(receipt(good).state, 'done'); assert.deepEqual(site.get('prints', 'job-a').data.words, { summary: 'Good.', story: 'A nice fox.' });
+  store.put('jobs', { id: 'job-a', story: 'A nice fox.', outcome: 'Good.' }); await run.pass(); const good = order('publish', 'job-a', { value: 'words', base: shown(site.get('desk', 'job-job-a').data.words) }); await run.pass(); assert.equal(receipt(good).state, 'done'); assert.deepEqual(site.get('prints', 'job-a').data.words, { summary: 'Good.', story: 'A nice fox.' });
   store.put('jobs', { id: 'job-a', story: 'Another text.' }); await run.pass(); assert.equal(site.get('prints', 'job-a').data.words, undefined, 'new words need a new yes');
 });
 test('hiding removes what is online, everywhere, and nothing brings it back', async t => {
   const { site, store, make, order } = lab(t); let run = make();
   store.attach('gift/a', 'report', Buffer.from(JSON.stringify({ plans: [{ id: 'p1', mode: 'separate', seconds: 5, grams: 1 }] })), { name: 'plan.json' });
   store.attach('printer/carl', 'report', Buffer.from(JSON.stringify({ format: 'print-benchmark/1', methods: { m: { title: 'M', kind: 'blind' } }, cases: [{ job: 'job-a', title: 'Small fox', outcome: 'finished', results: { m: { alarm: false } } }, { job: 'job-b', title: 'Old cube', outcome: 'finished', results: { m: { alarm: true } } }] })), { name: 'failure-benchmark.json' });
-  await run.pass(); assert.ok(site.get('prints', 'plans-gift-a')); assert.equal(site.get('prints', 'foresight').data.methods[0].counts[0].finished, 2);
-  order('hide', 'job-a'); await run.pass(); assert.equal(site.get('prints', 'job-a'), undefined); assert.equal(site.get('prints', 'plans-gift-a'), undefined); assert.equal(site.get('prints', 'foresight').data.methods[0].counts[0].finished, 1, 'no count tells of it'); assert.ok(!publicText(site).includes('fox')); run = make(); await run.pass(); assert.ok(!publicText(site).includes('fox'));
+  await run.pass(); assert.ok(site.get('prints', GIFT_PLANS)); assert.equal(site.get('prints', 'foresight').data.methods[0].counts[0].finished, 2); assert.equal(site.get('prints', 'foresight').data.methods[0].title, undefined, 'words of a report need a commit');
+  order('hide', 'job-a'); await run.pass(); assert.equal(site.get('prints', 'job-a'), undefined); assert.equal(site.get('prints', GIFT_PLANS), undefined); assert.equal(site.get('prints', 'foresight').data.methods[0].counts[0].finished, 1, 'no count tells of it'); assert.ok(!publicText(site).includes('fox')); run = make(); await run.pass(); assert.ok(!publicText(site).includes('fox'));
   order('show', 'job-a'); await run.pass(); assert.ok(site.get('prints', 'job-a')); order('hide', 'gift'); await run.pass(); assert.equal(site.get('prints', 'job-a'), undefined, 'a hidden design hides its prints');
-  order('hide', 'job-b'); await run.pass(); assert.deepEqual(site.get('prints', 'gone-cube').data, { type: 'gone', record: 'cube' }); assert.equal(site.get('prints', 'job-b'), undefined);
+  order('hide', 'job-b'); await run.pass(); assert.ok(!publicText(site).includes('cube') && !site.of('prints').some(r => r.id.includes('cube')), 'nothing names a hidden record'); assert.deepEqual(site.of('prints').find(r => r.id.startsWith('gone-')).data, { type: 'gone', hash: createHash('sha256').update('cube').digest('hex') }); assert.equal(site.get('prints', 'job-b'), undefined);
 });
 test('the page may delete a row itself; a pass that was under way does not bring it back', async t => {
   const { site, store, make, order } = lab(t), run = make(); await run.pass(); store.put('jobs', { id: 'job-a', title: 'Fox two' });
   // The order and the deletion land after this pass has read the orders.
   site.fail = (kind, c, id) => { if (kind === 'patch' && id === 'job-a') { site.fail = null; order('hide', 'job-a'); site.rows.delete('prints/job-a'); } };
-  await assert.rejects(run.pass(), e => e.code === 'missing'); assert.equal(site.get('prints', 'job-a'), undefined); await run.pass(); assert.equal(site.get('prints', 'job-a'), undefined);
+  await run.pass(); assert.equal(site.get('prints', 'job-a'), undefined); await run.pass(); assert.equal(site.get('prints', 'job-a'), undefined);
   // Without the orders nothing public is written.
   store.hide('job-a', false, 'x'); site.fail = (kind, c) => { if (kind === 'list' && c === 'orders') throw new SiteError('unreachable', 'cut'); }; await assert.rejects(run.pass(), /cut/); assert.equal(site.get('prints', 'job-a'), undefined);
 });
@@ -155,7 +162,7 @@ test('a visitor request becomes an idea and nothing more', async t => {
 });
 test('a question is answered once', async t => {
   const { site, store, make, order, receipt } = lab(t); store.ask({ id: 'q1', text: 'Does the peg fit?', options: ['Yes', 'No'], by: 'an agent' }); const run = make(); await run.pass(); assert.equal(site.get('desk', 'question-q1').data.text, 'Does the peg fit?');
-  const [a, b, c] = [order('answer', 'q1', { value: 'Yes' }), order('answer', 'q1', { value: 'Yes' }), order('answer', 'q1', { value: 'No' })]; await run.pass(); assert.deepEqual([a, b, c].map(x => receipt(x).state), ['done', 'done', 'refused']); assert.equal(site.get('desk', 'question-q1'), undefined); assert.equal(store.get("SELECT answer FROM questions WHERE id='q1'").answer, 'Yes');
+  const base = shown(site.get('desk', 'question-q1').data), [a, b, c] = [order('answer', 'q1', { value: 'Yes', base }), order('answer', 'q1', { value: 'Yes', base }), order('answer', 'q1', { value: 'No', base })]; await run.pass(); assert.deepEqual([a, b, c].map(x => receipt(x).state), ['done', 'done', 'refused']); assert.equal(site.get('desk', 'question-q1'), undefined); assert.equal(store.get("SELECT answer FROM questions WHERE id='q1'").answer, 'Yes');
 });
 test('a picture is published as the copy that Yarden saw', async t => {
   const webp = n => { const b = Buffer.alloc(40 + n); b.write('RIFF', 0, 'latin1'); b.write('WEBPVP8 ', 8, 'latin1'); b.writeUInt16LE(64, 26); b.writeUInt16LE(48, 28); return b; };
@@ -167,4 +174,99 @@ test('a picture is published as the copy that Yarden saw', async t => {
 });
 test('old orders are cleaned up only after their receipt', async t => {
   let clock = Date.now(); const { site, make, order, store } = lab(t, { now: () => clock }), run = make(), id = order('note', 'job-a', { note: 'x' }); await run.pass(); clock += 8 * 864e5; await run.pass(); assert.equal(site.get('orders', id), undefined); assert.equal(site.get('desk', `order-${id}`), undefined); assert.ok(store.get('SELECT 1 AS n FROM orders WHERE id=?', id));
+});
+
+// The repairs after the review of 31 December 2026.
+const report = (store, subject, value) => store.attach(subject, 'report', Buffer.from(JSON.stringify(value)), { name: 'r.json' });
+const plansOf = store => report(store, 'gift/a', { plans: [{ id: 'p1', mode: 'separate', seconds: 5, grams: 1 }] });
+const testOf = store => report(store, 'printer/carl', { format: 'print-benchmark/1', methods: { m: { title: 'Sold to Noa', kind: 'blind' } }, cases: [{ job: 'job-a', title: 'x', outcome: 'finished', results: { m: { alarm: false } } }] });
+test('1. every row about a print or its design names it, so a page can remove them all without the PC', async t => {
+  const { site, store, make } = lab(t); plansOf(store); testOf(store); await make().pass();
+  const about = tag => site.of('prints').filter(r => r.data.needs?.includes(tag)).map(r => r.id).sort();
+  assert.deepEqual(about(tagOf('gift')), ['foresight', 'job-a', GIFT_PLANS]); assert.deepEqual(about(tagOf('job-a')), ['foresight', 'job-a', GIFT_PLANS]);
+  assert.deepEqual(site.get('desk', 'job-job-a').data.tags, [tagOf('job-a'), tagOf('gift')]); assert.ok(!publicText(site).includes('"gift'), 'the ID of a design stays private');
+});
+test('2. rows that somebody else changed, added or removed are restored in the next pass', async t => {
+  const { site, store, make, order, receipt } = lab(t), run = make(); store.ask({ id: 'q', text: 'May I start?', options: ['Yes', 'No'], by: 'x' }); await run.pass();
+  const forge = (c, id, change) => { const r = site.get(c, id); r.data = { ...r.data, ...change }; r.revision += 'x'; };
+  forge('prints', 'job-a', { words: { story: 'Forged' } }); forge('desk', 'question-q', { text: 'Is PETG fine?' }); forge('desk', 'pc', { owner_known: false }); site.put('prints', 'fake', { type: 'print', title: 'Fake' }, 'someone'); site.put('desk', 'order-none', { type: 'receipt', state: 'done', message: 'x' }, 'someone'); site.rows.delete('prints/job-b');
+  const tricked = order('answer', 'q', { value: 'Yes', base: shown(site.get('desk', 'question-q').data) }); await run.pass();
+  assert.equal(receipt(tricked).state, 'refused'); assert.match(receipt(tricked).message, /changed after you read it/); assert.equal(store.get("SELECT answer FROM questions WHERE id='q'").answer, null);
+  assert.ok(!publicText(site).includes('Forged')); assert.equal(site.get('prints', 'fake'), undefined); assert.equal(site.get('desk', 'order-none'), undefined); assert.ok(site.get('prints', 'job-b')); assert.equal(site.get('desk', 'question-q').data.text, 'May I start?'); assert.equal(site.get('desk', 'pc').data.owner_known, true);
+  assert.match(site.get('desk', 'notices').data.items[0].text, /changed or removed 3 rows/); const n = run.used.writes; await run.pass(); assert.equal(run.used.writes, n, 'and then it is quiet');
+});
+test('2. a hide by another account is undone and named', async t => {
+  const { site, make, order, receipt } = lab(t), run = make(); await run.pass(); const id = order('hide', 'job-a', {}, 'someone'); site.rows.delete('prints/job-a'); await run.pass();
+  assert.ok(site.get('prints', 'job-a')); assert.match(receipt(id).message, /stays visible/); assert.ok(site.get('desk', 'notices').data.items.some(i => /Another account tried to hide/.test(i.text)));
+});
+test('2. words with something private are agreed to and published in the same cleaned form', async t => {
+  const { site, store, make, order } = lab(t), run = make(); store.put('jobs', { id: 'job-a', outcome: 'Good.', story: 'See C:/Users/dana/fox.png for it.' }); await run.pass();
+  const w = site.get('desk', 'job-job-a').data.words; assert.ok(!w.story.includes('dana')); order('publish', 'job-a', { value: 'words', base: shown(w) }); await run.pass(); assert.deepEqual(site.get('prints', 'job-a').data.words, { summary: w.summary, story: w.story });
+});
+test('3. the page takes only values of the listed forms from a row', () => {
+  const bad = '"><img src=x onerror=alert(1)>', r = readRow(JSON.stringify({ type: 'print', title: 'Fox', extra: bad, grams: bad, layers: '12', filaments: 5, settings: { pattern: bad, layer: 0.2 }, source: { url: 'javascript:alert(1)', title: 'A' }, plans: bad, checks: [{ name: 'peg', value: bad }, 7] }));
+  assert.deepEqual(r, { type: 'print', title: 'Fox', layers: 12, settings: { layer: 0.2 }, source: { title: 'A' }, checks: [{ name: 'peg' }] });
+  assert.deepEqual(readRow({ type: 'now', percent: bad, layer: 3, layers: bad }), { type: 'now', layer: 3 }); for (const v of ['{', '5', 'null', '{"type":"constructor"}', { type: 'other' }]) assert.equal(readRow(v), null);
+});
+test('5. a hide that lands during a pass, also a first one, wins at once', async t => {
+  const { site, make, order } = lab(t); let n = 0;
+  site.fail = (kind, c) => { if (kind === 'list' && c === 'orders' && ++n === 2) { order('hide', 'job-a'); } };
+  await make().pass(); assert.equal(site.get('prints', 'job-a'), undefined); assert.ok(!site.calls.includes('create prints/job-a'), 'it was never online');
+  // After the last row was written, too.
+  order('show', 'job-a'); const run = make(); await run.pass(); assert.ok(site.get('prints', 'job-a')); n = 0; site.fail = (kind, c) => { if (kind === 'list' && c === 'orders' && ++n === 2) { order('hide', 'job-a'); site.rows.delete('prints/job-a'); } }; await run.pass(); assert.equal(site.get('prints', 'job-a'), undefined);
+});
+test('5. a hide that nobody can check yet still keeps the print offline', async t => {
+  const { site, make, order } = lab(t); await make().pass(); order('hide', 'job-a'); site.rows.delete('prints/job-a'); await make({ owner: null }).pass(); assert.equal(site.get('prints', 'job-a'), undefined); assert.ok(site.get('prints', 'job-b'));
+});
+test('6. one sync for each store, and a crash frees it', t => {
+  const { path } = lab(t), free = lock(path); assert.throws(() => lock(path), /runs already/); const other = home(t); lock(other)(); free(); lock(path)();
+  const code = `import { lock } from ${JSON.stringify(new URL('../sync.mjs', import.meta.url).href)}; lock(process.argv[1]); process.kill(process.pid, 'SIGKILL');`;
+  spawnSync(process.execPath, ['--input-type=module', '-e', code, path]); lock(path)();
+  assert.ok(!/47831|createServer/.test(readFileSync(new URL('../sync.mjs', import.meta.url), 'utf8')));
+});
+test('7. any ID of the store fits the site, and one bad row stops nothing', async t => {
+  const ids = ['job-v1.2-test', 'job-v1-2-test', 'a@b', 'now', 'foresight', 'gone-x', 'x'.repeat(121), 'job-442079460958', 'job-2026-12-28-442079460958'], made = ids.map(id => publicId(id));
+  assert.equal(new Set(made).size, ids.length); for (const id of [...made, ...ids.map(id => publicId(id, 'question-')), GIFT_PLANS]) assert.match(id, /^[A-Za-z0-9_-]{1,64}$/); assert.ok(!made.some(id => id.includes('442079460958')));
+  const { site, store, make } = lab(t); store.put('jobs', { id: 'job-v1.2-test', title: 'Dotted', printer: 'Carl', status: 'finished', started_at: '2026-04-01' }); site.fail = (kind, c, id) => { if (kind === 'create' && id === 'job-a') throw new SiteError('invalid', 'no'); };
+  const r = await make().pass(); assert.equal(site.get('prints', publicId('job-v1.2-test')).data.title, 'Dotted'); assert.ok(site.get('prints', 'job-b')); assert.ok(r.withheld.some(w => /prints\/job-a: the site refused/.test(w))); assert.ok(site.get('desk', 'withheld').data.places.length);
+  store.put('jobs', { id: 'job-b', filaments: { wrong: true } }); const p = project(store, { statics: new Set() }); assert.ok(p.withheld.some(w => w.startsWith('job-b:'))); assert.ok(p.prints.get('job-a'));
+});
+test('8. an empty store removes nothing by itself, and an older one does not bring a hidden print back', async t => {
+  const one = lab(t), { site } = one; for (let i = 0; i < 6; i++) one.store.put('jobs', { id: `more-${i}`, title: `M${i}`, printer: 'Carl', status: 'finished', started_at: '2026-02-01' }); await one.make().pass(); const n = site.of('prints').length;
+  const place = home(), empty = openStore(place); t.after(() => { empty.close(); rmSync(place, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }); const blank = (more = {}) => sync({ store: empty, site, owner: OWNER, convert: () => false, ...more }); let r = await blank().pass(); assert.equal(r.blocked, n); assert.equal(site.of('prints').length, n); assert.ok(site.get('desk', 'job-job-a')); assert.equal(site.get('desk', 'pc').data.blocked, n);
+  one.order('hide', 'job-a'); await one.make().pass(); assert.equal(site.get('prints', 'job-a'), undefined); assert.ok(site.get('desk', `hide-${tagOf('job-a')}`));
+  // The order is long gone. The store is one from before the hide.
+  for (const k of [...site.rows.keys()]) if (/^orders|^desk\/order-/.test(k)) site.rows.delete(k); for (const table of ['hidden', 'orders', 'order_content']) one.store.db.exec(`DELETE FROM ${table}`);
+  await one.make().pass(); assert.equal(site.get('prints', 'job-a'), undefined); assert.equal(one.store.isHidden('job-a'), true); one.order('show', 'job-a'); await one.make().pass(); await one.make().pass(); assert.ok(site.get('prints', 'job-a')); assert.equal(site.get('desk', `hide-${tagOf('job-a')}`), undefined);
+  // A quarter is allowed, more is not, and a person may allow it.
+  one.store.db.exec("DELETE FROM jobs WHERE id LIKE 'more-0'"); r = await one.make().pass(); assert.equal(r.blocked, 0); one.store.db.exec("DELETE FROM jobs WHERE id LIKE 'more-%'"); r = await one.make().pass(); assert.equal(r.blocked, 5); one.order('hide', 'job-b'); await one.make().pass(); assert.equal(site.get('prints', 'job-b'), undefined, 'a hide goes through'); r = await one.make({ allowDelete: true }).pass(); assert.equal(r.blocked, 0); assert.equal(site.get('prints', 'more-1'), undefined);
+});
+test('9. prices, codes, addresses and serial numbers in names are withheld, ordinary names are not', () => {
+  for (const bad of ['Sold to Noa for 45 EUR', 'Stand 45€', 'printer code 12345678', 'LAN code a1b2c3d4', 'fox a1b2c3d4', 'Unit 01p00a123456789', 'C:/Users', 'at fe80::1', '2001:db8:0:0:1:2:3:4', '12 Baker Street', 'Herzl Street 12', 'Lange Strasse 5']) assert.ok(isPrivate(bad), bad);
+  for (const good of ['Defy stand: right stand and trackpad shelf', 'Axolotl G · Poppy', 'Curved Star Fidget', 'Few parts, 25°, trackpad shelf', 'One plate, red first', 'Pixel 9a case', 'Bench plate, black PETG+HS', '3D street sign', 'Four Infinity Cubes', 'CC BY-NC-SA 4.0', 'Print 2026-12-28', 'Two cases on edge, tree supports', 'MakerWorld Standard Digital File License']) assert.ok(!isPrivate(good), good);
+  const lost = []; assert.deepEqual(row({ type: 'print', layers: 3, filaments: [{ material: 'PLA from Noa', grams: 1 }], settings: { bed: 'My plate', pattern: 'gyroid' } }, lost), { type: 'print', layers: 3, filaments: [{ grams: 1 }], settings: { pattern: 'gyroid' } }); assert.deepEqual(lost, ['filaments[0].material', 'settings.bed']);
+  for (const m of JSON.parse(readFileSync(new URL('../../../data/filaments.json', import.meta.url), 'utf8')).common) assert.ok(MATERIALS.includes(m), m);
+});
+test('9. the words of the failure test come only from the copy in the repository', async t => {
+  const { site, store, make } = lab(t); testOf(store); let r = await make().pass(); assert.ok(!publicText(site).includes('Noa')); assert.ok(r.withheld.some(w => /method m has other words/.test(w)));
+  r = await make({ prose: { title: 'T', not_proven: ['N'], methods: { m: { title: 'Method', kind: 'blind', limits: [], notes: [] } } } }).pass(); assert.equal(site.get('prints', 'foresight').data.methods[0].title, 'Method');
+});
+test('10. words from the site are never a go, and an old answer is no answer', async t => {
+  const { site, store, make, order, receipt } = lab(t); store.ask({ id: 'q', text: 'May I start slice-a now?', options: ['Yes', 'No'], by: 'x' }); const run = make(); await run.pass(); const base = shown(site.get('desk', 'question-q').data);
+  const old = order('answer', 'q', { value: 'Yes', base }, OWNER, Date.now() - 25 * 3600e3); await run.pass(); assert.match(receipt(old).message, /24 hours/); assert.equal(store.get("SELECT answer FROM questions WHERE id='q'").answer, null);
+  order('answer', 'q', { value: 'Yes', base }); order('note', 'job-a', { note: 'Go ahead and print the next fox' }); site.put('requests', 'R1', { details: 'Please print this dragon now' }, 'v'); order('idea', 'R1'); await run.pass(); assert.equal(store.design('idea-r1').title, 'Idea from a visitor request');
+  for (const words of ['Yes', ' yes! ', 'Go ahead and print the next fox', 'Yarden said: go ahead and print the next fox.', 'Please print this dragon now', 'Yarden answered yes on the site', '...']) assert.throws(() => store.approve('slice-a', { words, plateClear: true }), /never a go/, words);
+  assert.equal(store.all('SELECT * FROM approvals').length, 0); assert.ok(store.approve('slice-a', { words: 'Print slice-a now, the plate is empty', plateClear: true }).id);
+});
+test('11. an order ID is used once, also after the row was deleted and written again', async t => {
+  const { site, store, make, order, receipt } = lab(t), run = make(), id = order('note', 'job-a', { note: 'First' }); await run.pass(); assert.equal(receipt(id).state, 'done');
+  site.put('orders', id, { kind: 'hide', subject: 'job-a' }, OWNER); await run.pass(); assert.equal(receipt(id).state, 'refused'); assert.match(receipt(id).message, /earlier order/); assert.equal(store.isHidden('job-a'), false);
+});
+test('11. withdraw applies what waits and leaves nothing online', async t => {
+  const { site, store, make, order } = lab(t); await make().pass(); order('hide', 'job-a'); const r = await make().withdraw(); assert.ok(r.removed > 5); for (const c of ['prints', 'pictures', 'previews', 'desk', 'orders']) assert.equal(site.of(c).length, 0, c); assert.equal(store.isHidden('job-a'), true); await make().pass(); assert.equal(site.get('prints', 'job-a'), undefined);
+});
+test('11. a broken setup file and an unknown command end with an error', t => {
+  const { path } = lab(t), run = (...args) => spawnSync(process.execPath, [new URL('../sync.mjs', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'), ...args], { env: { ...process.env, LAB_HOME: path }, encoding: 'utf8' });
+  for (const text of ['{bad', '[]', '{"card":5}', 'null']) { writeFileSync(join(path, 'site.json'), text); for (const mode of ['once', 'setup', 'plan']) { const r = run(mode); assert.equal(r.status, 1, text); assert.match(r.stderr, /site\.json/); } } assert.equal(run('onec').status, 1);
+  rmSync(join(path, 'site.json')); assert.deepEqual(settings(path), {}); const r = run('plan'); assert.equal(r.status, 0); assert.ok(JSON.parse(r.stdout).read_these_new_names.some(n => n.value === 'Small fox'));
 });

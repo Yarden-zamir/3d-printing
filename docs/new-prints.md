@@ -56,4 +56,6 @@ Run `node tools/new-print.mjs prepare <job.json>` and look at the contact sheet 
 
 ## 5. Publish
 
+On a computer without the workshop store, save the output of `node lab/cli.mjs hidden` from the workshop PC as `private/hidden.json` first. The build leaves these prints out and stops without the list.
+
 Run `node tools/new-print.mjs add <job.json>`, `npm run check` and `node tests/site.mjs anonymous`. Commit and push. Deploy comments, then archive, and run `node tools/live.mjs`. Stop at the first failure, publish nothing and tell Yarden. Report what was added, with links, and what waits for a link or a photo. Say nothing when there was nothing new.

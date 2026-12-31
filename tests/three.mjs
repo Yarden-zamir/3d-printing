@@ -142,7 +142,7 @@ export async function testThree(browser, base, output) {
       /MakerWorld Standard Digital File License/,
     );
     await page.screenshot({ path: join(output, 'three-desktop.png') });
-    const { models } = JSON.parse(readFileSync('.local/preview/archive/catalog.json'));
+    const { models } = JSON.parse(readFileSync(join(process.env.SITE_OUT || '.local/preview', 'archive/catalog.json')));
     const pair = models.filter((m) => m.source === 'oneplus' && m.parts.length === 2).slice(0, 2);
     for (const model of pair) {
       await go(model.id);
@@ -219,8 +219,21 @@ export async function testThree(browser, base, output) {
   });
   mobile.setDefaultTimeout(10000);
   try {
+    // A tap must hit the button that was aimed at, also while the model still loads.
+    let arrive;
+    const late = new Promise((r) => (arrive = r));
+    await mobile.route('**/shapes/*.bin', async (route) => {
+      await late;
+      await route.continue();
+    });
+    const places = () => mobile.evaluate(() => ['[data-free]', '[data-home]', '[data-view="0"]'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().y + scrollY)));
     await mobile.goto(base + '/#model/assembly-line');
+    await mobile.locator('#zoom.view-ready').waitFor();
+    await mobile.evaluate(() => document.fonts.ready);
+    const early = await places();
+    arrive();
     await mobile.locator('#zoom[data-frame="three"]').waitFor();
+    assert.deepEqual(await places(), early, 'the camera buttons moved while the model loaded');
     const session = await mobile.context().newCDPSession(mobile);
     const touch = (type, points) =>
       session.send('Input.dispatchTouchEvent', {
@@ -233,6 +246,7 @@ export async function testThree(browser, base, output) {
     await touch('touchEnd', []);
     await mobile.waitForFunction(() => document.querySelector('#zoom canvas').toDataURL() !== window.before);
     await mobile.tap('[data-free]');
+    assert.deepEqual(await places(), early, 'the camera buttons moved after a press');
     await touch('touchStart', [
       [130, 300],
       [230, 300],

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { openStore } from './store.mjs';
 import { readSliceFile } from './slice-file.mjs';
+import { recordsOf } from '../tools/hidden.mjs';
 
 const HELP = {
   'design list': '', 'design show <id>': 'with every version', 'design put <file.json|->': 'create or change a design',
@@ -19,6 +20,7 @@ const HELP = {
   'mark list [subject]': "what Yarden marked as favourite, chosen, rejected or public, with their note. Marks are made in lab/web.",
   'question add <file.json|->': 'ask Yarden on the site: text, by, and if useful subject and options. Nobody else sees it', 'question list': 'with the answers',
   'hide <job|design>': 'keep it off the public site, such as a gift. `show <job|design>` takes it back', 'show <job|design>': '',
+  hidden: 'the archive records that the next build leaves out. Save the list as private/hidden.json on a computer without this store',
   "approve <slice> --words <Yarden's words> [--plate-clear]": 'one print of one file, valid for an hour. Never invent these words.',
 };
 const input = path => JSON.parse(readFileSync(path === '-' ? 0 : path, 'utf8'));
@@ -63,6 +65,7 @@ function run(store) {
       if (!process.env.LAB_NO_ADVICE) spawn(process.execPath, [fileURLToPath(new URL('twin/cli.mjs', import.meta.url)), 'advise', slice.id], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
       return { ...slice, advice: process.env.LAB_NO_ADVICE ? 'not started' : `started: node lab/twin/cli.mjs advise ${slice.id}` };
     }
+    case 'hidden ': return recordsOf(store.db, JSON.parse(readFileSync(new URL('../data/prints.json', import.meta.url), 'utf8')));
     case 'event add': return { added: store.event(input(need(rest[0]))) };
     default:
       if ((noun === 'hide' || noun === 'show') && verb) {

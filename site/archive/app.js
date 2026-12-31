@@ -7,7 +7,7 @@ import { bindSpins, modelInspector, spinColor } from './orbit.js';
 import { choiceMarkup, setupChoice, closeChoices } from './choices.js';
 import { parseModelLink, renderModelLink } from './request-input.js';
 import { attachFiles, attachmentMarkup, attachedList } from './files.js';
-import { labLoad, labNow, labPictures, labMerge, labDate, labNowStrip, labTabs, labDetails, labCompare, labWaste, labFailures } from './lab.js';
+import { labLoad, labNow, labPictures, labMerge, labGone, labDate, labNowStrip, labTabs, labDetails, labCompare, labWaste, labFailures } from './lab.js';
 
 const offline = location.protocol === 'file:';
 
@@ -1002,19 +1002,20 @@ async function findDesk() {
   const me = await fetch('/_kitshn/me').then((r) => r.json());
   if (!me.canControl || desk) return;
   const { openDesk } = await import('./desk.js');
-  desk = openDesk({ kit: await session(), me, main, router, title, find: findPrint, facts: () => lab, refresh: refreshFacts, closed: () => (desk = null) });
+  desk = openDesk({ kit: await session(), me, main, router, title, find: findPrint, archived: (id) => catalog.prints.some((p) => p.id === id), refresh: refreshFacts, closed: () => (desk = null) });
   await desk.ready;
   if (location.hash.startsWith('#desk')) router();
   else desk?.paint();
 }
-function useFacts(rows) {
+async function useFacts(rows) {
+  const gone = await labGone(catalog.prints, rows);
   lab = { rows, foresight: rows.find((r) => r.type === 'foresight') || null };
-  prints = labMerge(catalog.prints, rows);
+  prints = labMerge(catalog.prints, rows, gone);
 }
 async function refreshFacts() {
   const rows = await labLoad().catch(() => null);
   if (!rows || JSON.stringify(rows) === JSON.stringify(lab.rows)) return;
-  useFacts(rows);
+  await useFacts(rows);
   if (/^#(prints?|compare|waste|failures|home)?(\/|$)/.test(location.hash || '#home')) {
     const at = scrollY;
     router();
@@ -1071,7 +1072,7 @@ try {
     });
   }
   const early = await Promise.race([facts, new Promise((r) => setTimeout(r, 350, null))]);
-  if (early) useFacts(early);
+  if (early) await useFacts(early);
   const key = new URLSearchParams(location.search).get('discuss');
   if (topics.includes(key)) resume(key);
   router();

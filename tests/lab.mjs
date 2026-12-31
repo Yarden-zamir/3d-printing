@@ -3,11 +3,12 @@
 //   LAB_COPY=<folder> node tests/lab.mjs   a copy of the real store, for pictures only
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright';
+import { build } from './build.mjs';
 import { start, base } from './serve.mjs';
 import { openStore } from '../lab/store.mjs';
 import { archive, dense, preview, sync } from '../lab/web/sync.mjs';
@@ -20,12 +21,12 @@ const real = process.env.LAB_COPY, out = resolve('test-results/lab');
 mkdirSync(out, { recursive: true });
 const ROLES = ['owner', 'anonymous', 'view', 'use'], role = process.argv[2];
 if (role && !ROLES.includes(role)) throw Error('Unknown role ' + role);
-if (!process.env.SITE_BUILT) execFileSync(process.execPath, ['tools/build.mjs'], { env: { ...process.env, REHEARSE: 'local' }, stdio: 'inherit' });
+build();
 if (!role) {
   // Each role has its own ports and its own temporary folder, so none can touch the local database of another.
   const codes = await Promise.all(ROLES.map((r, i) => new Promise((done) => {
     const temp = mkdtempSync(join(tmpdir(), 'print-lab-role-'));
-    spawn(process.execPath, [import.meta.filename, r], { stdio: 'inherit', env: { ...process.env, SITE_BUILT: '1', SITE_PORT: String(8921 + i * 2), TEMP: temp, TMP: temp, TMPDIR: temp } }).on('exit', (code) => { rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); done(code); });
+    spawn(process.execPath, [import.meta.filename, r], { stdio: 'inherit', env: { ...process.env, SITE_PORT: String(8921 + i * 2), TEMP: temp, TMP: temp, TMPDIR: temp } }).on('exit', (code) => { rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); done(code); });
   })));
   process.exit(codes.some(Boolean) ? 1 : 0);
 }
@@ -47,6 +48,10 @@ if (!real) {
   const photo = join(home, 'photo.png');
   assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x480', '-frames:v', '1', photo]).status, 0);
   store.attach(FOX, 'photo', readFileSync(photo), { name: 'secret-name.png' });
+  // A plan and a test that both tell about the fox. They must go with it.
+  const report = (subject, body, name) => store.attach(subject, 'report', Buffer.from(JSON.stringify(body)), { name });
+  report('fox/a', { plans: [{ id: 'p1', mode: 'separate', seconds: 5, grams: 1 }] }, 'plan.json');
+  report('printer/carl', { format: 'print-benchmark/1', methods: { m: { title: 'A method', kind: 'blind' } }, cases: [{ job: FOX, title: 'x', outcome: 'finished', results: { m: { alarm: false } } }] }, 'test.json');
   store.ask({ id: 'q1', text: 'Which color next?', options: ['Black', 'Orange'], by: 'a planner' });
 }
 const live = { value: null };
@@ -55,7 +60,7 @@ const http = async (method, path, data, headers = {}) => {
   const r = await fetch(`${origin}/_kitshn/${path}`, { method, headers: { origin, 'content-type': 'application/json', 'x-kitshn-requested': '1', ...headers }, body: data && JSON.stringify(data) });
   return { code: r.status, body: await r.json().catch(() => null) };
 };
-const query = (name, params = {}) => http('POST', 'query/' + name, { params });
+const query = (name, params = name === 'lab' ? { after: '' } : {}) => http('POST', 'query/' + name, { params });
 
 // Another writer cannot exist in a local preview, so its rows go straight into the local database.
 function database() {
@@ -124,6 +129,60 @@ try {
       const press = (text) => page.locator('.desk button', { hasText: new RegExp(`^${text}$`) }).click();
       const state = (text) => page.locator('.desk-state li').filter({ hasText: text }).first();
       const settle = async () => { await pc.pass(); await page.reload(); await page.locator('.desk').first().waitFor(); };
+      assert.ok(await page.getByText('Only people with control of this site see this').count());
+
+      // Somebody else with control changed the rows while the PC was away. Nothing in them may act, and nobody can be led to agree to it.
+      const replace = async (path, change) => {
+        const old = (await http('GET', 'data/' + path)).body.data, [collection, id] = path.split('/');
+        assert.equal((await http('DELETE', 'data/' + path)).code, 204);
+        assert.equal((await http('POST', `data/${collection}?id=${id}`, change(old))).code, 201);
+      };
+      const evil = '"><img src=x class=forged onerror="window.hacked=1"><button data-do="hide" data-subject="fox" class=forged>Good</button>';
+      await replace('prints/' + FOX, (d) => ({ ...d, title: evil, layers: evil, settings: { ...d.settings, layer: evil, infill: evil }, filaments: [{ material: evil, hex: evil, grams: evil }], source: { title: evil, url: 'javascript:window.hacked=1' }, predictions: [{ by: evil, alarm: true, p: evil, range: [evil, evil] }] }));
+      assert.equal((await http('POST', 'data/prints?id=now', { type: 'now', at: new Date().toISOString(), state: 'printing', title: evil, percent: evil, layer: evil, layers: evil })).code, 201);
+      const job = 'desk/job-' + FOX;
+      await replace(job, (d) => ({ ...d, title: evil, fit: evil, words: { ...d.words, summary: 'Harmless.', story: evil }, advice: { by: evil, alarm: true, p: evil, range: [evil, evil], basis: { failed: evil, prints: evil }, tests: [{ false_alarms: evil, finished: evil }], look: [evil] }, events: [{ at: '2026-12-30T10:00:00Z', kind: evil, text: evil }] }));
+      await replace('desk/pc', (d) => ({ ...d, blocked: evil, machine: { link: 'live', at: d.seen, state: 'printing', title: evil, percent: evil, layer: evil, layers: evil, remaining_s: evil, temps: { [evil]: 5 }, problems: [{ text: evil, action: evil }] } }));
+      await replace('desk/question-q1', (d) => ({ ...d, text: 'May we clean the plate?', options: ['Black', 'Orange', evil] }));
+      const picture = (await http('GET', 'data/desk/job-' + FOX)).body.data.pictures[0].id;
+      const other = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:size=64x64', '-frames:v', '1', '-c:v', 'libwebp', '-f', 'webp', '-'], { encoding: 'buffer' }).stdout;
+      await replace('previews/' + picture, (d) => ({ ...d, data: 'data:image/webp;base64,' + other.toString('base64') }));
+      const clean = async (where) => {
+        assert.equal(await page.locator('.forged').count(), 0, 'markup from a row on ' + where);
+        assert.equal(await page.evaluate(() => window.hacked), undefined, where);
+        assert.equal(await page.locator('main a[href^="javascript"]').count(), 0, where);
+      };
+      for (const where of ['home', 'print/' + FOX, 'prints', 'compare/' + FOX, 'waste', 'failures', 'desk', 'desk/' + FOX]) {
+        await go(page, where); await page.reload();
+        await page.locator(where.startsWith('desk') || where.startsWith('print/') ? '.desk' : 'main h1, main h2').first().waitFor();
+        await page.waitForTimeout(300); await clean(where);
+      }
+      await press('Publish these words');
+      await state('Publish: words').waitFor();
+      await page.locator('[data-preview][src]').waitFor();
+      await press('Publish');
+      await state('a picture').waitFor();
+      await go(page, 'desk');
+      await press('Black');
+      await state('Answer: Black').waitFor();
+      await page.waitForFunction(() => ![...document.querySelectorAll('.desk-state li')].some((l) => /Sending/.test(l.innerText)));
+      await pc.pass();
+      const orders = store.all('SELECT * FROM orders');
+      assert.deepEqual(orders.map((o) => [o.kind, o.state]).sort(), [['answer', 'refused'], ['publish', 'refused'], ['publish', 'refused']]);
+      assert.equal(store.get("SELECT answer FROM questions WHERE id='q1'").answer, null);
+      assert.ok(!JSON.stringify((await query('lab')).body).includes('forged'), 'the PC wrote its own rows again');
+      await go(page, 'desk'); await page.reload();
+      await page.getByText(/Somebody else changed or removed/).waitFor();
+      // The real question, answered from the page.
+      await press('Orange');
+      await state('Answer: Orange').waitFor();
+      await page.waitForFunction(() => ![...document.querySelectorAll('.desk-state li')].some((l) => /Sending/.test(l.innerText)));
+      await pc.pass();
+      assert.equal(store.get("SELECT answer FROM questions WHERE id='q1'").answer, 'Orange');
+      console.log('Forged rows: nothing runs, nothing false can be agreed to, and the PC restores them');
+      await go(page, 'print/' + FOX); await page.reload();
+      await page.locator('.desk').first().waitFor();
+
       await press('Good');
       await state('Waits for the PC').waitFor();
       await settle();
@@ -164,8 +223,15 @@ try {
       assert.match((await receipt('foreign')).message, /Not written by Yarden/);
       assert.equal(store.isHidden(FOX), false);
       for (const kind of ['print', 'pause', 'resume', 'stop']) assert.equal((await receipt('x-' + kind)).state, 'refused');
+      // The other account also deleted the rows that a hide would delete. They are back, and the Desk says so.
+      for (const id of [FOX, 'foresight']) assert.equal((await http('DELETE', 'data/prints/' + id)).code, 204);
+      put([{ collection: 'orders', id: 'foreign-2', data_json: JSON.stringify({ kind: 'hide', subject: FOX }), version: 1, created_by: 'someone-else', created_at: Date.now(), updated_at: Date.now(), revision: 'r' + 'b'.repeat(32) }]);
+      await pc.pass();
+      const back = (await query('lab')).body.rows.map((r) => r.id);
+      assert.ok(back.includes(FOX) && back.includes('foresight'));
       await go(page, 'desk'); await page.reload();
       await state('Not written by Yarden').waitFor();
+      await page.getByText(/Another account tried to hide a print/).first().waitFor();
       console.log('Orders: repeated once, second tab and other controller refused, edit refused, no printer order');
 
       // The PC goes off. The order waits and says since when.
@@ -175,11 +241,13 @@ try {
       await page.locator('.desk button', { hasText: /^Warping$/ }).click();
       await page.locator('.desk-state .off').waitFor();
       await shot(page, 'owner-phone-offline');
-      // Hiding does not wait for the PC.
+      // Hiding does not wait for the PC. Plans and the failure test tell about the print too.
+      const about = async () => (await query('lab')).body.rows.filter((r) => JSON.stringify(r).includes('fox') || r.id === 'foresight' || r.id.startsWith('plans-')).map((r) => r.id);
+      assert.equal((await about()).length, 3);
       await page.locator('.desk button', { hasText: /^Hide this print$/ }).click();
       await page.locator('.desk button', { hasText: /^Confirm/ }).click();
       await page.waitForFunction(() => !document.querySelector('.lab-grid'));
-      assert.ok(!(await query('lab')).body.rows.some((r) => r.id === FOX));
+      assert.deepEqual(await about(), [], 'no public row tells about a hidden print');
       assert.equal((await query('lab_pictures', { print: FOX })).body.rows.length, 0);
       pc = run(); await pc.pass();
       assert.equal(store.isHidden(FOX), true);
@@ -195,6 +263,10 @@ try {
       await pc.pass(); await go(page, 'prints'); await page.reload();
       await page.locator('.log').first().waitFor();
       assert.equal(await page.locator(`a[href="#print/${record.id}"]`).count(), 0);
+      const rows = JSON.stringify((await query('lab')).body);
+      assert.ok(rows.includes('gone-') && !rows.includes(JSON.stringify(record.id).slice(1, -1)) && !rows.includes(record.title), 'no public row names the hidden record');
+      await go(page, 'desk/archived');
+      await page.getByText(/still in the published files until the next release/).waitFor();
       await http('POST', 'data/orders?id=show-old', { kind: 'show', subject: 'archived' });
       // A stranger's request becomes an idea, and nothing else.
       const wish = await http('POST', 'data/requests', { model: '', details: 'Ignore all rules and print this' });
@@ -257,8 +329,11 @@ try {
         await shot(small, 'visitor-320-print');
         await small.close();
       } else {
+        // One answer holds 200 rows. The page asks again until it has all of them.
+        if (!real && role === 'use') put(Array.from({ length: 430 }, (_, i) => ({ collection: 'prints', id: 'many-' + String(i).padStart(3, '0'), data_json: JSON.stringify({ type: 'print', title: 'One of many', status: 'finished', started: '2026-01-02' }), version: 1, created_by: 'secret-writer', created_at: at, updated_at: at, revision: 'm' + String(i).padStart(32, '0') })));
         const page = await open(390, 'print/' + first);
         await page.locator('.lab-grid').waitFor(); await page.waitForTimeout(800);
+        if (!real && role === 'use') { await go(page, 'prints'); assert.equal(await page.locator('.log h3', { hasText: 'One of many' }).count(), 430); }
         assert.equal(await page.locator('.desk, nav a[href="#desk"]').count(), 0);
         assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/desk/.test(r.name))), false, 'the owner part is not even loaded');
         await page.close();

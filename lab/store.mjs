@@ -93,10 +93,19 @@ CREATE TABLE IF NOT EXISTS questions (
   id TEXT PRIMARY KEY, subject TEXT, text TEXT NOT NULL, options TEXT NOT NULL DEFAULT '[]', asked_by TEXT NOT NULL, at TEXT NOT NULL,
   answer TEXT, answered_by TEXT, answered_at TEXT
 ) STRICT;
+-- What an order said, so another order can never use its ID.
+CREATE TABLE IF NOT EXISTS order_content (id TEXT PRIMARY KEY, sha TEXT NOT NULL) STRICT;
+-- When something was made visible again. Without this row, a hide that only the site remembers wins.
+CREATE TABLE IF NOT EXISTS shown (subject TEXT PRIMARY KEY, at TEXT NOT NULL) STRICT;
+-- What the sync remembers about the site.
+CREATE TABLE IF NOT EXISTS site_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE INDEX IF NOT EXISTS marks_subject ON marks(subject, kind);
 CREATE INDEX IF NOT EXISTS events_job ON events(job, at);
 CREATE INDEX IF NOT EXISTS files_subject ON files(subject);
 `;
+// Words that Yarden wrote on the public site carry this name. They are never a go to print.
+export const SITE_VOICE = 'Yarden, on the site';
+const plain = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const JSONS = new Set(['meta', 'assembly', 'provenance', 'filaments', 'settings', 'strategy', 'data', 'detail', 'options']);
 const KEYS = { designs: 'id', versions: 'id', slices: 'id', jobs: 'id', checks: 'id', spools: 'id', printer_state: 'id' };
 const now = () => new Date().toISOString();
@@ -169,6 +178,12 @@ export function openStore(home = HOME()) {
     const row = get('SELECT * FROM slices WHERE id=?', slice);
     if (!row) throw Error(`Unknown slice: ${slice}`);
     if (!words?.trim()) throw Error("Quote Yarden's own words. A request for a slice or research is not a go.");
+    // An answer on the site belongs to its question. A visitor's words are a wish.
+    const said = plain(words), other = [
+      ...all('SELECT answer AS t FROM questions WHERE answered_by=?', SITE_VOICE), ...all('SELECT message AS t FROM events WHERE source=?', SITE_VOICE),
+      ...all("SELECT json_extract(meta,'$.request.details') AS t FROM designs WHERE json_extract(meta,'$.idea')=1"),
+    ].map(r => plain(r.t)).filter(Boolean);
+    if (!said || /\b(?:on|from|via|in) (?:the|a) (?:site|desk|website)\b/.test(said) || other.some(t => t === said || (t.length >= 12 && said.includes(t)) || (said.length >= 12 && t.includes(said)))) throw Error('These words come from the site. An answer or a note there is never a go. Ask Yarden for a go for this file and quote it.');
     const id = randomUUID();
     db.prepare('INSERT INTO approvals (id,slice,sha,words,plate_clear,at,expires_at) VALUES (?,?,?,?,?,?,?)')
       .run(id, slice, row.file, words, plateClear === true ? 1 : 0, now(), new Date(Date.now() + minutes * 60e3).toISOString());
@@ -219,21 +234,30 @@ export function openStore(home = HOME()) {
     const known = () => get('SELECT * FROM orders WHERE id=?', order.id);
     db.exec('BEGIN IMMEDIATE');
     try {
-      if (known()) { db.exec('COMMIT'); return { ...known(), repeated: true }; }
+      if (known()) {
+        const first = get('SELECT sha FROM order_content WHERE id=?', order.id)?.sha; db.exec('COMMIT');
+        if (order.sha && first && first !== order.sha) return { ...known(), kind: order.kind, subject: order.subject, state: 'refused', message: 'This ID belongs to an earlier order with other content. Nothing was changed.', repeated: true, clash: true };
+        return { ...known(), repeated: true };
+      }
       let state = 'done', message;
       db.exec('SAVEPOINT effect');
       try { message = effect(); } catch (e) { if (!e.refused) throw e; db.exec('ROLLBACK TO effect'); state = 'refused'; message = e.message; }
       db.prepare('INSERT INTO orders (id,kind,subject,made_by,made_at,state,message,at) VALUES (?,?,?,?,?,?,?,?)').run(order.id, order.kind, order.subject, order.by ?? null, order.at, state, message, now());
+      if (order.sha) db.prepare('INSERT INTO order_content (id,sha) VALUES (?,?)').run(order.id, order.sha);
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
     return { ...known(), repeated: false };
   }
   function hide(subject, on, by) {
-    if (on) db.prepare('INSERT OR IGNORE INTO hidden (subject,by,at) VALUES (?,?,?)').run(subject, by, now());
-    else db.prepare('DELETE FROM hidden WHERE subject=?').run(subject);
+    if (on) { db.prepare('INSERT OR IGNORE INTO hidden (subject,by,at) VALUES (?,?,?)').run(subject, by, now()); db.prepare('DELETE FROM shown WHERE subject=?').run(subject); }
+    else { db.prepare('DELETE FROM hidden WHERE subject=?').run(subject); db.prepare('INSERT INTO shown (subject,at) VALUES (?,?) ON CONFLICT (subject) DO UPDATE SET at=excluded.at').run(subject, now()); }
   }
   // A design hides all of its prints and plans.
   const isHidden = (...subjects) => subjects.some(s => s && db.prepare('SELECT 1 FROM hidden WHERE subject=?').get(s) !== undefined);
+  function siteState(key, value) {
+    if (value !== undefined) db.prepare('INSERT INTO site_state (key,value) VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value));
+    const r = db.prepare('SELECT value FROM site_state WHERE key=?').get(key); return r ? JSON.parse(r.value) : null;
+  }
   function ask({ id = randomUUID(), subject = null, text, options = [], by }) {
     if (!text?.trim() || !by?.trim()) throw Error('A question needs its text and who asks.');
     if (!Array.isArray(options) || options.some(o => typeof o !== 'string' || !o.trim())) throw Error('options is a list of short answers.');
@@ -245,7 +269,7 @@ export function openStore(home = HOME()) {
   const filesOf = subject => all('SELECT * FROM files WHERE subject=? ORDER BY role,name', subject);
   const checksOf = subject => all('SELECT * FROM checks WHERE subject=? ORDER BY name', subject);
   return {
-    home, db, all, get, put, keep, attach, event, check, approve, consumeApproval, predict, mark, settle, hide, isHidden, ask, marksOf, commentsOf, pathOf, filesOf, checksOf,
+    home, db, all, get, put, keep, attach, event, check, approve, consumeApproval, predict, mark, settle, hide, isHidden, siteState, ask, marksOf, commentsOf, pathOf, filesOf, checksOf,
     size: sha => statSync(pathOf(sha)).size,
     version: id => { const v = get('SELECT * FROM versions WHERE id=?', id); return v && { ...v, marks: marksOf(id), comments: commentsOf(id), files: filesOf(id), checks: checksOf(id), slices: all('SELECT * FROM slices WHERE version=? ORDER BY created_at', id), jobs: all('SELECT * FROM jobs WHERE version=? ORDER BY started_at', id) }; },
     design: id => { const d = get('SELECT * FROM designs WHERE id=?', id); return d && { ...d, versions: all('SELECT * FROM versions WHERE design=? ORDER BY created_at,id', id).map(v => ({ ...v, marks: marksOf(v.id) })) }; },

@@ -23,7 +23,7 @@ const types = {
   '.json': 'application/json',
 };
 export async function start(app, identity, cwd) {
-  const root = resolve('.local/preview', app);
+  const root = resolve(process.env.SITE_OUT || '.local/preview', app);
   const upstream = createServer((req, res) => {
     const path = new URL(req.url, 'http://test').pathname;
     const file = join(root, path === '/' ? 'index.html' : path);

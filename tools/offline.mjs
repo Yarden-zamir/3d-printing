@@ -17,7 +17,10 @@ const mime = {
 const dataURL = (f) => 'data:' + mime[extname(f)] + ';base64,' + read('dist/archive/' + f).toString('base64');
 const published = JSON.parse(read('data/published.json'));
 const images = {};
-for (const [path, hash] of Object.entries(published)) {
+// Only what the build put into the catalog. A hidden print is not in it.
+const named = new Set(file('catalog.json').match(/(?:models|approved)\/[a-z0-9-]+\.(?:jpg|mp4|webp)/g));
+for (const path of named) {
+  const hash = published[path];
   if (!/^(models|approved)\/[a-z0-9-]+\.(jpg|mp4|webp)$/.test(path)) throw Error('Unexpected file');
   if (
     createHash('sha256')
@@ -59,7 +62,7 @@ ${file('core.js')}
 ${file('forms.js')}
 ${file('origins.js')}
 ${file('filaments.js')}
-${['picker.js', 'orbit.js', 'choices.js', 'files.js', 'request-input.js', 'lab.js'].map(bundled).join('\n')}
+${['picker.js', 'orbit.js', 'choices.js', 'files.js', 'request-input.js', 'fields.js', 'lab.js'].map(bundled).join('\n')}
 ${app}`.replaceAll('</script', '<\\/script');
 const license = ['space-grotesk', 'dm-sans'].map((font) => file(font + '-LICENSE.txt')).join('\n');
 const policy =

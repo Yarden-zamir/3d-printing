@@ -1,0 +1,90 @@
+{
+  "title": "Can software foresee a failed print?",
+  "not_proven": [
+    "One clear failure among six prints cannot show how reliable any method is.",
+    "The first contact was not seen, so the cause of the failure is not known.",
+    "The left stand had a pause and a shift; the file alone may not be able to show that."
+  ],
+  "methods": {
+    "twin-1": {
+      "title": "Virtual Carl, first version",
+      "kind": "blind test on past prints",
+      "limits": [
+        "Used 90 MPa across the layers for TPU for AMS, below the whole range that the sources allow (131 to 600 MPa). Over that range it scores the failure 0.84 to 0.72; the good stand (0.81) passes it at about 330 MPa across, 655 MPa along the layers. The real value is not measured, so nobody can say whether its order was right for the right reason.",
+        "One false alarm with almost the same score as the real failure."
+      ],
+      "notes": [
+        "Corrected. The earlier note took the data sheet value of 600 MPa as certain and said that the first place of twin-1 was right for a wrong reason. That is not proven. Its 90 MPa was too soft for every source, but over the allowed range either the failure or the good stand comes first."
+      ]
+    },
+    "studio-warnings": {
+      "title": "Bambu Studio warnings",
+      "kind": "baseline",
+      "limits": [
+        "Only warnings that are saved in the sliced file. Messages shown on screen were not recorded."
+      ],
+      "notes": []
+    },
+    "phyx3d": {
+      "title": "Phyx3D",
+      "kind": "test with known outcome",
+      "limits": [],
+      "notes": []
+    },
+    "twin-2": {
+      "title": "Virtual Carl, second version",
+      "kind": "retrospective",
+      "limits": [
+        "outcomes known before this version was made; not a blind test",
+        "An alarm needs the stability rule and the model together, or a part that starts in the air or in the way of the head.",
+        "Same answer for all six over the whole stiffness range of the TPU. The score of the failure moves only from 0.60 to 0.61."
+      ],
+      "notes": []
+    },
+    "twin-2-model": {
+      "title": "Virtual Carl 2, the model alone",
+      "kind": "retrospective",
+      "limits": [
+        "outcomes known before this version was made; not a blind test",
+        "The push of the nozzle is an estimate, good to about a factor of three.",
+        "At the soft end of the range (131 MPa) sway of the supports also becomes a sign for the failure, 0.31. At 600 MPa it is not."
+      ],
+      "notes": []
+    },
+    "stability-rule": {
+      "title": "Stability of each part",
+      "kind": "baseline",
+      "limits": [
+        "After the idea of Phyx3D: under 20 mm² on the plate, or taller than 8 times its base. Written anew on G-code; this is not Phyx3D itself.",
+        "On synthetic parts it also alarms on a plain wall, a wall hook and a ball on a tree.",
+        "outcomes known before this version was made; not a blind test"
+      ],
+      "notes": []
+    },
+    "plate-height-to-width": {
+      "title": "Height of the plate content over its width",
+      "kind": "baseline",
+      "limits": [
+        "Limit 1."
+      ],
+      "notes": []
+    },
+    "tall-soft-supports": {
+      "title": "Soft filament on supports over 30 mm",
+      "kind": "baseline",
+      "limits": [
+        "Written after the failure, so finding it proves nothing."
+      ],
+      "notes": []
+    },
+    "twin-3": {
+      "title": "Virtual Carl, third version",
+      "kind": "retrospective",
+      "limits": [
+        "outcomes known before this version was made; not a blind test",
+        "The rules of twin-2 with the shared filament values. Same answers on these six."
+      ],
+      "notes": []
+    }
+  }
+}
