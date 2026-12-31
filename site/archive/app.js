@@ -976,7 +976,8 @@ function router() {
       break;
     case 'desk':
       if (desk) desk.page();
-      else missing();
+      else if (offline) missing();
+      else deskLogin();
       break;
     case 'requests':
       requests(id, '', media);
@@ -997,8 +998,33 @@ function router() {
   returning = false;
   main.focus({ preventScroll: true });
 }
+// No page links here for a visitor. Whoever opens the address by hand gets a way to sign in instead of a dead end.
+async function deskLogin() {
+  title('Sign in');
+  active = null;
+  main.innerHTML = '<div class="empty" id="desk-login"><p>Checking your access…</p></div>';
+  const box = $('#desk-login');
+  const show = (head, text, buttons) => {
+    if (!box.isConnected || desk) return;
+    box.innerHTML = `<h1>${head}</h1><p>${text}</p><div class="actions">${buttons.map(([label], i) => `<button class="${i ? 'link' : 'btn'}" data-login="${i}">${label}</button>`).join('')}</div><a href="#home">Return to Print Lab</a>`;
+    for (const button of box.querySelectorAll('[data-login]')) button.onclick = buttons[button.dataset.login][1];
+  };
+  try {
+    const kit = await session(), me = await fetch('/_kitshn/me').then((r) => r.json());
+    if (me.canControl) {
+      await findDesk();
+      if (!desk) throw Error('The desk did not open');
+    } else if (!me.signedIn) show('Sign in to continue', 'This page is for the owner of Print Lab.', [['Sign in', () => kit.login()]]);
+    else if (await canUpgrade(kit, me)) show('Finish signing in', 'Kitshn needs your passkey to open this page.', [['Continue with passkey', passkeyLogin], ['Sign out', () => kit.logout()]]);
+    else show('No access', 'You are signed in, but this page is only for the owner of Print Lab.', [['Sign out', () => kit.logout()]]);
+  } catch {
+    show('Could not check your access', 'Check your connection and try again.', [['Try again', router]]);
+  }
+}
 // A visitor's page never mentions the owner's part. It loads only for a signed-in controller.
-async function findDesk() {
+let finding = null;
+const findDesk = () => (finding ||= loadDesk().finally(() => (finding = null)));
+async function loadDesk() {
   const me = await fetch('/_kitshn/me').then((r) => r.json());
   if (!me.canControl || desk) return;
   const { openDesk } = await import('./desk.js');

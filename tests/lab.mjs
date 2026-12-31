@@ -32,7 +32,7 @@ if (!role) {
   process.exit(codes.some(Boolean) ? 1 : 0);
 }
 const origin = base('archive'), OWNER = 'local-owner', { records, released } = archive();
-const record = JSON.parse(readFileSync('data/prints.json')).find((p) => p.weight);
+const record = JSON.parse(readFileSync('data/prints.json')).find((p) => p.weight && p.media.length);
 
 const FOX = 'job-2026-12-30-fox';
 const home = mkdtempSync(join(tmpdir(), 'print-lab-site-'));
@@ -367,6 +367,12 @@ try {
           assert.equal(await page.locator('.desk, nav a[href="#desk"], [data-do]').count(), 0);
           await go(page, 'desk');
           assert.equal(await page.locator('.desk').count(), 0);
+          await page.locator('#desk-login h1', { hasText: 'Sign in to continue' }).waitFor();
+          await shot(page, `visitor-${width}-desk`);
+          await page.route('**/_kitshn/login*', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'login' }));
+          await page.locator('#desk-login button', { hasText: 'Sign in' }).click();
+          await page.waitForURL(/_kitshn\/login/);
+          assert.equal(new URL(page.url()).searchParams.get('next'), '/#desk', 'the sign-in comes back to the desk');
           await page.close();
         }
         const small = await open(320, 'print/' + first);
@@ -380,6 +386,10 @@ try {
         await page.locator('.lab-grid').waitFor(); await page.waitForTimeout(800);
         if (!real && role === 'use') { await go(page, 'prints'); assert.equal(await page.locator('.log h3', { hasText: 'One of many' }).count(), 430); }
         assert.equal(await page.locator('.desk, nav a[href="#desk"]').count(), 0);
+        // Signed in without control: a clear answer, and the owner part stays away.
+        await go(page, 'desk');
+        await page.locator('#desk-login h1', { hasText: role === 'use' ? 'No access' : /No access|Sign in to continue/ }).waitFor();
+        assert.equal(await page.locator('.desk').count(), 0);
         assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/desk/.test(r.name))), false, 'the owner part is not even loaded');
         await page.close();
       }

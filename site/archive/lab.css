@@ -92,3 +92,8 @@
 .lab-scroll thead a { white-space: normal; }
 .lab .heading + .sub { margin-bottom: 14px; }
 .lab-two .sub { margin-bottom: 8px; }
+
+#desk-login .actions {
+  justify-content: center;
+  margin: 20px 0;
+}
