@@ -33,10 +33,11 @@ Choose orientation, split and colors before you add detail. They fix strength, w
 
 ## 3. Draft, check, show
 
-- Model with `model-for-print`. Default: a Python source built by `node lab/model/draft.mjs <source> --design … --label … --reason … --changes …`. It makes named parts, four pictures and a stored version in one step; `lab/model/README.md` has examples, `lab/model/PARTS.md` the tested screw, pivot and button shapes with their limits. Add `--cad` when Yarden needs a STEP file.
+- Model with `model-for-print`. Choose the tool by the shape, from `lab/model/GUIDE.md`: PartUp for a dimensional part, Python with Manifold for a sculpted or adjustable one. Default: a Python source built by `node lab/model/draft.mjs <source> --design … --label … --reason … --changes …`. It makes named parts, four pictures and a stored version in one step; `lab/model/README.md` has examples, `lab/model/PARTS.md` the tested screw, pivot and button shapes with their limits. Add `--cad` when Yarden needs a STEP file.
 - To change an existing design, read its stored source and parts first and edit that source. Do not model it again from the description: fresh agents who did so changed parts that had to stay. Compare the parts that should be unchanged with the parent version.
 - Every draft is a new version with parent, reason, changes, parts, joints, mates and loads. For a model from another tool use `node lab/cli.mjs version put`. Never overwrite one. Then give Yarden its link: `http://127.0.0.1:4860/#bench/<version, / as %2F>`.
-- Check mesh, fit, movement and strength. Report what a check cannot show. A part that must fit a known object is checked against its measured size. Print a fit sample only when a wrong size would waste a long print and no earlier print answers it.
+- Check every version that may be printed: `node lab/verify/run.mjs <version>`. Add `--full` when a break could hurt someone or drop a device. Declare what it tests first: loads in N, supports, mates, and `print_in_place` true or false on every joint. Without that field a joint counts as printed in place. Fix a `fail`, or tell Yarden why you accept it. An `unknown` is a check that did not run, never a pass; name it, together with the forces you assumed.
+- These are calculations, not tests on Carl. Thin parts with little infill can bend twice as far as it says, and snap forces only rank designs. `lab/verify/PROOF.md` has the errors. A part that must fit a known object is checked against its measured size. Give a bore on the plate a 0.6 mm chamfer, because the first layer spreads. Print a fit sample only when a wrong size would waste a long print and no earlier print answers it.
 - Offer several directions when looks decide. Yarden chooses.
 
 ## 4. Plan the print

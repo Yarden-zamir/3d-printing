@@ -27,3 +27,7 @@ playwright-report/
 
 # Built parts, slices and pictures of a design stay on the workshop PC.
 designs/**/out/
+
+# Written by fTetWild where it runs
+_skipped.face
+_skipped.node
