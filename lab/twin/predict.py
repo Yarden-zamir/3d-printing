@@ -14,7 +14,7 @@ for k in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMBA_NUM_THREADS'): os.en
 import numpy as np
 import baselines as B, gcode as G, materials as M, simulate as S
 
-VERSION = 'twin-2'
+VERSION = 'twin-3'
 K = S.COLS
 CLASSES = [(0.05, 'very weak'), (0.20, 'weak'), (0.45, 'some'), (0.75, 'clear'), (1.01, 'strong')]
 SERIOUS = 0.25        # below this the answer for a file is "no serious risk"
@@ -197,7 +197,8 @@ def predict(path, plate=None, quiet=False):
     if changes: cannot.append(f'{changes} filament changes: a jam or a failed cut is possible at each one, and the file does not show how likely.')
     for t_ in sorted(set(int(t) for t in np.unique(P.ext_i[:, 2]))):
         m = R['mats'][t_]
-        if not m['known']: cannot.append(f"{m['profile']}: no data sheet values for this exact profile. Its stiffness is taken as {m['E']} MPa for {R['fam'][t_]}, good to about a factor of {math.exp(m['sE']):.1f}.")
+        if m['known']: cannot.append(f"{m['profile']}: its stiffness across the layers lies between {m['E_range'][0]} and {m['E_range'][1]} MPa. Nobody measured the filament of Carl.")
+        else: cannot.append(f"{m['profile']}: no data sheet values for this exact profile. Its stiffness is taken as {m['E']} MPa for {R['fam'][t_]}, good to about a factor of {math.exp(m['sE']):.1f}.")
     if R['frame_lost']: cannot.append(f"{R['frame_lost']} contacts reach a section that was already closed; the give of those spots may be too high.")
     return dict(schema='virtual-carl/1', predictor=VERSION, file=P.name, sha=P.sha, verdict='at risk' if alarm else 'no serious risk', why=why, look=([simple['stability']['why'].strip()] if tall and not alarm else []) + ([] if tall and alarm else [say(r) for r in serious if r not in hard]), p_fail=round(p_real, 2), p_range=span, p_basis=basis,
                 model_score=round(p, 3), model_range=model_range, rules=simple, risks=risks, cannot_tell=cannot, base_rate=round(base, 3),

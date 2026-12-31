@@ -1,5 +1,6 @@
 """Grow the print block by block, and measure every separate body while it stands alone."""
 from __future__ import annotations
+import re
 import math
 import numpy as np
 from scipy import ndimage
@@ -40,7 +41,8 @@ def run(P: G.Print, progress=None, keep_overlay=True):
     fam = [M.family(x) for x in names]
     while len(fam) <= P.ext_i[:, 2].max(): fam.append(fam[-1])
     prof = P.settings.get('filament_settings_id', []); prof = [s.strip(' "') for s in prof.split(';')] if isinstance(prof, str) else prof
-    mats = [M.filament(prof[i] if i < len(prof) else '', names[i] if i < len(names) else names[-1]) for i in range(len(fam))]
+    ids = P.settings.get('filament_ids', []); ids = re.split('[;,]', ids) if isinstance(ids, str) else ids
+    mats = [M.filament(prof[i] if i < len(prof) else '', names[i] if i < len(names) else names[-1], ids[i].strip() if i < len(ids) else '') for i in range(len(fam))]
     curl_k = np.array([m['curl'] for m in mats])
     prop = lambda key: np.array([m[key] for m in mats])
     E_, Y_, BED_, IF_, RHO_, SOFT_ = map(prop, ('E', 'y', 'bed', 'iface', 'rho', 'soft'))
