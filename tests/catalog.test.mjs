@@ -2,7 +2,7 @@ import { linkedDesigns } from '../tools/linked-designs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { statusFor, result, validate, topicsFor, matches } from '../site/shared/core.js';
+import { isDrawing, statusFor, result, validate, topicsFor, matches } from '../site/shared/core.js';
 
 const load = (name) => JSON.parse(readFileSync('data/' + name + '.json'));
 const models = ['cases', 'studies', 'published-models'].flatMap(load);
@@ -88,9 +88,24 @@ test('published designs have one card, their own credits, history and discussion
   delete copy.models.find((m) => m.id === 'makerworld-545133').photo;
   validate(copy);
 });
-test('photos lead every card and record, and a drawing never does', () => {
+test('photos lead mixed galleries; drawings can lead only without photos', () => {
   const media = prints.flatMap((p) => p.media);
-  for (const p of prints) assert.notEqual(p.media[0]?.id, 'illustration', p.id);
+  for (const p of prints) if (p.media.some((x) => !isDrawing(x))) assert.ok(!isDrawing(p.media[0]), p.id);
+  const copy = structuredClone(data);
+  const record = copy.prints.find((p) => p.id === 'defy-board-right');
+  const photo = copy.prints.find((p) => p.id === 'poppy-one-plate').media[0];
+  assert.equal(record.media.filter(isDrawing).length, 2);
+  validate(copy);
+  record.media.push(photo);
+  assert.throws(() => validate(copy), /after the photos/);
+  record.media.unshift(record.media.pop());
+  validate(copy);
+  const drawing = record.media[1];
+  record.media[1] = { ...drawing, caption: photo.caption };
+  assert.throws(() => validate(copy), /caption must agree/);
+  record.media[1] = drawing;
+  record.media[0] = { ...photo, caption: drawing.caption };
+  assert.throws(() => validate(copy), /caption must agree/);
   for (const id of ['cat-phone-stand', 'pop-up-card-holder', 'infinity-cube'])
     assert.equal(prints.find((p) => p.id === id).media.at(-1).id, 'illustration');
   for (const m of models.filter((x) => sources[x.source].standalone)) {
@@ -118,7 +133,9 @@ test('linked designs without geometry use reviewed pictures and keep one record 
   for (const card of linked.filter((x) => prints.find((p) => p.id === x.printId).media.length)) {
     assert.ok(statSync('media/' + card.image).size > 1000);
     assert.ok(load('published')[card.image]);
-    assert.ok(!card.illustrated);
+    const first = prints.find((p) => p.id === card.printId).media[0];
+    assert.equal(card.illustrated, isDrawing(first));
+    if (card.illustrated) assert.equal(card.drawingAlt, first.caption);
     assert.equal(card.status, 'printed');
     assert.ok(prints.find((p) => p.id === card.printId).outcomes[card.id]);
   }

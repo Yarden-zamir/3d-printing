@@ -45,7 +45,13 @@ try {
   for (const design of linked) {
     const card = page.locator('#results .published-card').filter({ hasText: design.name });
     assert.equal(await card.locator('.original').getAttribute('href'), sources[design.id].url);
-    await card.locator('img').evaluate((img) => img.decode());
+    const print = prints.find((p) => p.id === design.printId);
+    if (print.media.length) {
+      await card.locator('img').evaluate((img) => img.decode());
+    } else {
+      assert.equal(await card.locator('img').count(), 0, design.name);
+      assert.ok(await card.locator('.art > svg').isVisible(), design.name + ' needs a visible box placeholder');
+    }
   }
   await page.locator('#results .view-ready canvas').first().waitFor();
   assert.ok((await page.locator('#results canvas').count()) < models.length);

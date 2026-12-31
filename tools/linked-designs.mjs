@@ -1,4 +1,4 @@
-import { statusFor } from '../site/shared/core.js';
+import { statusFor, isDrawing } from '../site/shared/core.js';
 
 // A published design has one catalog card even when it appears on several plates.
 // The card reuses the print's gallery, request key and discussion.
@@ -33,7 +33,8 @@ export function linkedDesigns(prints, sources, models = []) {
       image,
       // The maker's own photo shows the published design, never our print.
       makerPhoto: Boolean(source.photo),
-      illustrated: !source.photo && Boolean(source.illustration || cover?.id === 'illustration'),
+      drawingAlt: !source.photo && !source.illustration && isDrawing(cover) ? cover.caption : undefined,
+      illustrated: !source.photo && Boolean(source.illustration || isDrawing(cover)),
     });
   }
   return designs;

@@ -1,4 +1,4 @@
-import { result, statusFor, fullDate, elapsed, matches, topicsFor } from './core.js';
+import { isDrawing, result, statusFor, fullDate, elapsed, matches, topicsFor } from './core.js';
 import { session, $, esc, stamp, wireForm, removeButton, notice, sameWriter } from './forms.js';
 import { archive, comments } from './origins.js';
 import { indexFilaments, filamentFields, materialWarning } from './filaments.js';
@@ -87,7 +87,7 @@ function originalLink(source) {
 }
 function linkedPicture(m) {
   return m.image
-    ? `<img src="/${m.image}" alt="${esc(m.name)} ${m.makerPhoto ? 'photo by ' + esc(sources[m.id].by) : m.illustrated ? 'illustration' : 'print'}" loading="lazy" decoding="async">`
+    ? `<img src="/${m.image}" alt="${esc(m.drawingAlt || m.name + ' ' + (m.makerPhoto ? 'photo by ' + sources[m.id].by : m.illustrated ? 'illustration' : 'print'))}" loading="lazy" decoding="async">`
     : icon('box', 30);
 }
 function pictureLabel(m) {
@@ -174,7 +174,7 @@ function logCard(p) {
     photo = m?.poster || m?.file,
     film = timelapse(p);
   return `<article class="log">
-    <a href="#print/${p.id}" class="photo${!m ? ' render' : m.id === 'illustration' ? ' illustration' : ''}" ${p.lab?.pictures?.length && !photo ? ` data-lab-picture="${esc(p.lab.id)}"` : ''} aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}${m?.by ? `<span class="picture-label">Photo by ${esc(m.by)}</span>` : ''}</a>
+    <a href="#print/${p.id}" class="photo${!m ? ' render' : isDrawing(m) ? ' illustration' : ''}" ${p.lab?.pictures?.length && !photo ? ` data-lab-picture="${esc(p.lab.id)}"` : ''} aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}${isDrawing(m) ? '<span class="picture-label">Drawing</span>' : m?.by ? `<span class="picture-label">Photo by ${esc(m.by)}</span>` : ''}</a>
     <div><div class="meta">${printResult(p)} ${labDate(p.date)}</div>
     <h3><a href="#print/${p.id}">${esc(p.title)}</a></h3><p>${esc(p.summary)}</p>
     <div class="record-links"><a class="text-link" href="#print/${p.id}">View print ${icon('arrow')}</a>
@@ -451,7 +451,7 @@ function credits(source, heading = 'Design source') {
   return `<div class="source"><h3>${heading}</h3><strong>${external(source.url, source.title)}</strong>
     <p>${esc(source.by)} · ${external(source.licenseUrl || source.url, source.license)}</p>${note ? `<p>${note}</p>` : ''}</div>`;
 }
-const pictureRank = (x) => (x.id === 'illustration' ? 2 : x.by ? 1 : 0);
+const pictureRank = (x) => (isDrawing(x) ? 2 : x.by ? 1 : 0);
 const pictureLink = ({ p, x }) => `<figure><a href="#print/${p.id}/${x.id}" aria-label="${esc(x.caption)}">
     <img src="/${x.poster || x.file}" alt="" loading="lazy" decoding="async">${x.poster ? icon('film', 26) : ''}</a>
     <figcaption>${esc(x.caption)}<small>${esc(p.title)} · ${fullDate(p.date)}</small></figcaption></figure>`;
@@ -553,7 +553,7 @@ function printPage(p, id) {
   main.innerHTML =
     back('prints', 'Print history') +
     `<section class="detail print-detail">
-    <div><figure${!media && p.lab?.pictures?.length ? ` data-lab-picture="${esc(p.lab.id)}"` : ''} class="feature${!media ? ' render' : media.id === 'illustration' ? ' illustration' : ''}">${
+    <div><figure${!media && p.lab?.pictures?.length ? ` data-lab-picture="${esc(p.lab.id)}"` : ''} class="feature${!media ? ' render' : isDrawing(media) ? ' illustration' : ''}">${
       !media
         ? art(byId.get(entries[0][0]))
         : media.file.endsWith('.mp4')

@@ -12,7 +12,9 @@
     "duration":"2h 18m",
     "weight":42.49,
     "setup":"Two sets on textured PEI · 14:00–16:18",
-    "media":[]
+    "media":[
+      {"id":"shelf","file":"approved/poppy-shelf.webp","caption":"Poppy on a shelf"}
+    ]
   },
   {
     "id":"defy-board-right",
@@ -27,7 +29,10 @@
     "duration":"3h 03m",
     "weight":78.85,
     "setup":"One object on textured PEI · 11:05–14:08",
-    "media":[]
+    "media":[
+      {"id":"illustration-narrow-office","file":"approved/defy-narrow-office.webp","caption":"Drawing of the two Defy stands joined by overlapping base boards. Colors distinguish the parts. The printed parts are black."},
+      {"id":"illustration-plates","file":"approved/defy-plates.webp","caption":"Drawing of the stands and base boards arranged on four build plates. Colors distinguish the parts. The printed parts are black."}
+    ]
   },
   {
     "id":"defy-stand-left",
@@ -42,7 +47,10 @@
     "duration":"11h 42m",
     "weight":199.81,
     "setup":"Two objects on textured PEI · 22:41–10:23 next day",
-    "media":[]
+    "media":[
+      {"id":"illustration-narrow-office","file":"approved/defy-narrow-office.webp","caption":"Drawing of the two Defy stands joined by overlapping base boards. Colors distinguish the parts. The printed parts are black."},
+      {"id":"illustration-plates","file":"approved/defy-plates.webp","caption":"Drawing of the stands and base boards arranged on four build plates. Colors distinguish the parts. The printed parts are black."}
+    ]
   },
   {
     "id":"second-axolotl",
@@ -72,7 +80,10 @@
     "duration":"12h 46m",
     "weight":308.31,
     "setup":"Eight objects on textured PEI · 20:17–09:03 next day",
-    "media":[]
+    "media":[
+      {"id":"illustration-shelf-use","file":"approved/defy-shelf-use.webp","caption":"Drawing of a hand reaching from the right keyboard half to the trackpad shelf. Colors distinguish the parts. The printed parts are black."},
+      {"id":"illustration-shelf-back","file":"approved/defy-shelf-back.webp","caption":"Drawing of the trackpad shelf and its supports from behind. Colors distinguish the parts. The printed parts are black."}
+    ]
   },
   {
     "id":"infinity-cubes",

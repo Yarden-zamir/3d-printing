@@ -438,6 +438,7 @@ footer a:not(.brand):hover {
   border: 1px solid var(--line);
 }
 .log .photo {
+  width: 100%;
   border-radius: 13px;
   height: 100%;
   min-height: 210px;
@@ -464,6 +465,7 @@ footer a:not(.brand):hover {
   background: #e9e8e3;
 }
 .log .photo.render img,
+.log .photo.illustration img,
 .feature.render img {
   object-fit: contain;
   padding: 6%;

@@ -223,6 +223,10 @@ async function browserChecks(browser, role) {
             await record.locator('.picture-label').innerText(),
             job.media[0].by ? 'Photo by ' + job.media[0].by : 'Our print',
           );
+        if (job.media[0]?.id.startsWith('illustration-')) {
+          assert.equal(await record.locator('.picture-label').innerText(), 'Illustration');
+          assert.equal(await record.locator('.art img').getAttribute('alt'), job.media[0].caption);
+        }
         const link = record.locator('.original');
         assert.equal(await link.getAttribute('href'), src.url);
         assert.equal(await link.getAttribute('target'), '_blank');
@@ -306,6 +310,12 @@ async function browserChecks(browser, role) {
         assert.equal(await page.locator('.repeat').getAttribute('href'), '#requests/' + key);
         if (job.media.length) {
           await page.locator('.feature img').evaluate((img) => img.decode());
+          if (job.media[0].id.startsWith('illustration-')) {
+            assert.equal(await page.locator('.caption-note').innerText(), job.media[0].caption);
+            await page.locator('.image-open').click();
+            assert.equal(await page.locator('dialog[open] img').getAttribute('alt'), job.media[0].caption);
+            await page.keyboard.press('Escape');
+          }
           await page.locator(`[data-topic="media-${job.id}-${job.media[0].id}"]`).click();
           await page.frameLocator('#frame iframe').locator('a.btn').waitFor();
           await page.locator('#discussion .round').click();
