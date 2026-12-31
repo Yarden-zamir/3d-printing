@@ -83,6 +83,13 @@ def no_credit(r):
     )
 
 
+def fastest(rows, mode):
+    for r in rows:
+        options = [p for p in r["plan"]["accepted"] if p["mode"] == mode]
+        if options:
+            yield min(options, key=lambda p: (p["seconds"], p["grams"]))
+
+
 def chains(groups, objects):
     print(
         "### Geometry by submission\n\nChecks passed / listed, in design → fit edit → cold structural edit order. "
@@ -265,19 +272,45 @@ def report(name):
         print(
             "\n### Sensitivity\n\nThe original draw is the first three rows of the main table. OpenSCAD (scad) was added after seeing the screen but before any finalist work. Removing it does not alter any other pairwise comparison.\n"
         )
-        strict = metrics(
-            [
-                no_credit(r)
-                if r["family"] == "gpt" and r["run"] == 2 and r["obj"] == "pet"
-                else r
-                for r in groups["build"]
-            ],
-            objects,
-        )
+        for arm, family, event in (
+            ("build", "gpt", "empty delegation"),
+            ("partup", "opus", "retrieval of spooled compiler output"),
+        ):
+            strict = metrics(
+                [
+                    no_credit(r)
+                    if r["family"] == family and r["run"] == 2 and r["obj"] == "pet"
+                    else r
+                    for r in groups[arm]
+                ],
+                objects,
+            )
+            print(
+                f"If {event} voided the affected {arm} pet chain: pet {pct(strict['pet'])}%, edits {pct(strict['pet edits'])}%; other cells unchanged.\n"
+            )
         print(
-            "If the unrequested empty delegation voided the entire affected build123d pet chain: pet",
-            pct(strict["pet"]) + "%, edits",
-            pct(strict["pet edits"]) + "%; all other cells unchanged.\n",
+            "The case brief did not explicitly require recording a lid slide, or the stand brief require applying a device load to a printed part. Full passes if we omit only declaration (no change to scores or slice eligibility):\n"
+        )
+        table(
+            ["Workflow", "Case / 12", "Stand / 12"],
+            [
+                [
+                    a,
+                    *(
+                        sum(
+                            all(
+                                v is True
+                                for k, v in r["checks"].items()
+                                if k != "declaration"
+                            )
+                            for r in g
+                            if r["obj"] == obj
+                        )
+                        for obj in ("case", "stand")
+                    ),
+                ]
+                for a, g in groups.items()
+            ],
         )
     print(
         "\n### Cost and visibility\n\nTotal exports and repeated geometry per stage; remaining columns are medians. Wall excludes the separately reported slot wait but includes compiler time. Picture is the last submitted build through its image, excluding queue. Replay is the independent warm export, not image generation. Times in seconds. Source counts exclude manifest and notes.\n"
@@ -373,25 +406,15 @@ def report(name):
     functions(groups, objects)
     chains(groups, objects)
     print(
-        "### Slicing and force\n\nOnly 0.20 mm / 3 walls / 10% gyroid / no supports. Medians of eligible returned plans, time in minutes. Compare only matched objects: different counts imply different inputs. No delivered jobs or measured forces.\n"
+        "### Slicing and force\n\nOnly 0.20 mm / 3 walls / 10% gyroid / no supports. Medians of the fastest returned plan per mode and stage (tie: fewer grams), time in minutes. Compare only matched objects: different counts imply different inputs. No delivered jobs or measured forces.\n"
     )
     production = []
     for a, g in groups.items():
         for obj in objects:
             parts = [r for r in g if r["obj"] == obj]
             valid = [r for r in parts if not r["plan"].get("ineligible")]
-            sep = [
-                p
-                for r in valid
-                for p in r["plan"]["accepted"]
-                if p["mode"] == "separate"
-            ]
-            mix = [
-                p
-                for r in valid
-                for p in r["plan"]["accepted"]
-                if p["mode"] == "by object"
-            ]
+            sep = list(fastest(valid, "separate"))
+            mix = list(fastest(valid, "by object"))
             production.append(
                 [
                     a,

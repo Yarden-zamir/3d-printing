@@ -150,7 +150,7 @@ Checks passed / listed, in design → fit edit → cold structural edit order. N
 
 ### Slicing and force
 
-Only 0.20 mm / 3 walls / 10% gyroid / no supports. Medians of eligible returned plans, time in minutes. Compare only matched objects: different counts imply different inputs. No delivered jobs or measured forces.
+Only 0.20 mm / 3 walls / 10% gyroid / no supports. Medians of the fastest returned plan per mode and stage (tie: fewer grams), time in minutes. Compare only matched objects: different counts imply different inputs. No delivered jobs or measured forces.
 
 | Workflow | Object | Eligible | Separate | g | min | By object | g | min | Purge g |
 |---|---|---|---|---|---|---|---|---|---|

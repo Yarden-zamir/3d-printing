@@ -34,7 +34,10 @@ try {
         const {numbers}=record.entry;
         if(facts.wall_s!=null) numbers.active_seconds=+(facts.wall_s-facts.wait_s).toFixed(2);
         if(facts.stage===2 && facts.read_source!=null) numbers.read_source=Number(facts.read_source);
-        for (const plate of facts.plan.accepted??[]) {
+        const modes = new Set();
+        for (const plate of (facts.plan.accepted??[]).toSorted((a,b)=>a.seconds-b.seconds || a.grams-b.grams)) {
+          if(modes.has(plate.mode)) continue; // one best time per mode, all poses in evidence.json
+          modes.add(plate.mode);
           const prefix=plate.mode==='separate'?'separate':'combined';
           for (const metric of ['seconds','grams','changes','purge_g','tower_g','support_g']) {
             if(plate[metric]!=null) numbers[prefix+'_'+metric]=plate[metric];
