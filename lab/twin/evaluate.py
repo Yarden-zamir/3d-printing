@@ -14,15 +14,15 @@ def main(folder, *only):
     with ThreadPoolExecutor(2) as ex:
         for r in ex.map(one, [p for p in (names[i::2] for i in range(2)) if p]):
             if r.returncode: print(r.stderr[-1500:])
-    right = wrong = 0
+    right = wrong = alarm = labelled = 0
     for n in names:
         f = out / f'{n}.twin.json'
         if not f.exists(): print(f'{n:18} no result'); continue
-        r = json.loads(f.read_text(encoding='utf8')); want = expected[n]['prints']; good = r['verdict'] == 'no serious risk'; mark = '?' if want is None else 'ok' if want == good else 'WRONG'
+        r = json.loads(f.read_text(encoding='utf8')); want = expected[n]['prints']; quiet = r['verdict'] == 'no serious risk'; good = quiet and not r['look']; alarm += want is not None and want == quiet; labelled += want is not None; mark = '?' if want is None else 'ok' if want == good else 'WRONG'
         right += mark == 'ok'; wrong += mark == 'WRONG'
-        print(f"{n:18} {mark:5} p={r['p_fail']:.2f} {r['p_range']} {r['seconds']:5.1f}s planted={expected[n]['planted'] or '-'}")
-        for a in r['risks'][:3]: print(f"      {a['risk']:.2f} p={a['p']:.2f} {a['on']} {a['mechanism']} L{a['first']}-{a['last']} z{a['z']} n={a['count']} | {a['evidence'][:150]}")
-    print(f'{right} as expected, {wrong} not')
+        print(f"{n:18} {mark:5} {r['verdict']:15} model={r['model_score']:.2f} {r['model_range']} {r['seconds']:5.1f}s planted={expected[n]['planted'] or '-'}")
+        for a in r['risks'][:3]: print(f"      {a['risk']:.2f} p={a['model_p']:.2f} {a['on']} {a['mechanism']} L{a['first']}-{a['last']} z{a['z']} n={a['count']} | {a['evidence'][:150]}")
+    print(f'Alarm or place to look: {right} as expected, {wrong} not. Alarm alone: {alarm} of {labelled} as expected.')
 
 
 if __name__ == '__main__': main(*sys.argv[1:])

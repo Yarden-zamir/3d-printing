@@ -52,7 +52,7 @@ def test_mass_and_sound_block():
     assert abs(R['mass'].max() / (15 * 15 * 20 * 1.25e-3) - 1) < 0.08
 
 
-def test_thin_column(): r, *_ = judge(gcode([[(128, 128, 4, 4)]] * 400)); assert found(r, 'sways under the nozzle') and found(r, 'comes off the plate')
+def test_thin_column(): r, *_ = judge(gcode([[(128, 128, 3, 3)]] * 400)); assert r['verdict'] == 'at risk' and found(r, 'sways under the nozzle') and found(r, 'comes off the plate')
 
 
 def test_stiffness_of_the_material():
@@ -61,6 +61,15 @@ def test_stiffness_of_the_material():
     M.FILAMENTS['Synthetic soft TPU'] = dict(E=10, sE=0.35); part = [[(128, 128, 9, 9)]] * 350
     give = lambda name, kind='TPU': found(judge(gcode(part, kind, f'; filament_settings_id = "{name} @BBL P2S"'))[0], 'sways under the nozzle')
     assert not give('x', 'PETG'); assert not give('Bambu TPU for AMS'); assert give('Synthetic soft TPU')
+
+
+def test_one_warning_sign_alone_is_no_alarm():
+    # A standing wall breaks the stability rule. The model finds nothing, so it is only a place to look.
+    r = judge(gcode([[(128, 128, 60, 4)]] * 200))[0]; assert r['rules']['stability']['alarm'] and r['verdict'] == 'no serious risk' and r['look']
+
+
+def test_no_answer_is_certain():
+    r = judge(gcode([[(128, 128, 3, 3)]] * 400))[0]; assert 0.1 < r['p_fail'] < 0.9 and r['p_range'][1] - r['p_range'][0] > 0.3 and all(a['p'] is None for a in r['risks'])
 
 
 def test_removed_support():

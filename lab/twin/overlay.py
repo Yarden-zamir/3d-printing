@@ -17,8 +17,8 @@ def write(P, R, result, stem):
     top = {}
     for r in result['risks']:
         for p in r['places']:
-            for b in range(p['layers'][0], p['layers'][1] + 1): top[b] = max(top.get(b, 0), round(p['p'] * r['severity'], 2))
+            for b in range(p['layers'][0], p['layers'][1] + 1): top[b] = max(top.get(b, 0), round(p['model_p'] * r['severity'], 2))
     give = np.zeros(len(P.block_z)); np.maximum.at(give, n[:, K['b']].astype(int), n[:, K['give']])
     json.dump({'schema': 'virtual-carl-overlay/1', 'sha': P.sha, 'features': G.FEATURES, 'record': 'x0 y0 x1 y1 z w: uint16; feature tool: uint8', 'count': len(a),
                'layers': [{'layer': b + 1, 'z': round(float(z), 2), 'first': int(k), 'risk': top.get(b + 1, 0), 'give_mm': round(float(g), 3)} for b, (z, k, g) in enumerate(zip(P.block_z, np.searchsorted(i[:, 0], np.arange(len(P.block_z))), give))],
-               'risks': [{k: r[k] for k in ('mechanism', 'on', 'class', 'p', 'risk', 'effect', 'first', 'last', 'z', 'places', 'object')} for r in result['risks']]}, open(stem + '.json', 'w'), separators=(',', ':'))
+               'risks': [{k: r[k] for k in ('mechanism', 'on', 'class', 'model_p', 'risk', 'effect', 'first', 'last', 'z', 'places', 'object')} for r in result['risks']]}, open(stem + '.json', 'w'), separators=(',', ':'), default=float)

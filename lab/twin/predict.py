@@ -12,17 +12,31 @@ sys.path.insert(0, str(Path(__file__).parent))
 import os
 for k in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMBA_NUM_THREADS'): os.environ.setdefault(k, '2')
 import numpy as np
-import gcode as G, materials as M, simulate as S
+import baselines as B, gcode as G, materials as M, simulate as S
 
 VERSION = 'twin-2'
 K = S.COLS
-CLASSES = [(0.05, 'very low'), (0.20, 'low'), (0.45, 'possible'), (0.75, 'likely'), (1.01, 'very likely')]
+CLASSES = [(0.05, 'very weak'), (0.20, 'weak'), (0.45, 'some'), (0.75, 'clear'), (1.01, 'strong')]
 SERIOUS = 0.25        # below this the answer for a file is "no serious risk"
 SHOW = 0.10           # a smaller chance is not listed as a risk
 WHO = {0: 'part', 1: 'support', 2: 'prime tower', 3: 'brim'}
 CANNOT = ['Wet or old filament, a dirty or worn plate, a worn or partly blocked nozzle, and a tangled spool.',
           'Whether the loaded filament is the one in the file, and whether the plate is empty.',
           'Fit, strength and looks after the print: other checks own those.']
+
+
+# What may raise an alarm: three facts that follow from the paths alone, or the stability rule and the model together.
+# The rule alone also flags a plain standing wall. The model alone flagged a slender post that printed clean, because it rests on forces
+# that nobody measured on this printer. One of them alone says where to look, never "at risk".
+FACTS = {'starts in the air', 'nozzle runs into the print', 'head hits a finished object'}
+# Real prints of Carl behind the chance: (failed, all), by the answer that this version gives. All six were known when the rule was chosen.
+RECORD = dict(alarm=(1, 1), quiet=(0, 5))
+
+
+def chance_from_record(alarm):
+    """(failed + 1) / (all + 2) and its 95 % interval. With few prints it stays wide, and no answer is ever certain."""
+    from scipy.stats import beta
+    k, n = RECORD['alarm' if alarm else 'quiet']; lo, hi = beta.ppf([0.025, 0.975], k + 1, n - k + 1); return (k + 1) / (n + 2), [round(float(lo), 2), round(float(hi), 2)], dict(failed=k, prints=n, basis='outcomes known when the rule was chosen')
 
 
 def label(p): return next(n for limit, n in CLASSES if p < limit)
@@ -171,31 +185,37 @@ def predict(path, plate=None, quiet=False):
     R = S.run(P, None if quiet else lambda b, n: print(f'  {P.name}: block {b}/{n}', file=sys.stderr))
     risks = merge(risks_of(P, R)); changes = sum(e['kind'] == 'change' for e in P.events)
     # Any print can fail for reasons outside the file. An assumption: 1 %, plus 0.3 % per hour and 0.02 % per filament change.
-    base = min(0.15, 0.01 + 0.003 * (P.header['estimate_s'] or 0) / 3600 + 0.0002 * changes); p = overall(risks, base=base); serious = [r for r in risks if r['risk'] >= SERIOUS]
+    base = min(0.15, 0.01 + 0.003 * (P.header['estimate_s'] or 0) / 3600 + 0.0002 * changes); p = overall(risks, base=base); model_range = [round(overall(risks, 'p_low', base / 2), 3), round(overall(risks, 'p_high', base * 2), 3)]; serious = [r for r in risks if r['risk'] >= SERIOUS]
+    # The numbers of the model are scores, not chances: they were right once and wrong once. `p` stays empty in what we publish.
+    for r in risks:
+        r.update(model_p=round(r['p'], 3), model_range=[round(r['p_low'], 3), round(r['p_high'], 3)], p=None, p_low=None, p_high=None)
+        for q in r['places']: q['model_p'] = q.pop('p')
+    simple = B.rules(P, R['fam']); hard = [r for r in serious if r['mechanism'] in FACTS]; tall = simple['stability']['alarm']; alarm = bool(hard) or (tall and bool(serious)); p_real, span, basis = chance_from_record(alarm)
+    say = lambda r: f"{r['on']} {r['mechanism']}, layers {r['first']}–{r['last']}"; why = ([simple['stability']['why'].strip()] if tall and alarm else []) + [say(r) for r in (serious if tall else hard)]
     n = R['nodes']
-    cannot = list(CANNOT)
+    cannot = list(CANNOT) + ['Whether a listed place really fails: the push of the nozzle and the hold on the plate are not measured on this printer.']
     if changes: cannot.append(f'{changes} filament changes: a jam or a failed cut is possible at each one, and the file does not show how likely.')
     for t_ in sorted(set(int(t) for t in np.unique(P.ext_i[:, 2]))):
         m = R['mats'][t_]
         if not m['known']: cannot.append(f"{m['profile']}: no data sheet values for this exact profile. Its stiffness is taken as {m['E']} MPa for {R['fam'][t_]}, good to about a factor of {math.exp(m['sE']):.1f}.")
     if R['frame_lost']: cannot.append(f"{R['frame_lost']} contacts reach a section that was already closed; the give of those spots may be too high.")
-    return dict(schema='virtual-carl/1', predictor=VERSION, file=P.name, sha=P.sha, verdict='no serious risk' if not serious else 'at risk', p_fail=round(p, 3), p_range=[round(overall(risks, 'p_low', base / 2), 3), round(overall(risks, 'p_high', base * 2), 3)],
-                class_=label(p), risks=risks, cannot_tell=cannot, base_rate=round(base, 3),
+    return dict(schema='virtual-carl/1', predictor=VERSION, file=P.name, sha=P.sha, verdict='at risk' if alarm else 'no serious risk', why=why, look=([simple['stability']['why'].strip()] if tall and not alarm else []) + ([] if tall and alarm else [say(r) for r in serious if r not in hard]), p_fail=round(p_real, 2), p_range=span, p_basis=basis,
+                model_score=round(p, 3), model_range=model_range, rules=simple, risks=risks, cannot_tell=cannot, base_rate=round(base, 3),
                 facts=dict(slicer=P.header.get('slicer'), layers=len(R['layers']), height=round(float(max(l[1] for l in R['layers'])), 2), hours=round((P.header['estimate_s'] or 0) / 3600, 2), materials=sorted(set(R['fam'][int(t)] for t in np.unique(P.ext_i[:, 2]))), changes=changes,
                            pauses=[e['block'] + 1 for e in P.events if e['kind'] == 'pause'], temperature_steps=[e for e in P.events if e['kind'] in ('nozzle', 'bed')][:20], shortest_layer_s=round(float(min(l[2] for l in R['layers'])), 1),
                            bodies=int(len(np.unique(n[:, K['r']]))), notes=P.notes), seconds=round(time.time() - t, 1)), P, R
 
 
 def markdown(results):
-    L = ['# Virtual Carl', '', '| # | File | Verdict | Chance of a failed print | Range | First risk |', '|---|---|---|---|---|---|']
+    L = ['# Virtual Carl', '', '| # | File | Answer | Why | Failed before with this answer | Model score |', '|---|---|---|---|---|---|']
     for i, r in enumerate(results, 1):
-        a = r['risks'][0] if r['risks'] else None
-        L.append(f"| {i} | {r['file']} | {r['verdict']} | {r['p_fail'] * 100:.0f} % ({r['class_']}) | {r['p_range'][0] * 100:.0f}–{r['p_range'][1] * 100:.0f} % | " + (f"{a['on']} {a['mechanism']}, layers {a['first']}–{a['last']}" if a else '–') + ' |')
+        L.append(f"| {i} | {r['file']} | {r['verdict']} | {'; '.join(r['why']) or '–'} | {r['p_basis']['failed']} of {r['p_basis']['prints']} | {r['model_score']:.2f} |")
+    L += ['', 'The model score sorts files and places. It is not a chance.']
     for r in results:
         L += ['', f"## {r['file']}", '', f"{r['facts']['height']} mm, {r['facts']['layers']} layers, {', '.join(r['facts']['materials'])}, {r['facts']['changes']} changes, {r['facts']['hours']} h. Computed in {r['seconds']} s.", '']
-        if not r['risks']: L.append('No risk above the reporting limit.')
+        L.append('Places to look at first: ' + '; '.join(r['look']) + '.' if r['look'] else 'No place stands out.')
         for i, a in enumerate(r['risks'][:12], 1):
-            L.append(f"{i}. **{a['on']} {a['mechanism']}** ({a['class']}, {a['p'] * 100:.0f} %, {a['p_low'] * 100:.0f}–{a['p_high'] * 100:.0f} %; {a['effect']}). Layers {a['first']}–{a['last']}, {a['z'][0]}–{a['z'][1]} mm, {a['place']['area']} ({a['place']['x']}, {a['place']['y']})" + (f", {a['object']}" if a['object'] else '') + (f", {a['count']} places" if a['count'] > 1 else '') + f". {a['evidence']} Lower it: {' '.join(a['lower'])}")
+            L.append(f"{i}. **{a['on']} {a['mechanism']}** ({a['class']} sign, {a['effect']}). Layers {a['first']}–{a['last']}, {a['z'][0]}–{a['z'][1]} mm, {a['place']['area']} ({a['place']['x']}, {a['place']['y']})" + (f", {a['object']}" if a['object'] else '') + (f", {a['count']} places" if a['count'] > 1 else '') + f". {a['evidence']} Lower it: {' '.join(a['lower'])}")
         L += ['', 'Cannot tell: ' + ' '.join(r['cannot_tell'])]
     return '\n'.join(L) + '\n'
 
@@ -209,7 +229,7 @@ if __name__ == '__main__':
         if a.out:
             import overlay
             Path(a.out).mkdir(parents=True, exist_ok=True); stem = Path(a.out) / P.name.replace('.gcode', '').replace('.3mf', '')
-            Path(f'{stem}.twin.json').write_text(json.dumps(r, indent=1), encoding='utf8'); overlay.write(P, R, r, f'{stem}.overlay')
-    res.sort(key=lambda r: -r['p_fail'])
-    if a.out: (Path(a.out) / 'report.md').write_text(markdown(res), encoding='utf8'); (Path(a.out) / 'ranking.json').write_text(json.dumps([{k: r[k] for k in ('file', 'sha', 'verdict', 'p_fail', 'p_range', 'class_')} for r in res], indent=1), encoding='utf8')
+            Path(f'{stem}.twin.json').write_text(json.dumps(r, indent=1, default=float), encoding='utf8'); overlay.write(P, R, r, f'{stem}.overlay')
+    res.sort(key=lambda r: (r['verdict'] != 'at risk', -r['model_score']))
+    if a.out: (Path(a.out) / 'report.md').write_text(markdown(res), encoding='utf8'); (Path(a.out) / 'ranking.json').write_text(json.dumps([{k: r[k] for k in ('file', 'sha', 'verdict', 'why', 'look', 'p_fail', 'p_range', 'p_basis', 'model_score', 'model_range')} for r in res], indent=1), encoding='utf8')
     print(markdown(res))

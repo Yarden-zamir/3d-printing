@@ -1,22 +1,66 @@
 # Virtual Carl
 
-Reads a sliced file, lays the lines down one by one, and says where the print is at risk before it starts. It never talks to the printer.
+Reads a sliced file, lays the lines down one by one, and says where the print is at risk before it starts. Later it compares camera frames with what should stand there. It only advises. It never blocks a print and never talks to the printer.
+
+## Before a print
 
 ```sh
-node lab/slots.mjs uv run lab/twin/predict.py <file.gcode.3mf> … --out <folder>
+node lab/twin/cli.mjs advise <slice>      # one slice of the store
+node lab/twin/cli.mjs advise new          # every slice without an answer from this version of the code
 ```
 
-The folder gets `report.md`, `ranking.json`, and per file `<name>.twin.json` and an overlay for `lab/web`. A bare `.gcode` works too.
+The store writes the time itself, checks that the prediction is about the bytes of that slice, and keeps the first answer of each code version. A row cannot be changed, replaced, backdated or removed. The checks sit in the database, so someone who removes those rules, or sets the clock of the computer wrong, can still defeat them.
 
-## Frozen for the blind test: `twin-1`
+For loose files: `node lab/slots.mjs uv run lab/twin/predict.py <file.gcode.3mf> … --out <folder>` writes `report.md`, `ranking.json` and an overlay for `lab/web`. A normal print takes 3 to 15 seconds, the largest file tried (802 layers, 150 changes) under a minute.
 
-- A risk is listed from a chance of 10 %. A file is "at risk" when chance × severity of one risk reaches 0.25; otherwise the answer is "no serious risk".
-- Severity: 1 = print lost, 0.45 to 0.75 = visible damage, below = cosmetic. Sway and narrow sections weigh more when they last over more height.
-- Classes: very low < 5 %, low < 20 %, possible < 45 %, likely < 75 %, very likely.
-- Files rank by `p_fail`. It combines the worst risk of each mechanism, and an assumed base rate of 1 % plus 0.3 % for each hour and 0.02 % for each filament change.
-- `p_range` recomputes every load at half and at double its value. It is not a confidence interval.
-- All material values, forces, spreads and their sources: `materials.py`.
+## Read the answer
+
+- **at risk**: a part starts in the air, or the head runs into something, or two independent signs agree: the stability rule (less than 20 mm² on the plate, or taller than 8 times its base) and the model.
+- **look**: one sign alone. A place to check, not an alarm.
+- **chance**: the share of failures among the real prints of Carl with the same answer, as (failed + 1) / (all + 2), with its 95 % interval. Today that is 1 of 1 and 0 of 5, and those outcomes were known when the rule was chosen. So the interval is very wide.
+- **model score**: sorts places and files. It is not a chance.
+
+## After a print
+
+```sh
+node lab/twin/cli.mjs outcome <job> failed --layer 412 --note "supports broke" --source user
+node lab/twin/cli.mjs record              # predictions beside results
+node lab/twin/cli.mjs fact plate_cleaned 2026-12-31 --source user
+node lab/twin/cli.mjs state               # plate, nozzle, drying, last results; null when nobody reported it
+```
+
+A prediction counts as a test only if it was stored before a start time that is known to the minute. `record` shows a score from ten such prints on. No number in `materials.py` changes by itself. A change is a new version, and it starts with an empty record. The facts are kept but not used: no print has shown yet how they change a risk.
+
+## During or after a print, with pictures
+
+```sh
+uv run lab/twin/watch.py <slice> <timelapse.mp4 | frames.json> --color E63237
+```
+
+`frames.json` is a list of `{"file", "layer"}` with layers from 1. The recorder of `lab/printer` stores both for each picture; nothing exports that list yet. Its pictures come at any moment, with the head over the print, and the check was only tried on captures with the head parked.
+
+`carl-camera.json` holds the pose of the camera. It comes from one print, 12.4 mm tall. Above that height the answer is "cannot tell". Filament in the colour of the plate cannot be seen.
+
+## What is known about its quality
+
+**Blind test of `twin-1`, six real prints.** It put the one failure first (0.85) and called a good print almost as risky (0.81). It was right for a wrong reason. It took 90 MPa for Bambu TPU for AMS; the data sheet says 600 MPa between layers and 1190 MPa along them. With 600 MPa the same code gives 0.72 and ranks the good print first.
+
+**`twin-2`, made with the answers known.** Exact filament profiles, a weaker steady push of the nozzle, and the rule above. On the same six: one alarm, on the failure. This is a description, not a test. No other finished print has a file that is certain, so the next prints are the first real test.
+
+| On the six prints | Failure found | False alarms (of 4 good) | Shifted print found |
+| --- | --- | --- | --- |
+| Bambu Studio warnings saved in the file | no | 0 | no |
+| twin-1, blind | yes | 1 | no |
+| Stability rule alone | yes | 0 | no |
+| Height of plate content over its width | no | 0 | no |
+| Soft filament on supports over 30 mm (written after the failure) | yes | 0 | no |
+| Model of twin-2 alone | yes | 1 | no |
+| twin-2 | yes | 0 | no |
+
+**Synthetic parts**, sliced by us with our own labels: of 22, twin-2 alarms on 3 of the 7 weak ones and on none of the 15 sound ones. It lists the other 4 weak ones as places to look at. The rule alone also alarms on a standing wall, a wall hook and a ball on a tree. Two labels were withdrawn, because they assumed a soft TPU.
+
+**Camera check**, one real timelapse: the loose strand is first visible at layer 105, the warning comes at layer 108, about half an hour later. Before it there are 104 frames, about 2.2 hours, without a warning. The limits were set on this same video. Painted failures: a strand of 1 px, a missing quarter and a shift of 12 px are found at the second frame; a blob of 6 px across is missed, and a shift of 6 px in two of three tries.
 
 ## Tests
 
-`uv run lab/twin/test_twin.py` needs no slicer. `synthetic.py <folder>` slices pairs of sound and weakened parts with Bambu Studio without a window, and `evaluate.py <folder>` compares. On 24 labelled pairs at the freeze: 23 as expected. The miss is a 5 mm foot, 20 mm tall, that stands on support alone. These parts and labels are ours, and the model was corrected on them. They show that the model separates clear cases; they do not measure its accuracy on real prints.
+`uv run lab/twin/test_twin.py`, `uv run lab/twin/test_watch.py` and `node --test lab/twin/record.test.mjs` need no slicer. `synthetic.py <folder>` slices pairs of sound and weakened parts with Bambu Studio without a window, and `evaluate.py <folder>` compares. `baselines.py` holds the simple rules. All material values and their sources are in `materials.py`.

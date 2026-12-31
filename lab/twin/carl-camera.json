@@ -1,0 +1,68 @@
+{
+ "camera": "P2S chamber camera, layer change captures at 960 x 540",
+ "pose": [
+  -119.05457,
+  37.11461,
+  36.67597,
+  1.61343,
+  -1.1624,
+  0.84878,
+  770.98438,
+  -0.46936,
+  0.51752,
+  481.73643,
+  268.0037
+ ],
+ "plate": [
+  [
+   0,
+   205
+  ],
+  [
+   0,
+   215
+  ],
+  [
+   100,
+   250
+  ],
+  [
+   200,
+   290
+  ],
+  [
+   400,
+   370
+  ],
+  [
+   600,
+   425
+  ],
+  [
+   800,
+   462
+  ],
+  [
+   945,
+   470
+  ],
+  [
+   940,
+   330
+  ],
+  [
+   872,
+   278
+  ],
+  [
+   830,
+   185
+  ],
+  [
+   300,
+   95
+  ]
+ ],
+ "proven_height_mm": 12.4,
+ "basis": "fitted on one print of 20 December 2026, 1.8 to 4.8 px rms on five heights. The pose is wrong near the front edge, so `plate` is drawn by hand on a frame at 7 mm."
+}

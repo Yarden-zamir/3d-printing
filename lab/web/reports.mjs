@@ -1,5 +1,7 @@
 // Reports that other tools attach to a version or a slice, read by their own format name. A missing or damaged report is an answer, never an error.
 import { existsSync, readFileSync } from 'node:fs';
+import { record } from '../twin/record.mjs';
+export { record };
 
 const cache = new Map();
 function read(store, f) {
@@ -46,17 +48,6 @@ export function twin(store, slice) {
       risks: list(v.risks).map(a => ({ what: a.mechanism, on: a.on, p: num(a.p), low: num(a.p_low), high: num(a.p_high), risk: num(a.risk), effect: a.effect ?? null, first: num(a.first), last: num(a.last), z: a.z ?? null, evidence: a.evidence ?? null, lower: list(a.lower).map(String), count: num(a.count) ?? 1, places: list(a.places).filter(q => num(q.x) !== null && num(q.y) !== null).map(q => ({ x: q.x, y: q.y, z: q.z, layers: q.layers, p: q.p, area: q.area ?? null })) })) },
   };
 }
-// How often the predictor was right. Only a prediction stored before the start counts; later ones know the result.
-export function record(store) {
-  const rows = [];
-  for (const j of store.all("SELECT id,title,slice,status,started_at,ended_at FROM jobs WHERE slice IS NOT NULL AND status IN ('finished','failed') ORDER BY coalesce(started_at,created_at) DESC")) {
-    const s = store.get('SELECT file FROM slices WHERE id=?', j.slice), r = s && newest(store, j.slice, v => v.schema === 'virtual-carl/1' && v.sha === s.file);
-    if (r) rows.push({ job: j.id, title: j.title, p: num(r.value.p_fail), failed: j.status === 'failed', before: Boolean(j.started_at) && Date.parse(r.at) < Date.parse(j.started_at), at: j.started_at });
-  }
-  const fair = rows.filter(r => r.before && r.p !== null);
-  return { rows, fair: fair.length, failed: fair.filter(r => r.failed).length, expected: fair.reduce((n, r) => n + r.p, 0), brier: fair.length ? fair.reduce((n, r) => n + (r.p - Number(r.failed)) ** 2, 0) / fair.length : null };
-}
-
 // Proven parts: ordinary designs with meta.library {kind, use}. The word "proven" needs a real print that Yarden or an agent judged.
 export function library(store, row) {
   return store.all('SELECT * FROM designs ORDER BY title').filter(d => d.meta.library).map(d => {
