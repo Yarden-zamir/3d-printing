@@ -240,4 +240,4 @@ Its account needs exactly `site.rows_list` and `site.rows_mutate` on the archive
 
 ## Tests
 
-`npm run test:lab` runs the built site behind the real kitshn rules on this computer as owner, signed out, signed in, and with `view` only. `LAB_COPY=<folder>` uses a copy of a real store and only takes pictures. It and `npm run test:site` may run at the same time; each makes its own build folder. Give the second one another `SITE_PORT` and its own temporary folder. `lab/web/tests/sync.test.mjs` covers lost replies, restarts, foreign changes and the list of public fields. `tests/hidden.test.mjs` covers a build without the hidden records.
+`npm run test:lab` runs the built site behind the real kitshn rules on this computer as owner, signed out, signed in, and with `view` only. `LAB_COPY=<folder>` uses a copy of a real store and only takes pictures. It may run at the same time as `npm run test:site`: each makes its own build folder and uses its own ports. `lab/web/tests/sync.test.mjs` covers lost replies, restarts, foreign changes and the list of public fields. `tests/hidden.test.mjs` covers a build without the hidden records.
