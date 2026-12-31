@@ -35,8 +35,8 @@ def sizes(parts, nodes, scale=1.0):
             if abs(np.linalg.det(P[T][:, 1:] - P[T][:, :1]).sum() / 6 / p.mesh.volume - 1) < 0.03 * scale:
                 out[p.id] = (h, True)
                 break
-            if 8 * len(P) > max(1.6 * nodes, 64000):
-                out[p.id] = (float(np.clip(base, p.wall, 2.07 * p.wall * scale)), False)
+            if 8 * len(P) > max(1.6 * nodes, 56000):
+                out[p.id] = (float(2.07 * p.wall * scale), False)  # fixed, so that the stored mesh serves again
                 break
             h /= 1.25
     fe.wild_ahead([fe.wild_plan(p, out[p.id][0], p.wall) for p in parts if not out[p.id][1]])
@@ -64,6 +64,23 @@ def linked(v, start):
             if k in (a, b):
                 todo.append(b if k == a else a)
     return seen
+
+
+def carrying(v, ids, load, held):
+    """Leaves out parts that hang on one other part, are not loaded and not held: no force goes through them."""
+    ids = list(ids)
+    rest = {h[1] for h in held if h[0] != "pad" or v.parts[h[2]].field(v.parts[h[1]].samples(4000)[0]).min() < 0.3} | {load["part"]}
+    ties = {frozenset(p) for p in screwed(v, ids)}
+    links = {frozenset((a, b)) for a, b in combinations(ids, 2) if frozenset((a, b)) in ties or boxes(v.parts[a], v.parts[b]) and gap(v.parts[a], v.parts[b]) < 0.6}
+    while True:
+        out = [k for k in ids if k not in rest and sum(k in p and p <= set(ids) for p in links) < 2]
+        if not out:
+            return ids
+        ids = [k for k in ids if k not in out]
+
+
+def boxes(A, B, reach=0.6):
+    return (A.mesh.bounds[0] - reach < B.mesh.bounds[1]).all() and (B.mesh.bounds[0] - reach < A.mesh.bounds[1]).all()
 
 
 def screwed(v, ids):
@@ -97,6 +114,13 @@ def holds(v, load, ids, rep):
     return out
 
 
+def grip(b, origin, d):
+    """The outer half of a part, seen from its joint: surface nodes with their area."""
+    a, x = b.mesh.node_area(), (b.mesh.P - origin) @ d
+    k = np.flatnonzero((a > 0) & (x > 0.5 * x.max()))
+    return k, a[k]
+
+
 def scene(v, ids, h, load, held, e="nominal", up=None, infill=None, bond=False):
     ties = screwed(v, ids)
     if bond:
@@ -114,6 +138,8 @@ def scene(v, ids, h, load, held, e="nominal", up=None, infill=None, bond=False):
         elif kind == "pad":
             s = np.flatnonzero(area > 0)
             q = s[v.parts[a].field(P[s]) < 0.15]
+        elif kind == "grip":
+            q, _ = grip(b, a, -r)
         else:
             q, _ = b.near(a, r)
         if len(q):
@@ -122,9 +148,9 @@ def scene(v, ids, h, load, held, e="nominal", up=None, infill=None, bond=False):
     if not n:
         return None
     b = by[load["part"]]
-    q, w = b.near(np.asarray(load["at"], float), float(load.get("radius", 5)))
+    q, w = grip(b, *load["grip"][1:]) if "grip" in load else b.near(np.asarray(load["at"], float), float(load.get("radius", 5)))
     f = S.load(b, q, w, np.asarray(load["force_n"], float))
-    if "hold" in load:
+    if "grip" in load:
         S.guide(b, q, load["force_n"])
     u, info = S.solve(f)
     return S, by, u, info, (b, q)
@@ -157,7 +183,9 @@ def judge(S, by, u, loaded):
             skip |= cKDTree(P[fixed]).query(P)[0] < 1.2 * b.h
         if loaded[0] is b:
             q = b.mesh.P[loaded[1]]
-            skip |= np.linalg.norm(P - q.mean(0), axis=1) < np.linalg.norm(q - q.mean(0), axis=1).max() + 0.6 * b.h
+            from scipy.spatial import cKDTree
+
+            skip |= cKDTree(q).query(P)[0] < 0.6 * b.h
         if len(S.pressed):
             from scipy.spatial import cKDTree
 
@@ -205,10 +233,8 @@ def default_loads(v, rep):
             d = c.bounds.mean(0) - np.asarray(j["origin"], float)
             d /= np.linalg.norm(d)
             far = c.triangles_center[(c.triangles_center @ d).argmax()]
-            p = v.parts[j["parent"]].mesh
-            back = p.triangles_center[(p.triangles_center @ -d).argmax()]
-            out.append({"id": j["id"], "part": j["child"], "at": far, "force_n": 30 * d, "radius": 5, "why": f"30 N pull on {j['id']}", "only": [j["parent"], j["child"]], "hold": (j["parent"], back, 6)})
-        rep.assume("No loads are declared: up to three joints are pulled with 30 N each, a firm hand.")
+            out.append({"id": j["id"], "part": j["child"], "at": far, "force_n": 30 * d, "why": f"30 N pull on {j['id']}", "only": [j["parent"], j["child"]], "grip": (j["parent"], np.asarray(j["origin"], float), d)})
+        rep.assume("No loads are declared: up to three joints are pulled apart with 30 N each. A hand holds the outer half of both parts.")
     else:
         parts = [p for p in v.printed.values() if p.good]
         if parts:
@@ -232,54 +258,68 @@ def run(v, rep, full=False):
         rep.print_only.append("The stiffness of this TPU: data sheets differ by more than 100 times between grades.")
 
 
+def prepare(v, rep, load, full):
+    """The parts that carry a load and what holds them. Or the reason why the load cannot be tested."""
+    name = load.get("why") or load["id"]
+    if load["part"] not in v.parts:
+        return None, f"part {load['part']} is not in the assembly"
+    part = v.parts[load["part"]]
+    if part.context or not part.material or part.material.rigid:
+        # A device passes its load on to the printed part that carries it.
+        near = [(a if b == load["part"] else b) for a, b in near_pairs(v, 3) if load["part"] in (a, b)]
+        near = [k for k in near if k in v.printed and v.parts[k].good]
+        if not near:
+            return None, f"no printed part touches {load['part']}"
+        at = np.asarray(load["at"], float)
+        k = min(near, key=lambda k: abs(v.parts[k].field(at[None])[0]))
+        load = {**load, "part": k, "at": v.parts[k].field.closest(at[None])[0][0]}
+        rep.assume(f"The load on {part.id} acts on the nearest place of {k}.")
+    ids = load.get("only") or linked(v, load["part"])
+    if not ids:
+        return None, "no material values or no closed mesh"
+    held = [("grip", *load["grip"])] if "grip" in load else holds(v, load, ids, rep)
+    ids = carrying(v, ids, load, held)
+    most = 8 if full else 3
+    if len(ids) > most:
+        rep.assume(f"{name}: only the {most} parts nearest to the load bend: {', '.join(ids[:most])}. The rest is left out.")
+        ids = ids[:most]
+    return (load, ids, [h for h in held if h[1] in ids]), None
+
+
+def solved(v, ids, load, held, nodes, scale):
+    got = scene(v, ids, sizes([v.parts[k] for k in ids], nodes, scale), load, held)
+    return got and (got, judge(got[0], got[1], got[2], got[4]))
+
+
+def least(run):
+    return min(x["factor"][1] for x in run[1].values())
+
+
 def statics(v, rep, loads, full):
-    rows, worst, shown = [], None, {}
+    rows, worst, shown, todo = [], None, {}, []
     for load in loads:
-        name = load.get("why") or load["id"]
-        if load["part"] not in v.parts:
-            rows.append({"load": name, "status": "unknown", "why": f"part {load['part']} is not in the assembly"})
-            continue
-        part = v.parts[load["part"]]
-        if part.context or not part.material or part.material.rigid:
-            # A device passes its load on to the printed part that carries it.
-            near = [(a if b == load["part"] else b) for a, b in near_pairs(v, 3) if load["part"] in (a, b)]
-            near = [k for k in near if k in v.printed and v.parts[k].good]
-            if not near:
-                rows.append({"load": name, "status": "unknown", "why": f"no printed part touches {load['part']}"})
-                continue
-            at = np.asarray(load["at"], float)
-            k = min(near, key=lambda k: abs(v.parts[k].field(at[None])[0]))
-            load = {**load, "part": k, "at": v.parts[k].field.closest(at[None])[0][0]}
-            rep.assume(f"The load on {part.id} acts on the nearest place of {k}.")
-        ids = load.get("only") or linked(v, load["part"])
-        if not ids:
-            rows.append({"load": name, "status": "unknown", "why": "no material values or no closed mesh"})
-            continue
-        most = 8 if full else 5
-        if len(ids) > most:
-            rep.assume(f"{name}: only the {most} parts nearest to the load bend: {', '.join(ids[:most])}. The rest is left out.")
-            ids = ids[:most]
-        held = [("point", *load["hold"][:2], load["hold"][2])] if "hold" in load else holds(v, load, ids, rep)
+        ready, why = prepare(v, rep, load, full)
+        first = ready and solved(v, ready[1], ready[0], ready[2], NODES[full], 1.45)
+        if first:
+            todo.append((load.get("why") or load["id"], *ready, [first]))
+        else:
+            rows.append({"load": load.get("why") or load["id"], "status": "unknown", "why": why or "nothing holds these parts: declare supports"})
+    # Two element sizes: the change between them belongs to the result. The quick set does it for the worst load only.
+    for job in todo if full else sorted(todo, key=lambda j: least(j[4][0]))[:1]:
+        job[4].append(solved(v, job[2], job[1], job[3], NODES[full], 1.0))
+    for name, load, ids, held, runs in todo:
         parts = [v.parts[k] for k in ids]
-        runs = []
-        for scale in (1.45, 1.0):  # two sizes: the change between them belongs to the result
-            got = scene(v, ids, sizes(parts, NODES[full], scale), load, held)
-            if got is None:
-                break
-            runs.append((got, judge(got[0], got[1], got[2], got[4])))
-        if not runs:
-            rows.append({"load": name, "status": "unknown", "why": "nothing holds these parts: declare supports"})
-            continue
         (S, by, u, info, loaded), r = runs[-1]
         k = min(r, key=lambda k: r[k]["factor"][1])
         w, coarse = r[k], runs[0][1][k]
-        change = w["share"] / max(coarse["share"], 1e-9) - 1
         bend = max(x["bend_mm"] for x in r.values())
         bend0 = max(x["bend_mm"] for x in runs[0][1].values())
-        fly = bend > 0.3 * min(np.linalg.norm(p.mesh.extents) for p in parts)
+        fly = max(x["move_mm"] for x in r.values()) > 0.3 * min(np.linalg.norm(p.mesh.extents) for p in parts)
+        two = len(runs) > 1
+        change = w["share"] / max(coarse["share"], 1e-9) - 1 if two else None
         row = {"load": name, "force_n": load["force_n"], "part": k, "factor_low_mid_high": w["factor"], "at": w["at"], "kind": w["kind"], "stress_mpa": w["stress_mpa"], "strain_pct": w["strain_pct"], "bend_mm": bend,
-               "mesh": {"sizes_mm": [coarse["h"], w["h"]], "stress_change": change, "bend_change": bend / max(bend0, 1e-9) - 1, "volume_error": w["volume_error"], "sharp_corner": bool(change > 0.15)},
-               "parts": {a: {"factor": x["factor"][1], "bend_mm": x["bend_mm"], "at": x["at"]} for a, x in r.items()}, "contact": info["contacts"], "contact_settled": info["settled"], "print_direction": turns(w, v.parts[k])}
+               "mesh": {"sizes_mm": [coarse["h"], w["h"]] if two else [w["h"]], "stress_change": change, "bend_change": bend / max(bend0, 1e-9) - 1 if two else None, "volume_error": w["volume_error"], "sharp_corner": bool(change > 0.15) if two else None},
+               "parts": {a: {"factor": x["factor"][1], "bend_mm": x["bend_mm"], "move_mm": x["move_mm"], "at": x["at"]} for a, x in r.items()}, "contact": info["contacts"], "contact_settled": info["settled"], "print_direction": turns(w, v.parts[k])}
         if fly:
             row["status"], row["why"] = "unknown", "a part is not held: it slides or swings free. Declare supports or a mate."
         else:

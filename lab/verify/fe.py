@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
 
 os.environ.setdefault("PYPARDISO_MKL_RT", str(next(f for f in files("mkl") if "mkl_rt" in f.name).locate().resolve()))
 import pypardiso  # noqa: E402
@@ -114,6 +115,7 @@ def stuff(field, bounds, h, warp=0.28):
     T[vol < 0] = T[vol < 0][:, [1, 0, 2, 3]]
     T = T[abs(vol) > 2e-4 * h**3]
     P, T = caps(P, T, field, h)
+    T = T[whole(P, T)]
     u, inv = np.unique(T, return_inverse=True)
     return P[u], inv.reshape(-1, 4)
 
@@ -139,11 +141,11 @@ def wild_job(job):
 
 
 def wild_plan(part, edge, wall, threads=4):
-    m = part.solid.simplify(min(0.03 * wall, 0.12)).to_mesh()
+    m = part.solid.simplify(min(0.05 * wall, 0.25)).to_mesh()
     V, F = np.asarray(m.vert_properties[:, :3], float), np.asarray(m.tri_verts, int)
     size = np.linalg.norm(np.ptp(V, axis=0))
-    key = hashlib.sha256(V.tobytes() + F.tobytes() + np.array([edge, wall, 3]).tobytes()).hexdigest()[:24]
-    return CACHE / f"{key}.npz", V, F, min(edge / size, 0.2), min(0.04 * wall, 0.2) / size, threads
+    key = hashlib.sha256(V.tobytes() + F.tobytes() + np.array([edge, wall, 4]).tobytes()).hexdigest()[:24]
+    return CACHE / f"{key}.npz", V, F, min(edge / size, 0.2), min(0.06 * wall, 0.3) / size, threads
 
 
 def wild(part, edge, wall):
@@ -174,6 +176,19 @@ def wild_ahead(jobs):
             if p.returncode:
                 raise RuntimeError("fTetWild could not mesh a part")
         time.sleep(0.05)
+
+
+def whole(P, T):
+    """Elements of the pieces that hang together by faces. Crumbs under 1% of the volume would float free."""
+    f = np.sort(T[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), 1)
+    key = (f[:, 0] * len(P) + f[:, 1]) * len(P) + f[:, 2]
+    order = np.argsort(key, kind="stable")
+    same = np.flatnonzero(key[order][1:] == key[order][:-1])
+    a, b = order[same] // 4, order[same + 1] // 4
+    lab = connected_components(sp.coo_matrix((np.ones(len(a)), (a, b)), (len(T),) * 2), directed=False)[1]
+    x = P[T]
+    size = np.bincount(lab, abs(np.linalg.det(x[:, 1:] - x[:, :1])))
+    return size[lab] > 0.01 * size.sum()
 
 
 def skin(T):

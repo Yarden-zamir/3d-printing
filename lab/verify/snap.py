@@ -150,7 +150,7 @@ def ride(a, b, d, s, mu, points, back=False):
             for (p, cone), k in zip(points, (1, -1), strict=True):
                 if not len(p):
                     continue
-                me, other = side[k], side[-k]
+                other = side[-k]
                 q = p + k * x * d + give(k, own[k])  # where the point is now, seen by the other part at rest
                 W2 = None if other.rigid else spread_to(other, q)
                 u2 = give(-k, W2)

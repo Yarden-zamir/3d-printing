@@ -1,5 +1,7 @@
 """Printed parts as elastic bodies: infill, layers, contact between parts, large deformation, and the safety factor."""
 
+import os
+
 import numpy as np
 import scipy.sparse as sp
 from scipy.spatial import cKDTree
@@ -7,7 +9,7 @@ from scipy.spatial import cKDTree
 import fe
 from common import BOOK, LAYER, LINE, WALLS
 
-DEBUG = False
+DEBUG = bool(os.environ.get("BENCH_DEBUG"))
 SKIN = WALLS * LINE
 ROOF = 4 * LAYER
 
@@ -237,7 +239,7 @@ class Scene:
         gap = np.maximum(gap, 0)  # an intended press is handled by the snap check
         area = np.concatenate([b[2] for _, b in built])
         tie = np.concatenate([c.tied(b[3]) for c, b in built])
-        kp = 30 * E / h * area
+        kp = 5 * E / h * area  # 1 MPa of pressure pushes the faces less than 1% of a cell into each other
         g0 = np.where(tie, 0, gap)
         # The energy of springs that only push is convex. Newton with an exact line search therefore always goes down.
         A0, G = K0[free][:, free], G[:, free]
@@ -251,17 +253,18 @@ class Scene:
             r = b - A0 @ u - G.T @ press
             Gn = sp.diags(np.sqrt(kp * on)) @ G
             A = lambda x, Gn=Gn: A0 @ x + Gn.T @ (Gn @ x)
-            if step and np.linalg.norm(r) < 1e-6 * max(np.linalg.norm(b), np.linalg.norm(G.T @ press)):
+            if step and np.linalg.norm(r) < 1e-4 * max(np.linalg.norm(b), np.linalg.norm(G.T @ press)):
                 settled = True
                 break
             d = None
-            if S is not None:  # the set changed at some places only: the old factors still steer well
+            moved = (on != made).sum() if S is not None else 0
+            if S is not None and moved < 0.04 * made.sum() + 10:  # the set changed at few places: the old factors still steer well
                 d, its = conjugate(A, r, S)
                 solves += its
             if d is None:
                 if S is not None:
                     S.free()
-                S = fe.Solver((A0 + Gn.T @ Gn).tocsr())
+                S, made = fe.Solver((A0 + Gn.T @ Gn).tocsr()), on
                 d = S(r)
                 solves += 1
             Gd, dKd, slope0 = G @ d, d @ (A0 @ d), (b - A0 @ u) @ d
@@ -273,6 +276,12 @@ class Scene:
                 t = (lo + hi) / 2
                 lo, hi = (t, hi) if slope(t) < 0 else (lo, t)
             u = u + hi * d
+            left = hi * (r @ d) / max(b @ u, 1e-12)  # energy won by this step
+            if DEBUG:
+                print("step", step, "left %.1e" % left, "changed", int(moved), "of", int(on.sum()), "u", abs(u).max(), flush=True)
+            if step and left < 1e-4:
+                settled = True
+                break
         S.free()
         full = np.zeros(self.size)
         full[free] = u
