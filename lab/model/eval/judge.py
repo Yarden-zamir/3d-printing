@@ -10,9 +10,9 @@ from scipy.spatial import ConvexHull
 
 COMMON = "export closed declaration envelope contacts fit history".split()
 SPEC = {
-    "case": "cushion restraint retention release strain access",
-    "gauge": "shaft capture reach sweep spring stop",
-    "stand": "support span interlock mass stiffness tipping passage",
+    "case": "cushion shell restraint retention release strain access",
+    "gauge": "shaft capture reach strength sweep spring stop",
+    "stand": "support span interlock piers mass stiffness tipping passage",
     "pet": "socket margin turn silhouette cheeks crown",
 }
 AXES = [(s, 0, 0) for s in (-1, 1)] + [(0, s, 0) for s in (-1, 1)]
@@ -46,14 +46,24 @@ def overlap(a, b):
     return max(0.0, (a ^ b).volume())
 
 
-def clash(a, b, allowed=0):
+def clash(a, b, allowed=0, compliant=False):
     # Planar squeeze allowance applies per connected patch, never to broad intersections.
     cut = a ^ b
     if cut.volume() < 1e-4:
         return False
-    return any(
-        p.volume() > 1e-4 and min(span(p)) > allowed + 1e-5 for p in cut.decompose()
-    )
+    for p in cut.decompose():
+        if p.volume() <= 1e-4 or min(span(p)) <= allowed + 1e-5:
+            continue
+        # For a closed, thin interference ring 2V/A approximates radial thickness.
+        # Restrict this exception to declared TPU seating, never rigid running fits.
+        if (
+            compliant
+            and allowed
+            and 2 * p.volume() / max(p.surface_area(), 1e-9) <= allowed
+        ):
+            continue
+        return True
+    return False
 
 
 def hits(m, p, q, axis):
@@ -79,10 +89,13 @@ def fixed(m, other, dist=1.5):
     return all(overlap(m.translate(np.multiply(d, dist)), other) > 0.1 for d in AXES)
 
 
-def pad_contact(pad, w, d):
+def pad_contact(pad, w, d, top):
     heights = [zline(pad, x, y) for x, y in product((-w, 0, w), (-d, 0, d))]
     return (
-        all(h and h[-1] - h[-2] >= 1.2 for h in heights)
+        all(
+            len(h) >= 2 and h[-1] - h[-2] >= 1.199 and abs(h[-1] - top) <= 0.15
+            for h in heights
+        )
         and max(h[-1] for h in heights) - min(h[-1] for h in heights) < 0.25
     )
 
@@ -94,14 +107,20 @@ def delta(a, b):
 def check_case(p, d, stage, old, c, v):
     tray, lid, pad = (p[k] for k in ROLES["case"])
     w = 42 if stage else 36
-    c["cushion"] = (
-        pad_contact(pad, w / 2 - 2, 9)
-        and pad.min_gap(tray, 1) < 0.16
-        and abs(pad.bounding_box()[5] - 5) <= 0.15
+    c["cushion"] = pad_contact(pad, w / 2 - 2, 9, 5) and pad.min_gap(tray, 1) < 0.16
+    shell = tray + lid
+    sections = [zline(shell, x, y) for x, y in product((-w / 3, 0, w / 3), (-6, 0, 6))]
+    c["shell"] = all(
+        len(h) >= 4
+        and h[1] - h[0] >= 1.19
+        and h[-1] - h[-2] >= 1.19
+        and h[1] < 5.15
+        and h[-2] > 14.85
+        for h in sections
     )
     module = box(w - 0.1, 21.9, 9.9, z=5)
     c["restraint"] = (
-        fixed(module, tray, 2.5)
+        fixed(module, shell + pad, 2.5)
         and fixed(pad, tray)
         and overlap(module.translate((0, 0, 3)), lid) > 0.5
     )
@@ -109,21 +128,37 @@ def check_case(p, d, stage, old, c, v):
         max(overlap(tray, lid.translate((0, 0, k / 2))) for k in range(1, 17)) > 1
     )
     tunnel = box(8.3, 18, 4.3, 0, -20, 6.85)
-    c["access"] = not clash(tunnel, tray) if stage == 2 else overlap(tunnel, tray) > 20
+    c["access"] = (
+        not clash(tunnel, shell + pad) if stage == 2 else overlap(tunnel, shell) > 20
+    )
     root, tip, bend = d["release"]
     if not (0 < tip < root <= 24 and 0 < bend <= 2):
         return
-    # Prescribed cantilever displacement, not an elastic solve. Probe actual X section.
+    # Bound free length by the actual lid underside. An inflated declared root
+    # must never reduce the strain estimate.
+    ceiling = [h[0] for x in (-w / 3, 0, w / 3) if (h := zline(lid, x, 0))]
+    if not ceiling:
+        return
+    root = min(root, float(np.median(ceiling)))
+    if root <= tip:
+        return
+    v["root_z_mm"] = root
     strips = []
-    for s in (-1, 1):
-        ray = hits(lid, (0, 0, (root + tip) / 2), (40 * s, 0, (root + tip) / 2), 0)
-        if len(ray) >= 2:
-            strips.append(abs(ray[-1] - ray[-2]))
-    if strips:
-        v["clip_t_mm"] = min(strips)
-        v["strain_pct"] = 150 * max(strips) * bend / (root - tip) ** 2
-        c["strain"] = min(strips) >= 1.05 and v["strain_pct"] <= 2.5
     wall = tray.bounding_box()[3]
+    for s in (-1, 1):
+        for y in np.arange(-7.875, 8, 0.25):
+            ray = hits(lid, (0, y, (root + tip) / 2), (40 * s, y, (root + tip) / 2), 0)
+            if len(ray) >= 2 and abs(ray[-1]) > wall + 0.1:
+                strips.append(abs(ray[-1] - ray[-2]))
+    if strips:
+        v["clip_t_mm"] = float(np.quantile(strips, 0.25))
+        v["clip_axial_mpa"] = 10 / (sum(strips) * 0.25)
+        v["strain_pct"] = 150 * max(strips) * bend / (root - tip) ** 2
+        c["strain"] = (
+            v["clip_t_mm"] >= 1.05
+            and v["strain_pct"] <= 2.5
+            and v["clip_axial_mpa"] <= 12
+        )
     refined = lid.refine_to_length(1.8)
 
     def warp(points):
@@ -157,7 +192,7 @@ def check_case(p, d, stage, old, c, v):
         else:
             c["history"] = (
                 abs(tray.bounding_box()[5] - old["tray"].bounding_box()[5]) < 0.15
-                and abs(pad.bounding_box()[5] - old["bumper"].bounding_box()[5]) < 0.15
+                and abs(zline(pad, 0, 0)[-1] - zline(old["bumper"], 0, 0)[-1]) < 0.15
             )
 
 
@@ -183,7 +218,7 @@ def check_gauge(p, d, stage, old, c, v):
         v.update(radial_gap_mm=min(gaps), ligament_mm=min(section))
     bolt = fixture("gauge", stage, 0.1)
     c["capture"] = all(
-        overlap(m.translate((0, 0, 14 - m.bounding_box()[5] + 0.8)), bolt) > 1
+        any(overlap(m.translate((0, 0, z)), rod(12, 2, 14)) > 1 for z in range(1, 16))
         for m in (arm, dial)
     )
     c["reach"] = bool(zline(arm, 30, 0)) and bool(zline(dial, -25, 0))
@@ -211,11 +246,15 @@ def check_gauge(p, d, stage, old, c, v):
         stage != 2 or any(clash(arm.rotate((0, 0, -i)), base) for i in range(39, 46))
     )
     # Force transverse to arm at x=30. Bending proxy through measured root section.
-    v["arm_I_mm4"] = inertia(arm, 10, 1)
+    sections = [(x, inertia(arm, x, 1)) for x in (9, 12, 15, 21, 25, 28)]
+    v["arm_I_mm4"] = min(i for x, i in sections)
+    c["strength"] = False
     if v["arm_I_mm4"] > 0:
-        v["bending_mpa"] = (
-            100 * max(abs(arm.bounding_box()[i]) for i in [1, 4]) / v["arm_I_mm4"]
+        v["bending_mpa"] = max(
+            5 * (30 - x) * max(abs(arm.bounding_box()[j]) for j in (1, 4)) / i
+            for x, i in sections
         )
+        c["strength"] = v["bending_mpa"] <= 15 and v["arm_I_mm4"] >= 1.0
     if old:
         if stage == 2:
             v["damage_mm3"] = sum(
@@ -246,13 +285,19 @@ def inertia(m, x, axis):
 def check_stand(p, d, stage, old, c, v):
     west, east, deck, pad = (p[k] for k in ROLES["stand"])
     w = 60 if stage else 46
-    c["support"] = (
-        pad_contact(pad, w / 2 - 1, 11)
-        and abs(pad.bounding_box()[5] - 36) <= 0.15
-        and pad.min_gap(deck, 1) < 0.16
-    )
+    c["support"] = pad_contact(pad, w / 2 - 1, 11, 36) and pad.min_gap(deck, 1) < 0.16
     c["interlock"] = fixed(pad, deck) and all(
         fixed(foot, deck) for foot in (west, east)
+    )
+    # Also require the keys to remain engaged after 0.6 mm lift. Tiny nubs
+    # resist a purely horizontal move yet offer no useful depth.
+    c["interlock"] &= fixed(pad.translate((0, 0, 0.6)), deck) and all(
+        fixed(foot, deck.translate((0, 0, 0.6))) for foot in (west, east)
+    )
+    sections = [f.slice(z) for f in (west, east) for z in (3.5, 8.5, 15.5, 21.5)]
+    v["pier_min_area_mm2"] = min(s.area() for s in sections)
+    c["piers"] = v["pier_min_area_mm2"] >= 35 and all(
+        not s.offset(-0.74).is_empty() for s in sections
     )
     c["span"] = all(not clash(box(46, 80, 22), a) for a in p.values()) and all(
         foot.min_gap(deck, 1) < 0.16 for foot in (west, east)
@@ -287,7 +332,7 @@ def check_stand(p, d, stage, old, c, v):
 def check_pet(p, d, stage, old, c, v):
     m = p["head"]
     diameter = 8 + bool(stage)
-    samples = [radial(m, z) for z in (3.3, 5.1, 7.3, 9.8)]
+    samples = [radial(m, z) for z in (4.5, 5.1, 7.3, 9.8)]
     c["socket"] = c["margin"] = False
     if all(s is not None for s in samples) and len(zline(m, 0, 0)) >= 2:
         rays = np.concatenate(samples)
@@ -310,7 +355,7 @@ def check_pet(p, d, stage, old, c, v):
         span(m)[0] >= 28 and span(m)[2] >= 22 and abs(m.bounding_box()[2] - 3) <= 0.15
     )
     c["crown"] = stage < 2 or (
-        all(overlap(m, box(10, 32, 2, x, 0, 38)) > 2 for x in (-10, 10))
+        all(overlap(m, box(10, 32, 2, x, 0, 38)) >= 12 for x in (-10, 10))
         and overlap(m, box(6, 40, 5, 0, 0, 37)) < 0.1
     )
 
@@ -320,14 +365,16 @@ def check_pet(p, d, stage, old, c, v):
             for x, z in product(range(6, 14), range(10, 18))
         ]
 
-    c["cheeks"] = all(min(cheek(m, s)) <= -13 for s in (-1, 1))
+    c["cheeks"] = all(sum(y <= -13 for y in cheek(m, s)) >= 9 for s in (-1, 1))
     if old:
         pre = old["head"]
         region = box(70, 70, 60) - rod(13, 14) if stage == 1 else rod(13, 11)
         v["damage_mm3"] = delta(pre ^ region, m ^ region)
         c["history"] = v["damage_mm3"] < 1
         if stage == 2:
-            changes = [max(np.array(cheek(pre, s)) - cheek(m, s)) for s in (-1, 1)]
+            changes = [
+                np.sort(np.array(cheek(pre, s)) - cheek(m, s))[-5] for s in (-1, 1)
+            ]
             v["cheek_advance_mm"] = min(changes)
             c["cheeks"] &= all(1.35 <= n <= 4.15 for n in changes)
 
@@ -388,6 +435,7 @@ def score(obj, stage, meshes, d, previous=None):
         c["closed"] = False
         err.append(str(e))
         p = {}
+    old = None
     if p:
         try:
             mx, my, mz = LIMIT[obj]
@@ -405,7 +453,12 @@ def score(obj, stage, meshes, d, previous=None):
             )
             contacts = {frozenset((a, b)) for a, b, gap in d.get("mates", [])}
             c["contacts"] = all(
-                not clash(p[a], p[b], 0.25 if frozenset((a, b)) in contacts else 0)
+                not clash(
+                    p[a],
+                    p[b],
+                    0.25 if frozenset((a, b)) in contacts else 0,
+                    a in SOFT or b in SOFT,
+                )
                 for a, b in combinations(p, 2)
             )
             c["fit"] = all(
@@ -443,7 +496,29 @@ def score(obj, stage, meshes, d, previous=None):
         ) as e:
             err.append(str(e))
     checks = {k: None if c[k] is None else bool(c[k]) for k in keys}
+    edit = None
+    if stage:
+        required = {
+            "case": [["fit", "cushion"], ["access"]],
+            "stand": [["support"], ["passage"]],
+            "gauge": [["shaft"], ["sweep", "stop"]],
+            "pet": [["socket"], ["cheeks", "crown"]],
+        }[obj][stage - 1]
+        changed = None
+        if p and previous and old:
+            changed = any(delta(p[k], old[k]) > 0.01 for k in p)
+        credit = (
+            sum(checks[k] is True for k in required) / len(required) if changed else 0
+        )
+        edit = dict(
+            required=required,
+            geometry_changed=bool(changed) if changed is not None else None,
+            changed_fraction=credit,
+            preserved=checks["history"],
+            fraction=(credit + int(checks["history"] is True)) / 2,
+        )
     return dict(
+        edit=edit,
         checks=checks,
         measurements={k: round(float(z), 5) for k, z in v.items()},
         errors=err,

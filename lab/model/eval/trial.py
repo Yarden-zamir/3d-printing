@@ -75,7 +75,10 @@ def main(action, *args):
         shutil.copyfile("notes.md", dst / "notes.md")
         if stage == 0:
             # No later requests are placed in the contestant directory before freeze.
-            for p in (ROOT / "next" / config["object"]).iterdir():
+            later = Path(
+                (ROOT / (Path.cwd().name + ".link")).read_text(encoding="utf8")
+            )
+            for p in later.iterdir():
                 shutil.copyfile(p, p.name)
             print(Path("brief.md").read_text(encoding="utf8"))
         else:

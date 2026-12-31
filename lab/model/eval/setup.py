@@ -62,11 +62,6 @@ def prepare(root):
         check=True,
     )
     subprocess.run(["uv", "sync", "--locked"], cwd=root, check=True)
-    for obj in ROLES:
-        dst = root / "next" / obj
-        dst.mkdir(parents=True, exist_ok=True)
-        supply(dst, obj, 1)
-        (dst / "brief.md").write_text(prompt(obj, 1), encoding="utf8")
 
 
 def new(root, arm, obj, previous=None):
@@ -90,6 +85,11 @@ def new(root, arm, obj, previous=None):
         attempt = next(r for r in reversed(events) if r["action"] == "build")
         for path in (config["src"], "manifest.json"):
             shutil.copyfile(prev / attempt["folder"] / path, dest / path)
+    else:
+        later = Path(tempfile.mkdtemp(prefix="sealed-edit-"))
+        supply(later, obj, 1)
+        (later / "brief.md").write_text(prompt(obj, 1), encoding="utf8")
+        (root / (dest.name + ".link")).write_text(str(later), encoding="utf8")
     (dest / "entry.json").write_text(json.dumps(config))
     (dest / "go.py").write_text(
         f"import runpy,sys\nsys.path.insert(0,{str(root)!r})\nrunpy.run_module('trial',run_name='__main__')\n"
@@ -118,7 +118,7 @@ def intake(root):
             data = prompt(obj, stage).encode()
             (dst / "prompt.md").write_bytes(data)
             sheet = dict.fromkeys(
-                "date app_version model plan settings reply questions iterations elapsed_s formats hashes units clicks".split()
+                "date app_version model plan settings attached_fixtures reply questions iterations elapsed_s formats hashes units clicks".split()
             )
             sheet["prompt_sha256"] = hashlib.sha256(data).hexdigest()
             with (dst / "record.json").open("x") as f:

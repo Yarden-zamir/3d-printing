@@ -105,6 +105,7 @@ def records(*dirs):
                 folder=str(dst),
                 frozen=True,
                 source_bytes=src.stat().st_size,
+                source_lines=len(lines),
                 changed_lines=changed,
                 builds=len(builds),
                 wall_s=rows[-1]["end"] - rows[0]["start"],
