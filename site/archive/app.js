@@ -7,6 +7,7 @@ import { bindSpins, modelInspector, spinColor } from './orbit.js';
 import { choiceMarkup, setupChoice, closeChoices } from './choices.js';
 import { parseModelLink, renderModelLink } from './request-input.js';
 import { attachFiles, attachmentMarkup, attachedList } from './files.js';
+import { labLoad, labNow, labPictures, labMerge, labDate, labNowStrip, labTabs, labDetails, labCompare, labWaste, labFailures } from './lab.js';
 
 const offline = location.protocol === 'file:';
 
@@ -34,6 +35,10 @@ const main = $('main'),
   light = $('#lightbox');
 let catalog, prints, models, cards, sources, byId, topics, requestChoices, materials;
 let activeViewer;
+// Facts from the workshop PC, and the owner's part of the pages once a controller is signed in.
+let lab = { rows: [], foresight: null };
+let now = null;
+let desk = null;
 let active = 'home',
   label = 'Overview',
   revision = 0,
@@ -55,7 +60,7 @@ const printResult = (p) =>
     ? '<span class="badge">Mixed plate</span>'
     : badge(result(Object.values(p.outcomes)));
 const discussion = (topic = active, caption = 'Comments') =>
-  `<button class="btn alt comments" data-topic="${topic}">${icon('chat')}${caption}</button>`;
+  !topics.includes(topic) ? '' : `<button class="btn alt comments" data-topic="${topic}">${icon('chat')}${caption}</button>`;
 const permalink = '<button class="text-link" data-copy>Copy link</button>';
 const findPrint = (id) => prints.find((p) => p.id === id);
 const back = (url, copy) => `<a href="#${url}" class="back">${icon('back', 17)}${copy}</a>`;
@@ -169,8 +174,8 @@ function logCard(p) {
     photo = m?.poster || m?.file,
     film = timelapse(p);
   return `<article class="log">
-    <a href="#print/${p.id}" class="photo${!m ? ' render' : m.id === 'illustration' ? ' illustration' : ''}" aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}${m?.by ? `<span class="picture-label">Photo by ${esc(m.by)}</span>` : ''}</a>
-    <div><div class="meta">${printResult(p)} ${fullDate(p.date)}</div>
+    <a href="#print/${p.id}" class="photo${!m ? ' render' : m.id === 'illustration' ? ' illustration' : ''}" ${p.lab?.pictures?.length && !photo ? ` data-lab-picture="${esc(p.id)}"` : ''} aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}${m?.by ? `<span class="picture-label">Photo by ${esc(m.by)}</span>` : ''}</a>
+    <div><div class="meta">${printResult(p)} ${labDate(p.date)}</div>
     <h3><a href="#print/${p.id}">${esc(p.title)}</a></h3><p>${esc(p.summary)}</p>
     <div class="record-links"><a class="text-link" href="#print/${p.id}">View print ${icon('arrow')}</a>
       ${film ? `<a class="text-link" href="#print/${p.id}/${film.id}">${icon('film', 14)}Timelapse</a>` : ''}
@@ -182,7 +187,7 @@ function overview() {
   active = 'home';
   const selection = cards.slice(0, 10);
   main.innerHTML =
-    hero() +
+    nowBox() + hero() +
     `<section class="block home-prints"><div class="heading"><h2>Latest prints</h2><a href="#prints" class="text-link">All ${prints.length} prints ${icon('arrow')}</a></div>
     <div class="logs">${prints.slice(0, 4).map(logCard).join('')}</div></section>
     <section class="block home-catalog">
@@ -366,10 +371,51 @@ function list() {
     };
   update();
 }
+const nowBox = () => `<div data-now>${labNowStrip(now)}</div>`;
+function factsPage(name, markup) {
+  if (!lab.rows.length || (name === 'Failure test' && !lab.foresight)) return missing();
+  title(name);
+  active = null;
+  main.innerHTML = markup;
+}
+// Pictures that Yarden published from the workshop. They load when their print is on the page.
+async function fillPictures() {
+  for (const spot of main.querySelectorAll('[data-lab-picture]')) {
+    const id = spot.dataset.labPicture;
+    const list = await labPictures(id).catch(() => []);
+    if (!spot.isConnected || !list.length) continue;
+    const alt = 'Our print, ' + findPrint(id)?.title;
+    const image = (x) => {
+      const img = new Image(x.width, x.height);
+      img.src = x.data;
+      img.alt = alt;
+      return img;
+    };
+    if (spot.matches('figure')) {
+      spot.classList.remove('render');
+      const show = (x) => spot.replaceChildren(image(x));
+      show(list[0]);
+      if (list.length > 1)
+        $('.gallery').replaceChildren(
+          ...list.map((x, i) => {
+            const b = document.createElement('button');
+            b.setAttribute('aria-label', 'Picture ' + (i + 1));
+            b.append(image(x));
+            b.onclick = () => show(x);
+            return b;
+          }),
+        );
+    } else {
+      spot.classList.remove('render');
+      spot.replaceChildren(image(list[0]));
+    }
+  }
+}
 function historyPage() {
   title('Print history');
   active = 'prints';
   main.innerHTML = `<section class="block page"><div class="heading"><h1>Print history <sup>${prints.length}</sup></h1>${discussion()}</div>
+  ${labTabs('prints', lab)}${nowBox()}
   <p class="lead">Every recorded attempt, including the ones that taught us what to change.</p>
   ${totals()}
   <div class="logs">${prints.map(logCard).join('')}</div></section>`;
@@ -507,7 +553,7 @@ function printPage(p, id) {
   main.innerHTML =
     back('prints', 'Print history') +
     `<section class="detail print-detail">
-    <div><figure class="feature${!media ? ' render' : media.id === 'illustration' ? ' illustration' : ''}">${
+    <div><figure${!media && p.lab?.pictures?.length ? ` data-lab-picture="${esc(p.id)}"` : ''} class="feature${!media ? ' render' : media.id === 'illustration' ? ' illustration' : ''}">${
       !media
         ? art(byId.get(entries[0][0]))
         : media.file.endsWith('.mp4')
@@ -523,8 +569,8 @@ function printPage(p, id) {
       )
       .join('')}</div>
     ${media ? `<p class="sub caption-note">${esc(media.caption)}</p><button class="text-link" data-topic="media-${p.id}-${media.id}">${icon('chat', 16)}Discuss this ${media.poster ? 'video' : 'image'}</button>` : ''}</div>
-    <div class="copy"><div class="meta">${printResult(p)}<span>${fullDate(p.date)}</span></div>
-    <h1>${esc(p.title)}</h1><p class="lead">${esc(p.story)}</p>
+    <div class="copy"><div class="meta">${printResult(p)}<span>${labDate(p.date)}</span></div>
+    <h1>${esc(p.title)}</h1><p class="lead">${esc(p.story || p.summary)}</p>
     ${terms([
       ['Printer', p.printer],
       ['Material', p.material],
@@ -551,6 +597,7 @@ function printPage(p, id) {
       .join('')}
     <div class="actions">${discussion('print-' + p.id, 'Discuss this print')}${permalink}</div>
     </div></section>
+    ${labDetails(p, lab)}<div data-desk="${esc(p.id)}"></div>
     ${again.length ? `<section class="block"><div class="heading"><h2>More prints of this design</h2></div><div class="logs">${again.map(logCard).join('')}</div></section>` : ''}
     <div class="steps" role="navigation" aria-label="More prints">${step(prints[place - 1], 'Newer print')}${step(prints[place + 1], 'Older print')}</div>`;
   if ($('.image-open')) $('.image-open').onclick = () => zoom(media.file, media.caption);
@@ -918,6 +965,19 @@ function router() {
     case 'print':
       printPage(findPrint(id), media);
       break;
+    case 'compare':
+      factsPage('Compare prints', lab.rows.length && labCompare(prints, lab, (id || '').split('+').filter(Boolean)));
+      break;
+    case 'waste':
+      factsPage('Waste', lab.rows.length && labWaste(prints, lab));
+      break;
+    case 'failures':
+      factsPage('Failure test', lab.foresight && labFailures(prints, lab));
+      break;
+    case 'desk':
+      if (desk) desk.page();
+      else missing();
+      break;
     case 'requests':
       requests(id, '', media);
       break;
@@ -925,15 +985,46 @@ function router() {
       missing();
   }
   bindSpins(main, byId);
+  if (!offline) fillPictures();
+  desk?.paint();
   for (const link of document.querySelectorAll('nav a,.request')) {
     const key = link.hash.slice(1);
     if ([key, key.slice(0, -1)].includes(view)) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  $('#discuss').hidden = !active;
+  $('#discuss').hidden = !topics.includes(active);
   window.scrollTo(0, (returning && listScroll[view]) || 0);
   returning = false;
   main.focus({ preventScroll: true });
+}
+// A visitor's page never mentions the owner's part. It loads only for a signed-in controller.
+async function findDesk() {
+  const me = await fetch('/_kitshn/me').then((r) => r.json());
+  if (!me.canControl || desk) return;
+  const { openDesk } = await import('./desk.js');
+  desk = openDesk({ kit: await session(), me, main, router, title, find: findPrint, facts: () => lab, refresh: refreshFacts, closed: () => (desk = null) });
+  await desk.ready;
+  if (location.hash.startsWith('#desk')) router();
+  else desk?.paint();
+}
+function useFacts(rows) {
+  lab = { rows, foresight: rows.find((r) => r.type === 'foresight') || null };
+  prints = labMerge(catalog.prints, rows);
+}
+async function refreshFacts() {
+  const rows = await labLoad().catch(() => null);
+  if (!rows || JSON.stringify(rows) === JSON.stringify(lab.rows)) return;
+  useFacts(rows);
+  if (/^#(prints?|compare|waste|failures|home)?(\/|$)/.test(location.hash || '#home')) {
+    const at = scrollY;
+    router();
+    scrollTo(0, at);
+  }
+}
+async function pollNow() {
+  if (document.hidden) return;
+  now = await labNow().catch(() => now);
+  for (const box of main.querySelectorAll('[data-now]')) box.innerHTML = labNowStrip(now);
 }
 function resume(key) {
   let hash = key;
@@ -944,6 +1035,8 @@ function resume(key) {
   history.replaceState(null, '', (offline ? '' : '/') + '#' + hash);
 }
 try {
+  // The archive never waits long for the facts. If they are late, the page adds them when they arrive.
+  const facts = offline ? Promise.resolve([]) : Promise.all([labLoad(), labNow().then((x) => (now = x))]).then(([rows]) => rows).catch(() => []);
   catalog = await fetch('/catalog.json').then((r) => r.json());
   ({ prints, sources, models } = catalog);
   materials = indexFilaments(catalog.filaments);
@@ -977,6 +1070,8 @@ try {
       design,
     });
   }
+  const early = await Promise.race([facts, new Promise((r) => setTimeout(r, 350, null))]);
+  if (early) useFacts(early);
   const key = new URLSearchParams(location.search).get('discuss');
   if (topics.includes(key)) resume(key);
   router();
@@ -988,7 +1083,16 @@ try {
       else router();
     }
   });
-  document.addEventListener('visibilitychange', () => recheckAccess?.());
+  document.addEventListener('visibilitychange', () => {
+    recheckAccess?.();
+    if (!offline) pollNow();
+  });
+  if (!offline) {
+    if (!early) facts.then(() => refreshFacts());
+    setInterval(pollNow, 60000);
+    setInterval(() => document.hidden || refreshFacts(), 300000);
+    findDesk().catch(() => {});
+  }
   $('.skip').onclick = (e) => {
     e.preventDefault();
     main.focus();

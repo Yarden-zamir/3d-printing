@@ -17,7 +17,7 @@ import { PATHS } from './gcode.mjs';
 import { Refused, rebuild } from './rebuild.mjs';
 import * as reports from './reports.mjs';
 import * as foresight from './foresight.mjs';
-import { SCENES, fromPrinter, readLive, simulate } from './live.mjs';
+import { SCENES, liveOf, simulate } from './live.mjs';
 
 const here = import.meta.dirname, repo = resolve(here, '../..');
 const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self'; font-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -70,21 +70,7 @@ export async function start({ port = 4860, simulated = null, home, hosts = (proc
   if (simulated && !SCENES.includes(simulated)) throw Error(`Choose a scene: ${SCENES.join(', ')}`);
   const store = openStore(home), assets = await bundle(), pack = packer(store.home), listeners = new Set();
   const fake = simulated ? simulate(simulated) : null;
-  const printer = await data.optional('printer/index.mjs');
-  // Codes that the printer reports now, each with its explanation from the official list. The lookup is cached and may fail.
-  const meanings = new Map();
-  const meaning = code => { if (!meanings.has(code)) { meanings.set(code, null); Promise.resolve(printer.explain?.(store, code)).then(m => meanings.set(code, m ?? {}), () => meanings.set(code, {})); } return meanings.get(code) ?? {}; };
-  const heard = () => {
-    const s = printer.status(store), job = s?.job && store.get('SELECT * FROM jobs WHERE id=?', s.job), shot = store.get("SELECT id,sha,at FROM files WHERE role='photo' AND name LIKE 'live-%' ORDER BY at DESC,id DESC LIMIT 1");
-    const known = store.all("SELECT code,message,at,data FROM events WHERE kind='problem' AND code IS NOT NULL ORDER BY julianday(at) DESC,id DESC LIMIT 60");
-    const problems = (Array.isArray(s?.codes) ? s.codes : []).map(code => { const m = meaning(code), e = known.find(e => e.code === code); return { severity: 'warning', code, message: m.cause ?? e?.message ?? `The printer reports ${code}`, action: m.fix ?? null, action_from: m.guidance ?? null, at: e?.at ?? null }; });
-    return { ...fromPrinter(s, { problems, startedAt: job?.started_at ?? null, cameraAt: shot?.at ?? null }), camera_file: shot ? { id: shot.id, sha: shot.sha } : null };
-  };
-  const live = () => {
-    if (fake) return fake();
-    if (typeof printer?.status === 'function') { try { return heard(); } catch (e) { return { link: 'never', reason: `The printer module failed: ${e.message}` }; } }
-    return readLive(store.home);
-  };
+  const live = fake ?? (await liveOf(store));
   const now = () => {
     const state = live(), last = store.get("SELECT * FROM jobs WHERE status IN ('finished','failed','cancelled') ORDER BY coalesce(ended_at,started_at) DESC LIMIT 1");
     const known = state.job && store.get('SELECT * FROM jobs WHERE id=? OR external=?', state.job, state.job);

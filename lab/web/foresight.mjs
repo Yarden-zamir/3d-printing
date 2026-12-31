@@ -32,7 +32,7 @@ export function foreseen(store, job) {
   return [...out.values()];
 }
 // A reported result wins. A defect in a print that the printer calls finished is neither a failure nor a clean finish.
-function result(store, j) {
+export function result(store, j) {
   const o = outcomeOf(store, j);
   return o.source === 'job status' && o.result === 'finished' && store.get("SELECT 1 AS n FROM events WHERE job=? AND kind='defect'", j.id) ? 'incident' : o.result;
 }
@@ -41,9 +41,10 @@ const count = rows => {
   const of = (outcome, alarm) => rows.filter(r => r.outcome === outcome && (alarm === undefined ? r.alarm !== null : r.alarm === alarm)).length;
   return { prints: rows.length, unclear: rows.filter(r => r.alarm === null).length, failed: of('failed'), caught: of('failed', true), finished: of('finished'), false_alarms: of('finished', true), other: rows.filter(r => r.alarm !== null && !['failed', 'finished'].includes(r.outcome)).length };
 };
-export function record(store) {
+// `keep` leaves out prints, so that no count tells of a hidden one.
+export function record(store, keep = () => true) {
   const rows = [];
-  for (const j of store.all("SELECT * FROM jobs WHERE slice IS NOT NULL AND status IN ('finished','failed') ORDER BY coalesce(started_at,ended_at,created_at) DESC"))
+  for (const j of store.all("SELECT * FROM jobs WHERE slice IS NOT NULL AND status IN ('finished','failed') ORDER BY coalesce(started_at,ended_at,created_at) DESC").filter(j => keep(j.id)))
     for (const p of foreseen(store, j)) rows.push({ job: j.id, title: j.title, ...p, failed: result(store, j) === 'failed', outcome: result(store, j), before: p.timing === 'before', started_at: j.started_at });
   const fair = rows.filter(r => r.before && r.p !== null), names = [...new Set(rows.filter(r => r.before).map(r => r.by))];
   return {
@@ -64,10 +65,10 @@ const cell = (v, method, basis) => {
     facts: Object.entries(v).filter(([k, x]) => !KNOWN.has(k) && ['string', 'number', 'boolean'].includes(typeof x)).map(([k, x]) => [k.replaceAll('_', ' '), typeof x === 'boolean' ? (x ? 'yes' : 'no') : String(x)]),
   };
 };
-export function benchmark(store) {
+export function benchmark(store, keep = () => true) {
   const r = newest(store, 'printer/carl', v => v.format === 'print-benchmark/1'), v = r?.value;
   if (!v) return null;
-  const said = object(v.methods), raw = list(v.cases).filter(c => c && typeof c === 'object'), ids = [...new Set([...Object.keys(said), ...raw.flatMap(c => Object.keys(object(c.results)))])];
+  const said = object(v.methods), raw = list(v.cases).filter(c => c && typeof c === 'object' && keep(c.job)), ids = [...new Set([...Object.keys(said), ...raw.flatMap(c => Object.keys(object(c.results)))])];
   const methods = ids.map(id => { const m = object(said[id]); return { id, title: text(m.title) ?? id, kind: text(m.kind), test: testOf(m.kind), commit: text(m.commit), evidence: text(m.evidence), summary: list(m.summary).map(String), limits: list(m.limits).map(String), notes: list(v.notes).filter(n => n?.about === id && text(n.text)).map(n => ({ at: text(n.at), text: text(n.text) })) }; });
   const cases = raw.map(c => {
     const job = text(c.job) && store.get('SELECT id,title,layers FROM jobs WHERE id=?', c.job), slice = text(c.slice) && store.get('SELECT id,file,layers FROM slices WHERE id=?', c.slice), t = object(c.truth), own = predictions(store, slice || null);

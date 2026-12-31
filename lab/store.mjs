@@ -78,11 +78,26 @@ CREATE TRIGGER IF NOT EXISTS predictions_fixed BEFORE UPDATE ON predictions BEGI
 CREATE TRIGGER IF NOT EXISTS predictions_once BEFORE INSERT ON predictions WHEN EXISTS (SELECT 1 FROM predictions WHERE id=NEW.id OR (slice=NEW.slice AND file=NEW.file AND code=NEW.code)) BEGIN SELECT RAISE(IGNORE); END;
 CREATE TRIGGER IF NOT EXISTS predictions_dated BEFORE INSERT ON predictions WHEN coalesce(abs(julianday(NEW.at)-julianday('now'))*86400>60, 1) BEGIN SELECT RAISE(ABORT, 'A prediction carries the time at which it is stored.'); END;
 CREATE TRIGGER IF NOT EXISTS predictions_kept BEFORE DELETE ON predictions BEGIN SELECT RAISE(ABORT, 'A prediction is never removed.'); END;
+-- Orders that Yarden gave on the public site. The row is written together with its effect, so an order works once, also after a restart.
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, subject TEXT NOT NULL, made_by TEXT, made_at TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('done','refused')), message TEXT NOT NULL, at TEXT NOT NULL
+) STRICT;
+-- A job or a design that must not appear on the public site.
+CREATE TABLE IF NOT EXISTS hidden (subject TEXT PRIMARY KEY, by TEXT NOT NULL, at TEXT NOT NULL) STRICT;
+-- What Yarden published: the words of a job, or one picture. The hash names exactly what was shown, so a later change is not public.
+CREATE TABLE IF NOT EXISTS published (
+  subject TEXT NOT NULL, item TEXT NOT NULL, sha TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (subject, item)
+) STRICT;
+CREATE TABLE IF NOT EXISTS questions (
+  id TEXT PRIMARY KEY, subject TEXT, text TEXT NOT NULL, options TEXT NOT NULL DEFAULT '[]', asked_by TEXT NOT NULL, at TEXT NOT NULL,
+  answer TEXT, answered_by TEXT, answered_at TEXT
+) STRICT;
 CREATE INDEX IF NOT EXISTS marks_subject ON marks(subject, kind);
 CREATE INDEX IF NOT EXISTS events_job ON events(job, at);
 CREATE INDEX IF NOT EXISTS files_subject ON files(subject);
 `;
-const JSONS = new Set(['meta', 'assembly', 'provenance', 'filaments', 'settings', 'strategy', 'data', 'detail']);
+const JSONS = new Set(['meta', 'assembly', 'provenance', 'filaments', 'settings', 'strategy', 'data', 'detail', 'options']);
 const KEYS = { designs: 'id', versions: 'id', slices: 'id', jobs: 'id', checks: 'id', spools: 'id', printer_state: 'id' };
 const now = () => new Date().toISOString();
 const decode = row => row && Object.fromEntries(Object.entries(row).map(([k, v]) => [k, JSONS.has(k) ? JSON.parse(v) : v]));
@@ -185,7 +200,8 @@ export function openStore(home = HOME()) {
   function mark(subject, { kind, value = null, note = null, by }) {
     if (!by?.trim()) throw Error('Say who decided this.');
     if (kind === 'verdict' && ![null, 'chosen', 'rejected'].includes(value)) throw Error(`Unknown verdict: ${value}`);
-    db.exec('BEGIN IMMEDIATE');
+    const own = !db.isTransaction;
+    if (own) db.exec('BEGIN IMMEDIATE');
     try {
       if (kind === 'verdict') {
         const v = get('SELECT * FROM versions WHERE id=?', subject);
@@ -194,16 +210,42 @@ export function openStore(home = HOME()) {
         if (value || ['chosen', 'rejected'].includes(v.status)) db.prepare('UPDATE versions SET status=? WHERE id=?').run(value ?? 'candidate', subject);
       }
       db.prepare('INSERT INTO marks (subject,kind,value,note,by,at) VALUES (?,?,?,?,?,?)').run(subject, kind, value, note, by, now());
+      if (own) db.exec('COMMIT');
+    } catch (e) { if (own) db.exec('ROLLBACK'); throw e; }
+    return marksOf(subject);
+  }
+  // One order, one effect. `effect` returns the words for Yarden, or throws an error with `refused: true`. Any other error leaves the order open.
+  function settle(order, effect) {
+    const known = () => get('SELECT * FROM orders WHERE id=?', order.id);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (known()) { db.exec('COMMIT'); return { ...known(), repeated: true }; }
+      let state = 'done', message;
+      db.exec('SAVEPOINT effect');
+      try { message = effect(); } catch (e) { if (!e.refused) throw e; db.exec('ROLLBACK TO effect'); state = 'refused'; message = e.message; }
+      db.prepare('INSERT INTO orders (id,kind,subject,made_by,made_at,state,message,at) VALUES (?,?,?,?,?,?,?,?)').run(order.id, order.kind, order.subject, order.by ?? null, order.at, state, message, now());
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
-    return marksOf(subject);
+    return { ...known(), repeated: false };
+  }
+  function hide(subject, on, by) {
+    if (on) db.prepare('INSERT OR IGNORE INTO hidden (subject,by,at) VALUES (?,?,?)').run(subject, by, now());
+    else db.prepare('DELETE FROM hidden WHERE subject=?').run(subject);
+  }
+  // A design hides all of its prints and plans.
+  const isHidden = (...subjects) => subjects.some(s => s && db.prepare('SELECT 1 FROM hidden WHERE subject=?').get(s) !== undefined);
+  function ask({ id = randomUUID(), subject = null, text, options = [], by }) {
+    if (!text?.trim() || !by?.trim()) throw Error('A question needs its text and who asks.');
+    if (!Array.isArray(options) || options.some(o => typeof o !== 'string' || !o.trim())) throw Error('options is a list of short answers.');
+    db.prepare('INSERT INTO questions (id,subject,text,options,asked_by,at) VALUES (?,?,?,?,?,?)').run(id, subject, text, JSON.stringify(options), by, now());
+    return get('SELECT * FROM questions WHERE id=?', id);
   }
   const marksOf = subject => Object.fromEntries(all('SELECT kind,value,note,by,at FROM marks WHERE subject=? AND kind<>\'comment\' ORDER BY id', subject).map(({ kind, ...m }) => [kind, m]));
   const commentsOf = subject => all("SELECT id,value AS place,note,by,at FROM marks WHERE subject=? AND kind='comment' ORDER BY id", subject).map(c => ({ ...c, place: c.place && JSON.parse(c.place) }));
   const filesOf = subject => all('SELECT * FROM files WHERE subject=? ORDER BY role,name', subject);
   const checksOf = subject => all('SELECT * FROM checks WHERE subject=? ORDER BY name', subject);
   return {
-    home, db, all, get, put, keep, attach, event, check, approve, consumeApproval, predict, mark, marksOf, commentsOf, pathOf, filesOf, checksOf,
+    home, db, all, get, put, keep, attach, event, check, approve, consumeApproval, predict, mark, settle, hide, isHidden, ask, marksOf, commentsOf, pathOf, filesOf, checksOf,
     size: sha => statSync(pathOf(sha)).size,
     version: id => { const v = get('SELECT * FROM versions WHERE id=?', id); return v && { ...v, marks: marksOf(id), comments: commentsOf(id), files: filesOf(id), checks: checksOf(id), slices: all('SELECT * FROM slices WHERE version=? ORDER BY created_at', id), jobs: all('SELECT * FROM jobs WHERE version=? ORDER BY started_at', id) }; },
     design: id => { const d = get('SELECT * FROM designs WHERE id=?', id); return d && { ...d, versions: all('SELECT * FROM versions WHERE design=? ORDER BY created_at,id', id).map(v => ({ ...v, marks: marksOf(v.id) })) }; },

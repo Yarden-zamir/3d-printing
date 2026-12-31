@@ -81,7 +81,9 @@ for (const p of prints) {
     'duration',
     'weight',
     'media',
+    'job',
   ]);
+  if (p.job !== undefined && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(p.job)) throw Error('Invalid job of ' + p.id);
   for (const x of p.media) safe(x, ['id', 'file', 'poster', 'caption', 'by', 'of']);
 }
 for (const s of Object.values(sources))
@@ -154,10 +156,14 @@ const extra = [
   'choices.js',
   'files.js',
   'request-input.js',
+  'lab.js',
+  'lab.css',
+  'desk.js',
+  'desk-state.js',
 ];
 // Load the modules and the catalog together instead of one after another.
 const page = path + '/archive/index.html';
-const early = ['core.js', 'forms.js', 'origins.js', ...extra.filter((f) => f.endsWith('.js'))]
+const early = ['core.js', 'forms.js', 'origins.js', ...extra.filter((f) => f.endsWith('.js') && !f.startsWith('desk'))]
   .map((f) => `<link rel="modulepreload" href="/${f}" />`)
   .concat('<link rel="preload" href="/catalog.json" as="fetch" crossorigin />')
   .join('\n    ');

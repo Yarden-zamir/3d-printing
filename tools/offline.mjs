@@ -36,6 +36,7 @@ const styles =
   file('style.css') +
   file('picker.css') +
   file('controls.css') +
+  file('lab.css') +
   `
   #discuss,.request,[data-topic],[data-copy],a[href^="#requests"]{display:none!important}
   .tools::after{content:'Offline copy';font-weight:550;color:var(--muted);font-size:14px}
@@ -58,7 +59,7 @@ ${file('core.js')}
 ${file('forms.js')}
 ${file('origins.js')}
 ${file('filaments.js')}
-${['picker.js', 'orbit.js', 'choices.js', 'files.js', 'request-input.js'].map(bundled).join('\n')}
+${['picker.js', 'orbit.js', 'choices.js', 'files.js', 'request-input.js', 'lab.js'].map(bundled).join('\n')}
 ${app}`.replaceAll('</script', '<\\/script');
 const license = ['space-grotesk', 'dm-sans'].map((font) => file(font + '-LICENSE.txt')).join('\n');
 const policy =

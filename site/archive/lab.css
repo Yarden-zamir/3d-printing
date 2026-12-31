@@ -1,0 +1,83 @@
+.unknown { color: var(--muted); font-weight: 450; }
+.lab-tabs, .lab-pick, .lab-key { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; }
+.lab-tabs a, .lab-pick a { padding: 7px 15px; min-height: 38px; border: 1px solid var(--line); border-radius: 20px; font-size: 0.9rem; font-weight: 550; text-decoration: none; }
+.lab-tabs a:hover, .lab-pick a:hover { border-color: #777; }
+.lab-tabs a[aria-current], .lab-pick a[aria-current] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.lab-key { gap: 6px 20px; font-size: 0.875rem; color: var(--muted); }
+.lab-dot { width: 11px; height: 11px; margin-right: 7px; vertical-align: -1px; }
+.lab-dot circle { stroke: #0003; stroke-width: 0.6; }
+.lab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; align-items: start; }
+.lab-card { background: #efeee7; border-radius: 18px; padding: 22px; min-width: 0; overflow-wrap: anywhere; }
+.lab-card.wide { grid-column: 1 / -1; }
+.lab-card h3 { margin-bottom: 12px; }
+.lab-card h4, .lab-two h4 { margin: 0 0 8px; font-size: 0.95rem; }
+.lab-card dl { margin: 14px 0 10px; }
+.lab-card dl div { padding: 8px 0; }
+.lab-card dd small { display: block; font-weight: 450; }
+.lab-big { font: 650 1.9rem/1.2 Space, Arial, sans-serif; letter-spacing: -0.04em; color: var(--ink); }
+.lab-big small { font: 450 0.875rem DM, Arial, sans-serif; letter-spacing: 0; }
+.lab-bar, .lab-track { display: block; width: 100%; height: 12px; margin: 8px 0; border-radius: 6px; }
+.lab-track { height: 10px; background: #dcdcd3; }
+.lab-line { display: grid; grid-template-columns: 1fr auto; font-size: 0.93rem; margin-top: 8px; }
+.lab-line .lab-bar { grid-column: 1 / -1; }
+.lab-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 24px; margin-bottom: 14px; }
+.lab-list { list-style: none; margin: 0; padding: 0; }
+.lab-list li { border-top: 1px solid var(--line); padding: 11px 0; font-size: 0.93rem; }
+.lab-list b + span, .lab-list .good, .lab-list .bad { font-weight: 600; }
+.lab .good, .lab-case .good { color: var(--green); }
+.lab-card .bad, .lab-case .bad { color: var(--red); }
+.lab-note { background: #fbeed3; border-radius: 12px; padding: 13px 15px; margin: 12px 0; font-size: 0.93rem; }
+.lab-note p, .lab-note li { color: #463c25; }
+.lab-note ul, .lab-card details ul { margin: 6px 0 0; padding-left: 19px; }
+.lab-card details { font-size: 0.9rem; margin-top: 10px; }
+.lab-card summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.lab-tag { font-size: 0.86rem; }
+.lab-scroll { overflow-x: auto; margin: 14px 0; }
+.lab-scroll table { border-collapse: collapse; width: 100%; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.lab-scroll th, .lab-scroll td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.lab-scroll th { font-weight: 600; }
+.lab-scroll thead th, .lab-compare tbody th { color: var(--muted); font-weight: 500; }
+.lab-scroll .chosen th { color: var(--green); }
+.lab-compare td { min-width: 118px; }
+.lab-compare thead a { color: var(--ink); font-weight: 650; }
+.lab-waste { list-style: none; margin: 0 0 20px; padding: 0; }
+.lab-waste li { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 13px 0; border-top: 1px solid var(--line); }
+.lab-waste a { font-weight: 600; text-decoration: none; }
+.lab-waste .lab-bar, .lab-waste li > small { grid-column: 1 / -1; }
+.lab-each { margin: 46px 0 14px; }
+.lab-cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 30px 44px; margin-bottom: 26px; }
+.lab-case { min-width: 0; }
+.lab-case .sub { margin: 6px 0 10px; }
+.now-strip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 40px; margin-top: 24px; padding: 18px 24px; border-radius: 18px; background: #e2ebe4; }
+.now-strip.old { background: #efeee7; }
+.now-strip.old .dot { background: #9a9c94; }
+.now-strip h2 { font-size: 1.45rem; margin-top: 5px; }
+.now-facts { flex: 1 1 260px; max-width: 460px; font-size: 0.92rem; }
+.now-facts progress { width: 100%; height: 9px; accent-color: var(--green); }
+/* What only Yarden gets to see. */
+.desk { border: 1px solid #c6c7bf; border-radius: 18px; padding: 22px; margin-top: 30px; }
+.desk h3 { margin: 24px 0 10px; }
+.desk h3:first-child, .desk h2 + h3 { margin-top: 0; }
+.desk-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.desk-row button, .desk-more summary { min-height: 44px; padding: 6px 15px; border: 1px solid #c6c7bf; border-radius: 22px; font-size: 0.92rem; font-weight: 570; }
+.desk-row button[aria-pressed='true'] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.desk-row button:hover { border-color: #555; }
+.desk-row button.main { background: var(--ink); color: #fff; }
+.desk-more summary { display: inline-flex; align-items: center; cursor: pointer; }
+.desk textarea { width: 100%; min-height: 76px; }
+.desk-state { list-style: none; padding: 0; margin: 0; }
+.desk-state li { padding: 9px 0; border-top: 1px solid var(--line); font-size: 0.92rem; }
+.desk-state .refused, .desk-state .off { color: var(--red); font-weight: 600; }
+.desk-state .done { color: var(--green); font-weight: 600; }
+.desk-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.desk-pictures figure { margin: 0; }
+.desk-pictures img { width: 100%; aspect-ratio: 1.2; object-fit: cover; border-radius: 12px; background: #e8e7e1; }
+.desk-alert { background: #fbeed3; border-radius: 14px; padding: 14px 16px; margin: 14px 0; }
+.desk-id { font: 0.85rem ui-monospace, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 770px) {
+  nav { overflow-x: auto; scrollbar-width: none; }
+  .now-strip { padding: 16px 18px; }
+  .lab-card, .desk { padding: 18px; }
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.desk-away .desk { visibility: hidden; }

@@ -17,6 +17,8 @@ const HELP = {
   'slice show <id>': '', 'job list': '', 'job show <id>': 'with events, files and checks', 'job put <file.json|->': '',
   'event add <file.json|->': '', 'spool list': '', 'spool put <file.json|->': '',
   'mark list [subject]': "what Yarden marked as favourite, chosen, rejected or public, with their note. Marks are made in lab/web.",
+  'question add <file.json|->': 'ask Yarden on the site: text, by, and if useful subject and options. Nobody else sees it', 'question list': 'with the answers',
+  'hide <job|design>': 'keep it off the public site, such as a gift. `show <job|design>` takes it back', 'show <job|design>': '',
   "approve <slice> --words <Yarden's words> [--plate-clear]": 'one print of one file, valid for an hour. Never invent these words.',
 };
 const input = path => JSON.parse(readFileSync(path === '-' ? 0 : path, 'utf8'));
@@ -51,6 +53,8 @@ function run(store) {
     case 'mark list': return store.all(`SELECT * FROM marks ${rest[0] ? 'WHERE subject=?' : ''} ORDER BY id DESC`, ...rest.slice(0, 1));
     case 'spool list': return store.all('SELECT * FROM spools ORDER BY slot,id');
     case 'design put': case 'version put': case 'job put': case 'spool put': return store.put(`${noun}s`, input(need(rest[0])));
+    case 'question add': return store.ask(input(need(rest[0])));
+    case 'question list': return store.all('SELECT * FROM questions ORDER BY at DESC');
     case 'file add': return store.attach(need(rest[0]), need(rest[1]), need(rest[2]));
     case 'check add': return [input(need(rest[1]))].flat().map(c => store.check(rest[0], c));
     case 'slice add': {
@@ -61,6 +65,11 @@ function run(store) {
     }
     case 'event add': return { added: store.event(input(need(rest[0]))) };
     default:
+      if ((noun === 'hide' || noun === 'show') && verb) {
+        found(store.get('SELECT id FROM jobs WHERE id=? UNION SELECT id FROM designs WHERE id=?', verb, verb), verb);
+        store.hide(verb, noun === 'hide', 'cli');
+        return { subject: verb, hidden: store.isHidden(verb), note: 'The site follows when lab/web/sync.mjs runs. A record in data/prints.json also needs a release.' };
+      }
       if (noun === 'approve') return store.approve(need(verb), { words: values.words, plateClear: values['plate-clear'] });
       return { usage: 'node lab/cli.mjs <command>', commands: HELP };
   }

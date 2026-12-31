@@ -3,6 +3,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { problem } from './caution.mjs';
+import { optional } from './data.mjs';
 
 export const FRESH_S = 45;
 export function readLive(home, now = Date.now()) {
@@ -57,5 +58,23 @@ export function fromPrinter(s, { problems = [], startedAt = null, cameraAt = nul
     temps: { nozzle: [t.nozzle ?? null, t.nozzleTarget ?? null], bed: [t.bed ?? null, t.bedTarget ?? null], chamber: [t.chamber ?? null, null] },
     trays: units.flatMap(u => (u.trays ?? []).map(x => ({ slot: x.slot, material: x.material, color: null, hex: x.hex, remaining: x.remainingPercent ?? null, active: s.ams.current === x.index }))),
     units: units.map(u => ({ id: u.id, humidity: u.humidityPercent ?? null, humidity_index: u.humidityIndex ?? null, temperature: u.temperature ?? null, drying_min: u.dryingMinutes ?? null })), problems: problems.map(problem),
+  };
+}
+
+// The live state of this store: from lab/printer, or from the file that it leaves.
+export async function liveOf(store) {
+  const printer = await optional('printer/index.mjs');
+  // Codes that the printer reports now, each with its explanation from the official list. The lookup is cached and may fail.
+  const meanings = new Map();
+  const meaning = code => { if (!meanings.has(code)) { meanings.set(code, null); Promise.resolve(printer.explain?.(store, code)).then(m => meanings.set(code, m ?? {}), () => meanings.set(code, {})); } return meanings.get(code) ?? {}; };
+  const heard = () => {
+    const s = printer.status(store), job = s?.job && store.get('SELECT * FROM jobs WHERE id=?', s.job), shot = store.get("SELECT id,sha,at FROM files WHERE role='photo' AND name LIKE 'live-%' ORDER BY at DESC,id DESC LIMIT 1");
+    const known = store.all("SELECT code,message,at,data FROM events WHERE kind='problem' AND code IS NOT NULL ORDER BY julianday(at) DESC,id DESC LIMIT 60");
+    const problems = (Array.isArray(s?.codes) ? s.codes : []).map(code => { const m = meaning(code), e = known.find(e => e.code === code); return { severity: 'warning', code, message: m.cause ?? e?.message ?? `The printer reports ${code}`, action: m.fix ?? null, action_from: m.guidance ?? null, at: e?.at ?? null }; });
+    return { ...fromPrinter(s, { problems, startedAt: job?.started_at ?? null, cameraAt: shot?.at ?? null }), camera_file: shot ? { id: shot.id, sha: shot.sha } : null };
+  };
+  return () => {
+    if (typeof printer?.status === 'function') { try { return heard(); } catch (e) { return { link: 'never', reason: `The printer module failed: ${e.message}` }; } }
+    return readLive(store.home);
   };
 }

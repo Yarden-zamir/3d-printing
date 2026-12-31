@@ -2,25 +2,21 @@ import { testThree } from './three.mjs';
 import { preparingTwice, offlineDuringCheck, changesWhileReading } from './session.mjs';
 import { materialPages, checkOwnerPath } from './material-pages.mjs';
 import { attachmentChecks, attachmentRecovery } from './attachments.mjs';
+import { start, base } from './serve.mjs';
 import { testOrbit } from './orbit.mjs';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import {
   mkdirSync,
   readFileSync,
-  existsSync,
   mkdtempSync,
   copyFileSync,
   writeFileSync,
   rmSync,
 } from 'node:fs';
-import { join, resolve, extname, sep, dirname } from 'node:path';
-import { once } from 'node:events';
+import { join, resolve, dirname } from 'node:path';
 import { chromium } from 'playwright';
 import { setTimeout as pause } from 'node:timers/promises';
-const ports = { archive: 8911, comments: 8912 };
-const base = (app) => 'http://127.0.0.1:' + ports[app];
 const targets = ['cases', 'studies', 'published-models'].flatMap((name) =>
   JSON.parse(readFileSync('data/' + name + '.json')),
 ).length;
@@ -40,64 +36,6 @@ execFileSync(process.execPath, ['tools/build.mjs'], {
   env: { ...process.env, REHEARSE: 'local' },
   stdio: 'inherit',
 });
-const types = {
-  '.bin': 'application/octet-stream',
-  '.html': 'text/html',
-  '.js': 'application/javascript',
-  '.woff2': 'font/woff2',
-  '.svg': 'image/svg+xml',
-  '.css': 'text/css',
-  '.webp': 'image/webp',
-  '.mp4': 'video/mp4',
-  '.jpg': 'image/jpeg',
-  '.json': 'application/json',
-};
-async function start(app, identity, cwd) {
-  const root = resolve('.local/preview', app);
-  const upstream = createServer((req, res) => {
-    const path = new URL(req.url, 'http://test').pathname;
-    const file = join(root, path === '/' ? 'index.html' : path);
-    if (!file.startsWith(root + sep) || !existsSync(file) || !types[extname(file)]) {
-      res.writeHead(404).end();
-      return;
-    }
-    res.writeHead(200, { 'content-type': types[extname(file)] }).end(readFileSync(file));
-  });
-  upstream.listen(0, '127.0.0.1');
-  await once(upstream, 'listening');
-  const child = spawn(
-    'kitshn',
-    [
-      'try',
-      '--app',
-      app,
-      '--port',
-      String(ports[app]),
-      '--upstream',
-      'http://127.0.0.1:' + upstream.address().port,
-    ],
-    { cwd, env: { ...process.env, KITSHN_TRY_AS: identity }, stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  let log = '';
-  child.stdout.on('data', (s) => (log += s));
-  child.stderr.on('data', (s) => (log += s));
-  const stop = async () => {
-    if (child.exitCode === null && child.signalCode === null) {
-      const done = once(child, 'exit');
-      child.kill('SIGINT');
-      await done;
-    }
-    upstream.closeAllConnections();
-    upstream.close();
-  };
-  const end = Date.now() + 60000;
-  while (Date.now() < end && child.exitCode === null) {
-    if (log.includes(' runs at ')) return stop;
-    await pause(120);
-  }
-  await stop();
-  throw Error('Local Kitshn did not start. ' + log.slice(-1000));
-}
 // Check the actual recipe against the local Kitshn runtime without filling a 512 MiB store.
 async function checkUploadBudget() {
   const dir = mkdtempSync(resolve('.local/quota-'));

@@ -9,6 +9,8 @@ if (topics.some((key: string) => !/^[-a-z0-9]{1,64}$/.test(key))) throw Error('I
 const allowedTopics = topics.map((key: string) => "'" + key + "'").join(',');
 const text = { type: 'string' } as const;
 const optionalText = { type: 'string', optional: true } as const;
+// Rows that only the workshop PC and Yarden may touch.
+const owner = { create: 'control', read: 'control', update: 'control', delete: 'control' } as const;
 const limits = load('file-limits');
 const files = attachmentQueries(limits);
 export default defineApps({
@@ -46,6 +48,21 @@ export default defineApps({
         createRateLimit: { max: 4, windowSec: 300 },
         maxCreateBodyBytes: 10240,
       },
+      // The PC writes these from its store (lab/web/sync.mjs). A list shows the account that wrote a row,
+      // so visitors read them only through the queries below.
+      prints: { rules: owner },
+      pictures: { rules: owner },
+      desk: { rules: owner },
+      previews: { rules: owner },
+      // Nobody can edit an order. Else another controller could change it and it would still carry Yarden's name.
+      orders: {
+        rules: { ...owner, update: 'none' },
+        shape: {
+          fields: { kind: text, subject: text, value: optionalText, note: optionalText, base: optionalText },
+          allowExtra: false,
+        },
+        maxCreateBodyBytes: 6144,
+      },
     },
     queries: {
       // A passkey challenge is meaningful only when proof could raise this caller's access.
@@ -58,6 +75,20 @@ export default defineApps({
       },
       my_files: { level: 'use', sql: files.mine },
       inbox_files: { level: 'control', sql: files.inbox },
+      // Public by name: the data of a row and its time, never who wrote it.
+      lab: {
+        level: 'view',
+        sql: `SELECT id, data_json AS data, updated_at AS at FROM rows WHERE collection='prints' ORDER BY id LIMIT 500`,
+      },
+      lab_now: {
+        level: 'view',
+        sql: `SELECT data_json AS data, CAST(unixepoch('subsec')*1000 AS INTEGER) AS clock FROM rows WHERE collection='prints' AND id='now'`,
+      },
+      lab_pictures: {
+        level: 'view',
+        params: ['print'],
+        sql: `SELECT id, data_json AS data FROM rows WHERE collection='pictures' AND json_extract(data_json,'$.print')=:print ORDER BY created_at, id LIMIT 12`,
+      },
       // Both the role and the principal come from Kitshn. No public SQL touches this database.
       mine: {
         level: 'use',
