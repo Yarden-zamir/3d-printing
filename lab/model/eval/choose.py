@@ -9,13 +9,16 @@ from statistics import mean, median
 SEED = 5317
 
 
-def choose(rows):
+def choose(rows, *, omit_cold=False):
+    stages = 2 if omit_cold else 3
+    if omit_cold:
+        rows = [r for r in rows if r["stage"] < stages]
     summary = {}
     for arm in sorted({r["arm"] for r in rows}):
         group = [r for r in rows if r["arm"] == arm]
         assert (
-            len(group) == 12
-            and len({(r["family"], r["obj"], r["stage"]) for r in group}) == 12
+            len(group) == 4 * stages
+            and len({(r["family"], r["obj"], r["stage"]) for r in group}) == 4 * stages
         )
         values = {}
         for obj in ("gauge", "pet"):
@@ -23,7 +26,7 @@ def choose(rows):
             geometry = mean(r["fraction"] for r in block)
             values[obj] = geometry
             if obj == "pet":
-                heads = [r for r in block if r["stage"] == 2]
+                heads = [r for r in block if r["stage"] == stages - 1]
                 if any(
                     r.get("present") and len(r.get("ratings", [])) != 2 for r in heads
                 ):
@@ -65,7 +68,7 @@ def choose(rows):
     for arm, row in summary.items():
         if not row["exports"]:
             eliminated[arm] = "repeated export failure"
-        elif row["lost"] >= 6:
+        elif row["lost"] >= 2 * stages:
             eliminated[arm] = "half or more stages unavailable"
         elif any(dominates(a, arm) for a in summary):
             eliminated[arm] = "dominated"
