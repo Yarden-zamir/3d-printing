@@ -14,6 +14,7 @@ const HELP = {
   'slice add <file.gcode.3mf> [--version id] [--label text]': 'reads time, grams, filaments and changes from the file',
   'slice show <id>': '', 'job list': '', 'job show <id>': 'with events, files and checks', 'job put <file.json|->': '',
   'event add <file.json|->': '', 'spool list': '', 'spool put <file.json|->': '',
+  'mark list [subject]': "what Yarden marked as favourite, chosen, rejected or public, with their note. Marks are made in lab/web.",
   "approve <slice> --words <Yarden's words> [--plate-clear]": 'one print of one file, valid for an hour. Never invent these words.',
 };
 const input = path => JSON.parse(readFileSync(path === '-' ? 0 : path, 'utf8'));
@@ -45,6 +46,7 @@ function run(store) {
     case 'slice show': return found(store.get('SELECT * FROM slices WHERE id=?', need(rest[0])), rest[0]);
     case 'job list': return store.all('SELECT id,title,status,started_at,ended_at,estimated_s,actual_s,grams FROM jobs ORDER BY started_at DESC');
     case 'job show': return found(store.job(need(rest[0])), rest[0]);
+    case 'mark list': return store.all(`SELECT * FROM marks ${rest[0] ? 'WHERE subject=?' : ''} ORDER BY id DESC`, ...rest.slice(0, 1));
     case 'spool list': return store.all('SELECT * FROM spools ORDER BY slot,id');
     case 'design put': case 'version put': case 'job put': case 'spool put': return store.put(`${noun}s`, input(need(rest[0])));
     case 'file add': return store.attach(need(rest[0]), need(rest[1]), need(rest[2]));
