@@ -809,6 +809,19 @@ wheels = [
 ]
 
 [[package]]
+name = "partup"
+version = "0.2.31"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/5f/c7/87b2f4c4db277651ead33372d5d442c12add8f76e2e0296c1a946ea85b0b/partup-0.2.31.tar.gz", hash = "sha256:43df24dad067c6d4ac40b9fdc8ab282d9f9a9398c81366d034e0bc271df51bd0", size = 2143182, upload-time = "2026-12-31T10:06:04.505Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/45/88/6c5088f0e6c1c1f15f15276c43feacd1a0c52b3239d99e0368f63f4d4512/partup-0.2.31-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:55e51b2c34b90cca5eb65dfad3556696049af445937a4a21b003a541676cab39", size = 17588877, upload-time = "2026-12-31T10:05:49.041Z" },
+    { url = "https://files.pythonhosted.org/packages/93/78/26e027ebe1b408298d928b5898ef7b2d7ba8214e0b3a6e32426292fc361b/partup-0.2.31-py3-none-macosx_11_0_arm64.whl", hash = "sha256:d2809dcfa2e5f82a132c27418549b64a907c5a1fee00e08c006aee6847178dd0", size = 16247155, upload-time = "2026-12-31T10:05:52.704Z" },
+    { url = "https://files.pythonhosted.org/packages/19/40/f6c493da737341cb1090bff4e13464bbe5cb545f8ecdde0ef863d9c54d16/partup-0.2.31-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:537fbdb55b888e78d7148dcf94f2c6b7a0a8a67824f4e53776c6dbd0919bf7b7", size = 16462700, upload-time = "2026-12-31T10:05:56.084Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/d0/602d6047688c213e2d199a065172da95ea4259b8011ff19097ab74551e2f/partup-0.2.31-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:28a0dc6a55c78432ae5c4d56bbb4beadb415098469df085e6038de3bcdfb5551", size = 18359849, upload-time = "2026-12-31T10:05:59.076Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/4c/8e2f3a0a9d45670e0b7a3ce90e5b49c29129d8ead6284b29e7b2606c89db/partup-0.2.31-py3-none-win_amd64.whl", hash = "sha256:7ada59933ab3a319723be2eb297fbaf8a8bcf579bcba59b6b0968c8a2f8338f8", size = 18728632, upload-time = "2026-12-31T10:06:02.228Z" },
+]
+
+[[package]]
 name = "pexpect"
 version = "4.9.0"
 source = { registry = "https://pypi.org/simple" }
@@ -869,6 +882,7 @@ dependencies = [
 cad = [
     { name = "build123d" },
     { name = "cadquery" },
+    { name = "partup" },
 ]
 
 [package.metadata]
@@ -878,6 +892,7 @@ requires-dist = [
     { name = "manifold3d", specifier = "==4.0.0" },
     { name = "numba", specifier = "==0.68.1" },
     { name = "numpy", specifier = ">=2.3,<2.6" },
+    { name = "partup", marker = "extra == 'cad'", specifier = "==0.2.31" },
     { name = "pillow", specifier = "==13.0.0" },
     { name = "rtree", specifier = "==1.4.1" },
     { name = "scikit-image", specifier = "==0.26.0" },

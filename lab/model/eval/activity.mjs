@@ -24,3 +24,35 @@ export function audit(items, stages) {
   }
   return {calls,review,exceeded:calls.some(c=>c.count>24),incomplete:calls.some(c=>!c.count)};
 }
+
+// Triage only. Review ambiguous hits, quoted snippets and commands reading several
+// folders before publishing. This records an observed read, not comprehension.
+export function coldReads(items, folders) {
+  const ids=Object.keys(folders), evidence={};
+  const names=Object.values(folders).map(p=>p.replaceAll('\\','/').split('/').pop().toLowerCase());
+  let obj=ids[0];
+  for (const item of [...items].sort((a,b)=>a.position-b.position)) {
+    if (!['command_execution','file_change','dynamic_tool'].includes(item.type)) continue;
+    let input=item.commandInput??item.filePath??item.text??'';
+    if(item.type==='dynamic_tool') {
+      try {
+        const call=JSON.parse(item.text);
+        if(call.toolName!=='Read') continue;
+        input='get-content '+call.input.file_path;
+      } catch { continue; }
+    }
+    const text=input.replaceAll('\\','/').toLowerCase();
+    let verb=item.type==='file_change'?'write':null;
+    for (const hit of text.matchAll(/cad-(?:case|gauge|stand|pet)-[a-z0-9_-]+|\b(?:cat|gc|get-content|readalltext|type|set-content|out-file|writealltext|add-content|model\.(?:py|cjs|scad))\b|go\.py\s+freeze/g)) {
+      const token=hit[0];
+      const n=names.indexOf(token);
+      if(n!==-1) obj=ids[n];
+      else if(token.startsWith('go.py')) obj=ids[Math.min(ids.length-1,ids.indexOf(obj)+1)];
+      else if(token.startsWith('model.')) {
+        evidence[obj]??={position:item.position,read:verb==='read'?true:verb==='write'?false:null};
+      } else if(/^(?:cat|gc|get-content|readalltext|type)$/.test(token)) verb='read';
+      else verb='write';
+    }
+  }
+  return evidence;
+}

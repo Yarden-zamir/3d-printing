@@ -3,7 +3,10 @@
 import json
 import math
 import re
+import subprocess
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import manifold3d as md
 import numpy as np
@@ -12,6 +15,16 @@ from PIL import ImageColor
 
 IDENTITY = np.eye(4).flatten().tolist()
 COLORS = {"PETG": "#161616", "TPU": "#C12E1F", "PLA": "#7096B5"}
+
+
+@dataclass(frozen=True)
+class Partdown:
+    source: str
+
+
+@dataclass(frozen=True)
+class OpenSCAD:
+    source: str
 
 
 def vector(v):
@@ -137,7 +150,41 @@ def convert(solid, dst, key):
         return trimesh.Trimesh(raw.vert_properties[:, :3], raw.tri_verts, process=False)
     path = dst / (key + ".stl")
     step = dst / (key + ".step")
-    if type(solid).__module__.startswith("build123d"):
+    if isinstance(solid, Partdown):
+        file = dst / (key + ".part")
+        file.write_text(solid.source, encoding="utf8")
+        program = Path(sys.executable).with_name(
+            "partup.exe" if sys.platform == "win32" else "partup"
+        )
+        if not program.is_file():
+            raise ValueError("PartUp requires --cad")
+        subprocess.run(
+            [
+                program,
+                "build",
+                file,
+                "-o",
+                step,
+                "--stl",
+                path,
+                "--mesh-tol",
+                "0.02",
+                "--verify",
+                "--audit",
+                "--max-solids",
+                "1",
+            ],
+            check=True,
+        )
+    elif isinstance(solid, OpenSCAD):
+        wrapper = Path(__file__).with_name("eval") / "scad.mjs"
+        file = dst / (key + ".scad")
+        file.write_text(solid.source, encoding="utf8")
+        subprocess.run(["node", wrapper, file, key], cwd=dst, check=True)
+        if not path.is_file():
+            raise ValueError(f"{key}: OpenSCAD did not produce a mesh")
+        return trimesh.load_mesh(path, process=False)
+    elif type(solid).__module__.startswith("build123d"):
         from build123d import export_step, export_stl
 
         export_stl(solid, str(path), tolerance=0.02, angular_tolerance=0.12)
@@ -153,7 +200,7 @@ def convert(solid, dst, key):
         solid.exportStep(str(step))
     else:
         raise TypeError(
-            f"{key}: expected Manifold, Trimesh, build123d or CadQuery shape"
+            f"{key}: expected Manifold, Trimesh, Partdown, OpenSCAD, build123d or CadQuery shape"
         )
     if not step.stat().st_size:
         raise ValueError("Empty STEP")
