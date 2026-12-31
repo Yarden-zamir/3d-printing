@@ -9,6 +9,8 @@ export function statusFor(id, prints) {
   return result(prints.map((p) => p.outcomes[id]));
 }
 
+export const isDrawing = (item) => /^illustration(?:-|$)/.test(item?.id);
+
 export function validate({ models, prints, sources }) {
   const unique = (items) => {
     const keys = new Set();
@@ -41,7 +43,7 @@ export function validate({ models, prints, sources }) {
       !m.mm.every((x) => Number.isFinite(x) && x > 0) ||
       m.image !== 'models/' + m.id + '.webp' ||
       (m.photo !== undefined &&
-        !prints.some((p) => m.id in p.outcomes && p.media.some((x) => x.file === m.photo && !x.poster)))
+        !prints.some((p) => m.id in p.outcomes && p.media.some((x) => x.file === m.photo && !x.poster && !isDrawing(x))))
     )
       throw Error('Incomplete model ' + m.id);
     if (m.estimate && !(m.estimate.minutes > 0 && m.estimate.grams > 0))
@@ -77,9 +79,13 @@ export function validate({ models, prints, sources }) {
         throw Error('Unknown model or outcome ' + id);
     }
     unique(p.media);
-    if (p.media[0]?.id === 'illustration' && p.media.length > 1)
-      throw Error('Put the drawing after the photos in ' + p.id);
+    let drawings = false;
     for (const item of p.media) {
+      const drawing = isDrawing(item);
+      if (drawing !== /^(drawing|illustration)\b/i.test(item.caption) || (drawing && (item.by || item.poster)))
+        throw Error('Drawing ID and caption must agree in ' + p.id);
+      if (drawings && !drawing) throw Error('Put the drawing after the photos in ' + p.id);
+      drawings = drawing;
       if (item.of && !(item.of in p.outcomes)) throw Error('Unknown object in ' + p.id);
       if (
         !item.caption ||
