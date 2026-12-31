@@ -16,6 +16,19 @@ export const grades = {
     drying: 'No drying schedule in eSUN TDS v1.0; verify spool guidance before drying.',
     confidence: 'high for TDS limits, medium for Generic PETG at 255/75 based on previous Carl jobs',
   },
+  // Limits from the box labels that Yarden photographed on 31 December 2026.
+  propetg: {
+    family: 'PETG', profile: 'Generic PETG @BBL P2S', source: 'ProFilament PETG Plus box label',
+    nozzle_range_c: [250, 280], bed_range_c: [70, 90],
+    drying: 'No drying schedule on the label.',
+    confidence: 'high for label limits; no print on Carl yet',
+  },
+  propla: {
+    family: 'PLA', profile: 'Generic PLA @BBL P2S', source: 'ProFilament PLA Plus box label',
+    nozzle_range_c: [195, 225], bed_range_c: [40, 60],
+    drying: 'No drying schedule on the label.',
+    confidence: 'high for label limits; no print on Carl yet',
+  },
   tpu: {
     ...profile('TPU', 'Bambu TPU for AMS @BBL P2S', 'tpu-for-ams'),
     drying: 'Must dry first and keep dry during printing. AMS 2 Pro (65 °C maximum) cannot fully dry it. Use TPU for AMS, not generic TPU or TPU 95A.',
@@ -27,17 +40,19 @@ const norm = x => String(x ?? '').toLowerCase().replace(/[\s_-]+/g, '');
 const aliases = {
   pla: ['pla', 'plabasic'], petg: ['petg', 'petgbasic'], hf: ['petghf'],
   hs: ['petg+hs', 'petghs'], tpu: ['tpuforams', 'tpuams'],
+  propetg: ['petgplus'], propla: ['plaplus'],
 };
 function grade(s) {
-  const brand = norm(s.brand), material = norm(s.material).replace(/^bambulab|^bambu|^esun/, '');
+  const brand = norm(s.brand), material = norm(s.material).replace(/^bambulab|^bambu|^esun|^profilament/, '');
   if (brand === 'esun' && aliases.hs.includes(material)) return 'hs';
+  if (brand === 'profilament') return ['propetg', 'propla'].find(k => aliases[k].includes(material));
   if (['bambu', 'bambulab'].includes(brand))
     return ['pla', 'petg', 'hf', 'tpu'].find(k => aliases[k].includes(material));
 }
 
 export function resolveSpool(part, spools) {
-  const material = norm(part.material).replace(/^bambulab|^bambu|^esun/, '');
-  const brand = norm(part.material).match(/^(esun|bambu)/)?.[0];
+  const material = norm(part.material).replace(/^bambulab|^bambu|^esun|^profilament/, '');
+  const brand = norm(part.material).match(/^(esun|bambu|profilament)/)?.[0];
   const color = norm(part.color);
   const matches = spools.filter(s => {
     const k = grade(s);

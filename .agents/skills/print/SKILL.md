@@ -26,6 +26,7 @@ Choose orientation, split and colors before you add detail. They fix strength, w
 
 **Materials.** Read values by exact filament name, never by family.
 - "TPU for AMS" (loaded, red) is a tough plastic, not rubber. Its data sheet says 1190 MPa for dried, annealed bars; comparable moulded grades suggest as little as 260. Design a flexing part for that whole range, or measure a printed strip first. Values with sources: `lab/verify/materials.json`. For grip, a soft hinge or a bumper use a soft TPU such as 95A HF. It feeds from the outside spool, so it cannot alternate with PETG in one job.
+- Two different black PETGs can be loaded (eSUN PETG+HS and ProFilament PETG Plus). See `node lab/cli.mjs spool list` and name the spool in the plan. ProFilament's label asks for a 250 to 280 °C nozzle, so use Generic PETG at 255, not a Bambu PETG profile at 245.
 - PETG and TPU are not proven to bond. Hold them together with an undercut, a pin or a screw.
 - Black PETG needs a 75 °C plate and red TPU 35 °C. Do not mix them in a layer. If TPU stays on the plate for the PETG, it is heated again; use separate plates when its shape matters.
 

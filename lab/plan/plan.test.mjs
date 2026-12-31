@@ -25,6 +25,19 @@ test('only a unique, compatible loaded spool and actual AMS grade', () => {
   assert.equal(interfaces([hs,{family:'PLA',grade:'pla'}])[0].together_in_layer,false);
 });
 
+test('two loaded blacks of different brands are never swapped silently', () => {
+  const esun = {id:'e',slot:'A1',brand:'eSUN',material:'PETG+HS',color:'Black',hex:'#222425'};
+  const pro = {id:'p',slot:'A4',brand:'ProFilament',material:'PETG Plus',color:'Black',hex:'#161616'};
+  const black = {id:'a',material:'PETG',color:'Black'};
+  assert.throws(() => resolveSpool(black,[esun,pro]),/ambiguous/);
+  const chosen = resolveSpool({...black,spool:'p'},[esun,pro]);
+  assert.equal(chosen.slot,'A4');
+  assert.deepEqual(chosen.nozzle_range_c,[250,280]);
+  assert.equal(resolveSpool({...black,material:'ProFilament PETG Plus'},[esun,pro]).id,'p');
+  assert.equal(resolveSpool({...black,material:'eSUN PETG+HS'},[esun,pro]).id,'e');
+  assert.throws(() => resolveSpool({material:'PLA',color:'Peacock Blue'},[{...pro,material:'PLA Plus',color:'Peacock Blue',slot:null}]),/unknown/);
+});
+
 test('do not separate a captive joint or assume dissimilar materials bond', () => {
   const parts = ['x','y','z'].map(id => ({id,spool:'a'}));
   const a = { joints:[{type:'revolute',parent:'x',child:'y'}] };
