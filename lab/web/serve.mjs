@@ -29,7 +29,7 @@ class Refusal extends Error { constructor(status, message) { super(message); thi
 async function bundle() {
   const client = join(here, 'client');
   const out = await build({
-    entryPoints: { app: join(client, 'app.js'), bench: join(client, 'bench/index.js'), solver: join(client, 'bench/solver.worker.js') },
+    entryPoints: { app: join(client, 'app.js'), bench: join(client, 'bench/index.js'), solver: join(client, 'bench/solver-worker.js') },
     bundle: true, format: 'esm', splitting: true, write: false, outdir: '/', minify: true, target: 'es2023', nodePaths: [join(repo, 'node_modules')], logLevel: 'silent', legalComments: 'none',
   });
   const files = new Map(out.outputFiles.map(f => ['/' + f.path.split(/[\\/]/).pop(), { body: Buffer.from(f.contents), type: 'text/javascript' }]));
