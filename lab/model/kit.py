@@ -40,6 +40,7 @@ class Assembly:
     joints: list = field(default_factory=list)
     mates: list = field(default_factory=list)
     loads: list = field(default_factory=list)
+    supports: list = field(default_factory=list)
     plan: dict = field(default_factory=dict)
 
     def add(
@@ -52,7 +53,13 @@ class Assembly:
         name=None,
         explode=(0, 0, 0),
         context=False,
+        scenery=False,
+        print_up=None,
+        infill=None,
+        keep_pose=False,
     ):
+        """`print_up`: direction that points up on the plate, in assembly coordinates. `infill`: 0 to 1 for the test bench.
+        `keep_pose`: the planner must not turn the part. `context`: a real device, with its weight. `scenery`: only for pictures."""
         if (
             key in self.parts
             or not re.fullmatch("[a-z][a-z0-9_-]{0,50}", key)
@@ -62,6 +69,19 @@ class Assembly:
         color = color or COLORS.get(material, "#8D9AAA")
         if not re.fullmatch("#[0-9a-fA-F]{6}", color):
             raise ValueError("Use an sRGB #rrggbb colour")
+        extra = {}
+        if print_up is not None:
+            if not math.hypot(*vector(print_up)):
+                raise ValueError("print_up needs a direction")
+            extra["print_up"] = vector(print_up)
+        if infill is not None:
+            if not 0 <= infill <= 1:
+                raise ValueError("infill is a share from 0 to 1")
+            extra["infill"] = float(infill)
+        if keep_pose:
+            extra["keep_pose"] = True
+        if scenery:
+            extra["scenery"] = True
         self.parts[key] = (
             solid,
             dict(
@@ -72,7 +92,8 @@ class Assembly:
                 color=color,
                 transform=IDENTITY,
                 explode=vector(explode),
-                context=context,
+                context=context or scenery,
+                **extra,
             ),
         )
         return key
@@ -116,18 +137,45 @@ class Assembly:
             )
         )
 
-    def mate(self, a, b, gap=0):
+    def mate(self, a, b, gap=0, *, clearance=None, insert=None, travel=None):
+        """`gap` per side as drawn, negative for a press. `clearance`: (least, most) that a real print may have.
+        `insert`: direction in which `a` comes out, `travel`: how far, in mm."""
         self._pair(a, b)
         if not math.isfinite(gap):
             raise ValueError("Non-finite intended gap")
-        self.mates.append(dict(a=a, b=b, gap_mm=gap, allowed_overlap_mm=max(0, -gap)))
+        row = dict(a=a, b=b, gap_mm=gap, allowed_overlap_mm=max(0, -gap))
+        if clearance is not None:
+            low, high = clearance
+            if not (math.isfinite(low) and math.isfinite(high) and low <= high):
+                raise ValueError("clearance is (least, most) in mm")
+            row["clearance_mm"] = [low, high]
+        if insert is not None:
+            row["insert"] = vector(insert)
+        if travel is not None:
+            row["travel_mm"] = float(travel)
+        self.mates.append(row)
 
-    def load(self, part, at, force, why):
+    def load(self, part, at, force, why, *, id=None, radius=None):
         if part not in self.parts or not why:
             raise ValueError("Load requires a known part and its purpose")
-        self.loads.append(
-            dict(part=part, at=vector(at), force_n=vector(force), why=why)
-        )
+        row = dict(part=part, at=vector(at), force_n=vector(force), why=why)
+        if id is not None:
+            row["id"] = str(id)
+        if radius is not None:
+            row["radius"] = float(radius)
+        self.loads.append(row)
+
+    def support(self, part, at, *, radius=5, load=None, rest=False):
+        """What holds the part. `at` lies on its surface. `rest`: it only leans there, like on the edge of a desk.
+        `load`: the id of the one load that this support is for."""
+        if part not in self.parts:
+            raise ValueError("Support requires a known part")
+        row = dict(part=part, at=vector(at), radius=float(radius))
+        if load is not None:
+            row["load"] = str(load)
+        if rest:
+            row["rest"] = True
+        self.supports.append(row)
 
     def description(self):
         return dict(
@@ -136,6 +184,7 @@ class Assembly:
             joints=self.joints,
             mates=self.mates,
             loads=self.loads,
+            supports=self.supports,
             plan=self.plan,
         )
 

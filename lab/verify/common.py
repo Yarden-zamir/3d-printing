@@ -5,7 +5,9 @@ import os
 import random
 import re
 import subprocess
+import sys
 import tempfile
+import time
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
@@ -123,6 +125,40 @@ class Field:
     def __init__(self, mesh):
         self.scene = o3d.t.geometry.RaycastingScene()
         self.scene.add_triangles(o3d.core.Tensor(mesh.vertices.astype("f")), o3d.core.Tensor(mesh.faces.astype("uint32")))
+        self.box = np.array(mesh.bounds, float)
+
+    @cached_property
+    def rough(self):
+        """Distance at the middle of each cell of a box grid. No point of a cell differs from it by more than half its diagonal."""
+        size = self.box[1] - self.box[0]
+        h = max(float((size.prod() / 400000) ** (1 / 3)), float(size.max()) / 300, 1e-3)
+        n = np.maximum(np.ceil(size / h).astype(int), 1)
+        x = np.stack(np.meshgrid(*(self.box[0][i] + (np.arange(n[i]) + 0.5) * h for i in range(3)), indexing="ij"), -1)
+        return self(x), n, h, h * 3**0.5 / 2 + 0.001
+
+    def deepest(self, p, row, rows):
+        """Greatest depth of the points of each row. The rough grid leaves only points that can be the deepest of their row."""
+        d, n, h, off = self.rough
+        i = np.clip(((p - self.box[0]) / h).astype(int), 0, n - 1)
+        rough = -d[i[:, 0], i[:, 1], i[:, 2]]
+        out = np.zeros(rows)
+        least = np.zeros(rows)
+        np.maximum.at(least, row, rough - off)
+        k = np.flatnonzero((rough + off > 0) & (rough + off >= least[row]))
+        near = rough[k] <= off  # only close to the skin the grid cannot tell inside from outside
+        if near.any():
+            near[near] = self.scene.compute_occupancy(o3d.core.Tensor(np.asarray(p[k[near]], "f")), nsamples=3).numpy() == 0
+            k = k[~near]
+        k = k[np.argsort(-rough[k])]
+        _, first = np.unique(row[k], return_index=True)  # the likely deepest point of each row
+        far = lambda i: self.scene.compute_distance(o3d.core.Tensor(np.asarray(p[i], "f"))).numpy()
+        if len(k):
+            out[row[k[first]]] = far(k[first])
+            k = np.delete(k, first)
+            k = k[rough[k] + off > out[row[k]]]
+        if len(k):
+            np.maximum.at(out, row[k], far(k))
+        return out
 
     def __call__(self, p):
         p = np.asarray(p, "f")
@@ -205,6 +241,8 @@ class Version:
     assembly: dict
     parts: dict
     stored: bool
+    stop: list = field(default_factory=list)
+    faults: list = field(default_factory=list)
 
     @property
     def printed(self):
@@ -229,6 +267,72 @@ def merge(assembly, extra):
     return a
 
 
+def numbers(x, n):
+    try:
+        x = np.asarray(x, float)
+    except (TypeError, ValueError):
+        return False
+    return x.shape == (n,) and bool(np.isfinite(x).all())
+
+
+def inspect(a):
+    """What is wrong with the declarations. Returns faults that stop the run, and faults that only spoil one joint, load, support or mate."""
+    stop, faults = [], []
+    if a.get("units", "mm") != "mm":
+        stop.append(("assembly", f"units are '{a['units']}'", "Export in millimetres and declare `units: \"mm\"`."))
+    ids = [p.get("id") for p in a.get("parts", [])]
+    if not ids:
+        stop.append(("assembly", "there are no parts", "Declare at least one part with its mesh file."))
+    for k in sorted({str(k) for k in ids if ids.count(k) > 1 or not k}):
+        stop.append((k, f"part id '{k}' is used {ids.count(k)} times", "Give each part its own id."))
+    for p in a.get("parts", []):
+        T = p.get("transform")
+        if T is not None and (not numbers(T, 16) or abs(np.linalg.det(np.reshape(T, (4, 4), order="F")[:3, :3])) < 1e-9):
+            stop.append((p.get("id"), "the transform is not 16 finite numbers that can be undone", "Write a 4 x 4 matrix, column by column."))
+        if "print_up" in p and not (numbers(p["print_up"], 3) and np.linalg.norm(p["print_up"]) > 1e-9):
+            stop.append((p.get("id"), "print_up has no direction", "Give a direction such as [0, 0, 1]."))
+        if "infill" in p and not (isinstance(p["infill"], (int, float)) and 0 <= p["infill"] <= 1):
+            stop.append((p.get("id"), f"infill is {p['infill']}", "Give a share between 0 and 1."))
+    known = set(ids)
+    for i, j in enumerate(a.get("joints", [])):
+        name = j.get("id") or f"joint {i + 1}"
+        j.setdefault("id", name)
+        for side in ("parent", "child"):
+            if j.get(side) not in known:
+                faults.append((name, f"{side} '{j.get(side)}' is not a part", "Name an existing part."))
+        if j.get("type") not in ("revolute", "prismatic", "ball", "fixed"):
+            faults.append((name, f"type '{j.get('type')}' is not known", "Use revolute, prismatic, ball or fixed."))
+        if j.get("axis") is not None and not (numbers(j["axis"], 3) and np.linalg.norm(j["axis"]) > 1e-9):
+            faults.append((name, "the axis has no direction", "Give a direction such as [0, 0, 1]."))
+        if j.get("origin") is not None and not numbers(j["origin"], 3):
+            faults.append((name, "the origin is not a point", "Give three coordinates."))
+        if j.get("limits") is not None and not (numbers(j["limits"], 2) and j["limits"][0] <= 0 <= j["limits"][1]):
+            faults.append((name, f"limits {j['limits']} do not go from a low to a high value around 0", "Limits count from the stored position, so 0 lies between them."))
+    loads = a.get("loads", [])
+    for i, x in enumerate(loads):
+        name = f"load '{x.get('why') or x.get('id') or i}'"
+        if x.get("part") not in known:
+            faults.append((name, f"part '{x.get('part')}' is not in the assembly", "Name an existing part."))
+        if not numbers(x.get("at"), 3) or not numbers(x.get("force_n"), 3) or not np.linalg.norm(x["force_n"]) > 0:
+            faults.append((name, "it needs a point `at` and a force `force_n` that is not zero", "Give three finite numbers for each."))
+    names = {str(x.get("id", i)) for i, x in enumerate(loads)}
+    for i, x in enumerate(a.get("supports", [])):
+        if x.get("part") not in known:
+            faults.append((f"support {i}", f"part '{x.get('part')}' is not in the assembly", "Name an existing part."))
+        if not numbers(x.get("at"), 3):
+            faults.append((f"support {i}", "it needs a point `at`", "Give three coordinates."))
+        if x.get("load") is not None and str(x["load"]) not in names:
+            faults.append((f"support {i}", f"load '{x['load']}' does not exist", "Use the `id` of a load, or its number from 0."))
+    for x in a.get("mates", []):
+        name = f"mate {x.get('a')} / {x.get('b')}"
+        if x.get("a") not in known or x.get("b") not in known or x.get("a") == x.get("b"):
+            faults.append((name, "it does not name two different parts", "Name two existing parts."))
+        c = x.get("clearance_mm")
+        if c is not None and not (isinstance(c, list) and len(c) == 2 and all(y is None or numbers([y], 1) for y in c) and (None in c or c[0] <= c[1])):
+            faults.append((name, f"clearance_mm {c} is not [least, most]", "Give the least and the most gap in mm."))
+    return stop, faults
+
+
 def load(source, assume=None):
     """`source` is a version id in the store, or an assembly.json with its mesh files next to it."""
     p = Path(source)
@@ -242,6 +346,15 @@ def load(source, assume=None):
         path = lambda n: LAB / "files" / sha[n][:2] / sha[n]
     if assume:
         a = merge(a, json.loads(Path(assume).read_text(encoding="utf8")))
+    scenery = [x.get("id") for x in a.get("parts", []) if x.get("scenery")]  # a desk or a cable for the picture only
+    a["parts"] = [x for x in a.get("parts", []) if not x.get("scenery")]
+    a["mates"] = [x for x in a.get("mates", []) if x.get("a") not in scenery and x.get("b") not in scenery]
+    stop, faults = inspect(a)
+    if stop:
+        return Version(vid, a, {}, stored, stop, faults)
+    if any("infill" not in x for x in a["parts"]) and isinstance((a.get("plan") or {}).get("infill"), (int, float)):
+        share = a["plan"]["infill"] / 100 if a["plan"]["infill"] > 1 else a["plan"]["infill"]  # the plan counts in percent
+        a["parts"] = [{"infill": share, **x} for x in a["parts"]]
     parts = {}
     for x in a["parts"]:
         m = trimesh.load(str(path(x["file"])), file_type=x["file"].rsplit(".", 1)[-1].lower(), force="mesh")
@@ -251,7 +364,25 @@ def load(source, assume=None):
         m.apply_transform(T)
         up = T[:3, :3] @ np.array(x.get("print_up") or [0, 0, 1.0])
         parts[x["id"]] = Part(x["id"], m, material(x.get("material")), x.get("material"), bool(x.get("context")), up / np.linalg.norm(up), "print_up" in x, float(x.get("infill", 0.15)))
-    return Version(vid, a, parts, stored)
+    return Version(vid, a, parts, stored, stop, faults)
+
+
+def misses(v, item, what="load"):
+    """Why a declared load or support cannot act: a point must lie within its radius of the skin of its part."""
+    if item.get("part") not in v.parts:
+        return f"part '{item.get('part')}' is not in the assembly"
+    if not numbers(item.get("at"), 3) or what == "load" and not (numbers(item.get("force_n"), 3) and np.linalg.norm(item["force_n"]) > 0):
+        return f"the {what} has no usable point or force"
+    at, r = np.asarray(item["at"], float), float(item.get("radius", 5))
+    q = v.parts[item["part"]].field.closest(at[None])[0][0]
+    d = float(np.linalg.norm(q - at))
+    return None if d <= r else f"the {what} at {r3(at)} is {d:.1f} mm away from the surface of {item['part']}, more than its radius of {r:g} mm. The nearest place is {r3(q)}"
+
+
+def supports(v, load, i=None):
+    """The declared supports that count for a load."""
+    names = {str(load.get("id")), str(i)}
+    return [s for s in v.assembly.get("supports", []) if s.get("load") is None or str(s["load"]) in names]
 
 
 def r3(p):
@@ -265,10 +396,19 @@ class Report:
         self.version, self.kind = version, kind
         self.checks, self.problems, self.assumptions, self.layers, self.motions, self.timing = [], [], [], [], [], {}
         self.print_only = []
+        self.talk, self.began = False, time.perf_counter()
 
-    def check(self, name, status, value=None, limit=None, unit=None, method="", limits=None, **detail):
+    def say(self, text):
+        """Progress for the person who waits. The result itself goes to stdout."""
+        if self.talk:
+            print(f"[{time.perf_counter() - self.began:5.0f} s] {text}", file=sys.stderr, flush=True)
+
+    def check(self, name, status, value=None, limit=None, unit=None, method="", limits=None, reason=None, **detail):
+        """`reason` belongs to `unknown`: missing = declare something, does_not_apply = nothing to test here, stopped = the check broke,
+        unsure = it ran and gave no clear answer."""
+        assert (status == "unknown") == (reason in ("missing", "does_not_apply", "stopped", "unsure")), (name, status, reason)
         value = None if value is None or not np.isfinite(value) else round(float(value), 4)
-        self.checks.append({"name": name, "status": status, "value": value, "limit_value": limit, "unit": unit, "method": method, "limitations": limits, "detail": clean(detail)})
+        self.checks.append({"name": name, "status": status, "value": value, "limit_value": limit, "unit": unit, "method": method, "limitations": limits, "detail": clean({"reason": reason, **detail})})
 
     def problem(self, weight, check, part, what, change, at=None, by=None):
         """`weight` orders the list: 100 cannot be made or assembled, 70 breaks, 50 bad fit, 20 cosmetic."""
@@ -289,7 +429,8 @@ class Report:
 
     def result(self):
         top = sorted(self.problems, key=lambda p: -p["weight"])
-        worst = max((c["status"] for c in self.checks), key=RANK.get, default="unknown")
+        counts = [c["status"] for c in self.checks if c["detail"].get("reason") != "does_not_apply"]
+        worst = max(counts, key=RANK.get, default="unknown")
         return {
             "format": "print-verify/1", "version": self.version.id, "set": self.kind, "status": worst, "seconds": round(sum(self.timing.values()), 1), "timing": self.timing,
             "problems": top[:3], "more_problems": top[3:], "checks": self.checks, "assumptions": self.assumptions, "only_a_print_can_tell": self.print_only,

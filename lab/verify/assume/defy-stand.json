@@ -1,4 +1,7 @@
 {
+ "_for": [
+  "defy-stand/simple-25"
+ ],
  "_why": "Assumed use at the desk. Nothing of this is stored with the version. Loads from stiff.py, plus a side push.",
  "parts": [
   {
@@ -61,7 +64,7 @@
    "at": [
     290,
     -115,
-    30
+    18.4
    ],
    "force_n": [
     0,
@@ -75,9 +78,9 @@
    "id": "side",
    "part": "stand-R",
    "at": [
-    215,
-    30,
-    60
+    165.8,
+    14.6,
+    64.9
    ],
    "force_n": [
     20,
@@ -85,7 +88,7 @@
     0
    ],
    "radius": 8,
-   "why": "20 N sideways on the high edge"
+   "why": "20 N sideways on the highest rear corner"
   }
  ]
 }

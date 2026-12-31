@@ -7,7 +7,7 @@ from parts import box, hinge, mesh, plate_with_hole, rod, run, status, version
 
 
 def test_good_part_passes_the_mesh_checks(tmp_path):
-    rep = run("mesh", version(tmp_path, {"plate": plate_with_hole()}))
+    rep = run("mesh", version(tmp_path, {"plate": (plate_with_hole(), {"print_up": [0, 0, 1]})}))
     assert {c["status"] for c in rep.checks} == {"pass"} and not rep.problems
 
 

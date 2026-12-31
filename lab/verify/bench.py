@@ -28,19 +28,76 @@ def main():
             rep.assume(f"{p.material_name}: {p.material.warning}")
     if any(not p.up_known for p in v.printed.values()):
         rep.assume("print_up is not given for: " + ", ".join(k for k, p in v.printed.items() if not p.up_known) + ". Z of the stored position is used as the print direction.")
-    names = o.only.split(",") if o.only else ["mesh", "fit", "motion", "strength"]
+    for part, what, change in v.stop:
+        rep.problem(100, "input", part, what, change)
+    for name, what, change in v.faults:
+        rep.problem(99, "input", name, what, change)
+    rep.check("input", "fail" if v.stop or v.faults else "pass", len(v.stop) + len(v.faults), 0, "faults", "Units, part ids, references, joints, loads, supports and mates of the assembly." + (" No other check ran, because the parts cannot be read in one clear way." if v.stop else ""))
+    rep.talk = True
+    rep.say(forecast(v, rep.kind, o.only))
+    names = [] if v.stop else o.only.split(",") if o.only else ["mesh", "fit", "motion", "strength"]
     for n in names:
         t = time.perf_counter()
+        rep.say(n)
         try:
             __import__(n).run(v, rep, o.full)
         except Exception as e:
             # A check that breaks is unknown. It never counts as a pass.
-            rep.check(f"{n}.error", "unknown", method="The check stopped.", limits=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-1500:])
+            rep.check(f"{n}.error", "unknown", method="The check stopped.", limits=f"{type(e).__name__}: {e}", reason="stopped", trace=traceback.format_exc()[-1500:])
         rep.timing[n] = round(time.perf_counter() - t, 1)
+    for f in sorted((common.HERE / "assume").glob("*.json")):
+        if not o.assume and v.id in json.loads(f.read_text(encoding="utf8")).get("_for", []):
+            rep.assume(f"The loads and mates known for this version were not used. Add: --assume lab/verify/assume/{f.name}")
     out = common.save(rep, o.out or common.HERE.parent.parent / ".local" / "verify" / o.version.replace("/", "_").replace(":", "")[-60:])
     r = rep.result()
-    print(json.dumps({**{k: r[k] for k in ("format", "version", "set", "status", "seconds", "timing", "problems", "assumptions")}, "checks": [{k: c[k] for k in ("name", "status", "value", "limit_value", "unit")} for c in r["checks"]], "files": [str(out / "verify.json"), str(out / "verify-overlay.json")]}, indent=1))
+    if names and not o.only:
+        TIMES.parent.mkdir(parents=True, exist_ok=True)
+        TIMES.write_text(json.dumps({**seen(), f"{v.id} {rep.kind}": r["seconds"]}), encoding="utf8")
+    print(json.dumps({**{k: r[k] for k in ("format", "version", "set", "status", "seconds", "timing", "problems")}, "more_problems": len(r["more_problems"]), **brief(r), "assumptions": r["assumptions"], "files": [str(out / "verify.json"), str(out / "verify-overlay.json")]}, indent=1))
+    return 1 if r["status"] == "fail" else 0
+
+
+TIMES = common.HERE.parent.parent / ".local" / "verify" / "times.json"
+
+
+def seen():
+    try:
+        return json.loads(TIMES.read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def forecast(v, kind, only):
+    if only:
+        return f"{kind} set, only {only}"
+    last = seen().get(f"{v.id} {kind}")
+    if last:
+        return f"{kind} set: the last run of this version took {last:.0f} s"
+    given = len(v.assembly.get("loads", []))
+    joints = sum(j.get("type") in ("revolute", "prismatic", "ball") and j.get("print_in_place") is not False for j in v.assembly.get("joints", [])) or 1
+    n, loads = len(v.printed), given or 3 * (joints if kind == "full" else min(3, joints))
+    guess = 10 + 3 * n + 8 * loads if kind == "quick" else 60 + 15 * n + (130 * given or 40 * joints)
+    return f"{kind} set: about {guess:.0f} s, a rough guess from {n} printed parts and {loads} loads. Thin parts take longer the first time"
+
+
+def brief(r):
+    """The checks for a reader without the file: every load and snap with its own result, and what was not tested and why."""
+    rows, loads, snaps, gone = [], [], [], []
+    for c in r["checks"]:
+        d = c["detail"]
+        rows.append({k: x for k, x in {**{k: c[k] for k in ("name", "status", "value", "limit_value", "unit")}, "reason": d.get("reason"), "why": c["limitations"] if c["name"].endswith(".error") else c["method"] if c["status"] == "unknown" else None}.items() if x is not None})
+        gone += [f"{c['name']}: {x if isinstance(x, str) else ', '.join(str(y) for y in x.values())}" for x in d.get("not_tested", [])]
+        if c["name"] == "strength.load":
+            loads = [{k: x[k] for k in ("load", "status", "why", "note", "part", "factor_low_mid_high", "kind", "bend_mm", "at") if k in x} for x in d.get("loads", [])]
+        if c["name"] == "strength.snap":
+            snaps = [{**{k: x[k] for k in ("a", "b", "piece", "note") if k in x}, **{w: [round(x[w][q], 1) if q in x[w] else None for q in ("low", "nominal", "high")] for w in ("push_in", "pull_out") if w in x}} for x in d.get("snaps", [])]
+    return {"checks": rows, "loads": loads, "snap_force_n_low_mid_high": snaps, "not_tested": gone}
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        code = main()
+    except Exception:
+        traceback.print_exc()
+        code = 2
+    raise SystemExit(code)

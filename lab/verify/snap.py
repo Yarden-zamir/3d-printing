@@ -3,8 +3,11 @@
 Both parts bend. Their answer to a push at each possible contact point is solved once (a compliance matrix), so each step
 of the way is a small contact problem with friction."""
 
+from functools import cached_property
+
 import numpy as np
 import scipy.sparse as sp
+from scipy.spatial import cKDTree
 
 import fe
 from common import BOOK
@@ -18,14 +21,29 @@ def friction(*mats):
     return [f["low"], f["nominal"], f["high"]]
 
 
+MOST = 160  # contacts in one step
+
+
 class Apart(Exception):
     """The two parts never meet on this way."""
 
 
-class Side:
-    """One part, held at `hold` nodes, with its compliance at the nodes that may touch."""
+def even(P, k, most):
+    """At most `most` of the nodes k, evenly spread: always the one farthest from those already taken. No random choice,
+    because which nodes were taken once changed a force by a factor of two."""
+    if len(k) <= most:
+        return k
+    got, d = [0], np.linalg.norm(P[k] - P[k[0]], axis=1)
+    while len(got) < most:
+        got.append(int(d.argmax()))
+        d = np.minimum(d, np.linalg.norm(P[k] - P[k[got[-1]]], axis=1))
+    return np.sort(k[got])
 
-    def __init__(self, part, h, hold, touch, most=260, body=None):
+
+class Side:
+    """One part, held at `hold` nodes, with its compliance at the nodes around the places `touch`."""
+
+    def __init__(self, part, h, hold, touch, most, body=None):
         self.rigid = part.material is None or part.material.rigid
         self.part = part
         if self.rigid:
@@ -33,24 +51,24 @@ class Side:
         self.body = B = body or Body(part, *(h[part.id] if isinstance(h, dict) else (h, True)))
         M = B.mesh
         w = M.node_area()
-        k = np.flatnonzero((w > 0) & touch(M.P))
+        skin = np.flatnonzero(w > 0)
+        k = skin[np.unique(cKDTree(M.P[skin]).query(touch, k=3)[1])] if len(touch) else skin[:0]
         if not len(k):
             raise Apart
-        if len(k) > most:
-            k = np.sort(np.random.default_rng(0).choice(k, most, replace=False))
+        k = even(M.P, k, most)
         self.k, self.held = k, hold(M.P)
         free = np.repeat(~self.held, 3)
         self.free = free
-        K = B.matrix()[free][:, free]
-        self.solver = fe.Solver(K)
-        b = np.zeros((3 * M.nodes, 3 * len(k)))
-        b[(k[:, None] * 3 + np.arange(3)).ravel(), np.arange(3 * len(k))] = 1
-        x = np.zeros_like(b)
-        x[free] = self.solver(b[free])
-        self.C = x[(k[:, None] * 3 + np.arange(3)).ravel()]
-        self.C = (self.C + self.C.T) / 2
+        self.K = B.matrix()[free][:, free]
+        self.C = np.zeros((3 * len(k),) * 2)
+        own = free[(k[:, None] * 3 + np.arange(3)).ravel()]  # a held node never moves
+        self.C[np.ix_(own, own)] = fe.answers(self.K, (np.cumsum(free) - 1)[(k[:, None] * 3 + np.arange(3)).ravel()[own]])
         self.P = M.P[k]
-        self.true, _ = part.field.closest(self.P)
+        self.tree = cKDTree(self.P)
+
+    @cached_property
+    def solver(self):
+        return fe.Solver(self.K)
 
     def full(self, f):
         """Displacement of the whole part for forces (n, 3) on the touching nodes."""
@@ -63,10 +81,9 @@ class Side:
 
 def spread_to(side, at):
     """Weights that share a force at a point between the three nearest touching nodes."""
-    d = np.linalg.norm(side.P[None] - at[:, None], axis=2)
-    n = min(3, len(side.P))
-    i = np.argsort(d, 1)[:, :n]
-    w = 1 / np.maximum(np.take_along_axis(d, i, 1), 0.05) ** 2
+    i = np.array(range(1, min(3, len(side.P)) + 1))
+    d, i = side.tree.query(at, k=i)
+    w = 1 / np.maximum(d, 0.05) ** 2
     return i, w / w.sum(1, keepdims=True)
 
 
@@ -95,9 +112,38 @@ def contact(gap, N, T, CA, WA, CB, WB, mu, scale):
         g = gap + A @ f
         new = (on & (f > 0)) | (~on & (g < -1e-6))
         if (new == on).all():
-            break
+            return np.maximum(f, 0)
         on = new
-    return np.maximum(f, 0)
+    return lemke(A, gap)  # the simple way went round in circles, as it does for a press all around
+
+
+def lemke(A, gap):
+    """f >= 0, gap + A f >= 0, and no push where there is a gap. Returns None when friction locks the parts and no answer exists."""
+    m = len(gap)
+    if (gap >= 0).all():
+        return np.zeros(m)
+    T = np.hstack([np.eye(m), -A, -np.ones((m, 1)), gap[:, None]])
+    basis = np.arange(m)
+    row, enter = int(gap.argmin()), 2 * m
+    for _ in range(20 * m):
+        leave = basis[row]
+        T[row] /= T[row, enter]
+        col = T[:, enter].copy()
+        col[row] = 0
+        T -= col[:, None] * T[row]
+        basis[row] = enter
+        if leave == 2 * m:
+            f = np.zeros(2 * m + 1)
+            f[basis] = T[:, -1]
+            return np.maximum(f[m : 2 * m], 0)
+        enter = leave + m if leave < m else leave - m
+        up = T[:, enter] > 1e-11
+        if not up.any():
+            return None
+        ratio = np.where(up, T[:, -1] / np.where(up, T[:, enter], 1), np.inf)
+        near = np.flatnonzero(ratio <= ratio.min() + 1e-12)
+        row = int(next((i for i in near if basis[i] == 2 * m), near[T[near, enter].argmax()]))
+    return None
 
 
 def touch_points(part, box, n=700):
@@ -144,7 +190,7 @@ def ride(a, b, d, s, mu, points, back=False):
     """Moves part a by s * d for each s, outwards or (back) from outside inwards. The parts keep their bent shape from
     step to step, so every overlap is small and its direction is clear. Returns the axial force on a against the motion
     for each s, and the pushes of the hardest step."""
-    out, peak = np.zeros(len(s)), (0, None)
+    out, peak, open_ = np.zeros(len(s)), (0, None), np.zeros(len(s))
     way = -d if back else d
     bent = {1: None if a.rigid else np.zeros_like(a.P), -1: None if b.rigid else np.zeros_like(b.P)}  # node displacements
     side = {1: a, -1: b}
@@ -152,7 +198,8 @@ def ride(a, b, d, s, mu, points, back=False):
     give = lambda k, W: 0.0 if bent[k] is None or W is None else (W[1][:, :, None] * bent[k][W[0]]).sum(1)
     for i in np.arange(len(s))[:: -1 if back else 1]:
         x = s[i]
-        for _ in range(3):
+        last = None
+        for turn in range(30):
             rows = []
             for (p, cone), k in zip(points, (1, -1), strict=True):
                 if not len(p):
@@ -184,7 +231,7 @@ def ride(a, b, d, s, mu, points, back=False):
                 gap, N = (np.concatenate([r[m] for r in rows]) for m in (0, 1))
                 join = lambda m: None if rows[0][m] is None else tuple(np.concatenate([r[m][z] for r in rows]) for z in (0, 1))
                 WA, WB = join(2), join(3)
-                m = np.argsort(gap)[:160]
+                m = np.argsort(gap)[:MOST]
                 gap, N = gap[m], N[m]
                 WA, WB = (None if W is None else (W[0][m], W[1][m]) for W in (WA, WB))
                 T = -(way - (N @ way)[:, None] * N)
@@ -192,7 +239,14 @@ def ride(a, b, d, s, mu, points, back=False):
                 T = np.where(L[:, None] > 1e-3, T / np.maximum(L, 1e-9)[:, None], 0)
                 CA, CB = None if a.rigid else a.C, None if b.rigid else b.C
                 diag = [np.diag(C).mean() for C in (CA, CB) if C is not None]
-                F = contact(gap, N, T, CA, WA, CB, WB, mu, 0.02 * np.mean(diag))[:, None] * (N + mu * T)
+                push = contact(gap, N, T, CA, WA, CB, WB, mu, 0.02 * np.mean(diag))
+                if push is None:  # locked: no force moves it at this friction
+                    out[i] = np.inf
+                    return out, peak[1], open_
+                F = push[:, None] * (N + mu * T)
+            now = 0.0 if F is None else float(-(F @ way).sum())
+            open_[i] = 0 if last is None else abs(now - last)  # how much the force still changes between two rounds
+            last, done = now, True
             for k, C, W in ((1, a, None if F is None else WA), (-1, b, None if F is None else WB)):
                 if bent[k] is None:
                     continue
@@ -201,16 +255,16 @@ def ride(a, b, d, s, mu, points, back=False):
                     for j in range(W[0].shape[1]):
                         np.add.at(f, W[0][:, j], k * W[1][:, j : j + 1] * F)
                 new = (C.C @ f.ravel()).reshape(-1, 3)
-                done = np.abs(new - bent[k]).max() < 0.005
-                bent[k] = new
-            if done:
+                done &= np.abs(new - bent[k]).max() < 0.002
+                bent[k] = new if turn < 3 else (new + bent[k]) / 2
+            if done and turn:
                 break
         if F is None:
             continue
         out[i] = float(-(F @ way).sum())
         if out[i] > peak[0]:
             peak = (out[i], (x, F, WA, WB))
-    return out, peak[1]
+    return out, peak[1], open_
 
 
 def stress_of(side, F, W, sign):
@@ -237,7 +291,7 @@ def stress_of(side, F, W, sign):
         near = np.zeros(len(share), bool)
         hit = side.P[np.linalg.norm(f, axis=1) > 1e-9]
         if len(hit):
-            near = (np.linalg.norm(B.mesh.P[: B.mesh.corners, None] - hit[None, :200], axis=2).min(1)) < 0.6 * B.h
+            near = cKDTree(hit).query(B.mesh.P[: B.mesh.corners])[0] < 0.6 * B.h
         held = side.held[: B.mesh.corners]
         ok = ~near & ~held
         k = np.flatnonzero(ok)[share[ok].argmax()]
@@ -258,24 +312,39 @@ def meet(points, other, d, s, most=700):
     return p[k], n[k]
 
 
-def snap(a, b, d, length, h, hold_a=None, hold_b=None, steps=40, sides=None):
-    """Forces to pull part a out along d, and to push it back in."""
+def meeting(a, b, d, length, s):
+    """Points that ever meet the other part on the way along d, and how deep."""
+    lo = np.maximum(a.mesh.bounds[0] - 1 + np.minimum(0, length * d), b.mesh.bounds[0] - 1)
+    hi = np.minimum(a.mesh.bounds[1] + 1 + np.maximum(0, length * d), b.mesh.bounds[1] + 1)
+    lo_a = np.maximum(a.mesh.bounds[0], b.mesh.bounds[0] - np.maximum(0, length * d)) - 0.5
+    hi_a = np.minimum(a.mesh.bounds[1], b.mesh.bounds[1] - np.minimum(0, length * d)) + 0.5
+    points = touch_points(a, (lo_a, hi_a)), touch_points(b, (lo, hi))
+    # Only points that ever meet the other part matter: sample again among those.
+    points = tuple(meet(p, o, d * k, s) for p, o, k in ((points[0], b, 1), (points[1], a, -1)))
+    return points, max([o.field.depth(p + k * x * d).max() for x in s for (p, _), o, k in ((points[0], b, 1), (points[1], a, -1)) if len(p)] or [0])
+
+
+def snap(a, b, d, length, h, hold_a=None, hold_b=None, steps=40, sides=None, ways=(), most=400):
+    """Forces to pull part a out along d, and to push it back in. `ways`: other directions that a hand may take. The easiest
+    push of all of them counts, and `by_way` keeps the middle push of each."""
     size = lambda p: np.linalg.norm(p.mesh.extents)
     s = np.linspace(0, length, steps)
 
-    def touch(me, other, sign):
-        grid = s[:, None] * d * sign
+    mus = friction(a.material, b.material)
+    ways = [d, *ways]
+    course = [meeting(a, b, e, length, s) for e in ways]
+    ways, course = zip(*[(e, c) for e, c in zip(ways, course) if c[1] >= 0.01]) if any(c[1] >= 0.01 for c in course) else ((), ())
 
-        def f(P):
-            lo, hi = other.mesh.bounds
-            near = np.zeros(len(P), bool)
-            for g in grid[:: max(1, steps // 20)]:
-                q = P + g
-                k = np.flatnonzero(((q > lo - 0.5) & (q < hi + 0.5)).all(1) & ~near)
-                near[k] = other.field(q[k]) < 0.05
-            return near
-
-        return f
+    def touch(me, other, i, sign):
+        """Places on `me` that push or are pushed on any of the ways: its own points, and where points of the other part arrive."""
+        out = [c[0][i][0] for c in course]
+        for e, c in zip(ways, course):
+            for x in s[:: max(1, steps // 25)]:
+                q = c[0][1 - i][0] - sign * x * e
+                q = q[me.field(q) < 0.12] if len(q) else q
+                if len(q):
+                    out.append(me.field.closest(q)[0])
+        return np.vstack(out)
 
     def far(me, other):
         def f(P):
@@ -285,32 +354,27 @@ def snap(a, b, d, length, h, hold_a=None, hold_b=None, steps=40, sides=None):
         return f
 
     nothing = {"press_mm": 0.0, "pull_out": None, "push_in": None}, None, size
+    if not ways:
+        return nothing
     try:
-        A, B = sides or (Side(a, h, hold_a or far(a, b), touch(a, b, 1)), Side(b, h, hold_b or far(b, a), touch(b, a, -1)))
+        A, B = sides or (Side(a, h, hold_a or far(a, b), touch(a, b, 0, 1), most), Side(b, h, hold_b or far(b, a), touch(b, a, 1, -1), most))
     except Apart:
         return nothing
-    lo = np.maximum(a.mesh.bounds[0] - 1 + np.minimum(0, length * d), b.mesh.bounds[0] - 1)
-    hi = np.minimum(a.mesh.bounds[1] + 1 + np.maximum(0, length * d), b.mesh.bounds[1] + 1)
-    lo_a = np.maximum(a.mesh.bounds[0], b.mesh.bounds[0] - np.maximum(0, length * d)) - 0.5
-    hi_a = np.minimum(a.mesh.bounds[1], b.mesh.bounds[1] - np.minimum(0, length * d)) + 0.5
-    points = touch_points(a, (lo_a, hi_a)), touch_points(b, (lo, hi))
-    # Only points that ever meet the other part matter: sample again among those.
-    points = tuple(meet(p, o, d * k, s) for p, o, k in ((points[0], b, 1), (points[1], a, -1)))
-    deep = max([o.field.depth(p + k * x * d).max() for x in s for (p, _), o, k in ((points[0], b, 1), (points[1], a, -1)) if len(p)] or [0])
-    if deep < 0.01:
-        return nothing
-    mus = friction(a.material, b.material)
+    push = [float(ride(A, B, e, s[::2], mus[1], c[0], back=True)[0].max()) for e, c in zip(ways, course)] if len(ways) > 1 else [0]
+    i = int(np.argmin(push))
+    d, (points, deep) = ways[i], course[i]
     es = [m.material.e_xy for m in (a, b) if m.material and not m.material.rigid]
     ratio = [min(e[0] / e[1] for e in es), 1, max(e[2] / e[1] for e in es)]
-    out = {"travel_mm": s, "friction": mus, "press_mm": float(deep)}
+    out = {"travel_mm": s, "friction": mus, "press_mm": float(deep), "way": d, "by_way": sorted(push) if len(ways) > 1 else None}
     for name, way in (("pull_out", d), ("push_in", None)):
         rows = []
         for i, mu in enumerate(mus):
-            F, peak = ride(A, B, d, s, mu, points, back=name == "push_in")
+            F, peak, loose = ride(A, B, d, s, mu, points, back=name == "push_in")
             rows.append(F * ratio[i])
-            if i == 1:
-                mid = peak
-        out[name] = {"low": float(rows[0].max()), "nominal": float(rows[1].max()), "high": float(rows[2].max()), "curve": rows[1]}
+            if i == 0 or i == 1 and np.isfinite(F).all():
+                mid, k = peak, int(F.argmax())
+                shaky = float(loose[k] / F[k]) if 0 < F[k] < np.inf else 0.0
+        out[name] = {"low": float(rows[0].max()), "nominal": float(rows[1].max()), "high": float(rows[2].max()), "curve": rows[1], "still_changes": shaky}
         if mid:
             _, F, WA, WB = mid
             out[name]["stress"] = {k: {q: r[q] for q in ("share_low_mid_high_strength", "at", "kind", "judged_by", "stress_over_strength")} for k, r in ((a.id, stress_of(A, F, WA, 1)), (b.id, stress_of(B, F, WB, -1))) if r}

@@ -4,6 +4,7 @@ import heapq
 from itertools import combinations
 
 import numpy as np
+import trimesh
 from scipy.optimize import linprog
 
 from common import BOOK
@@ -11,6 +12,40 @@ from common import BOOK
 TOL = BOOK["tolerance"]
 PRESS = 0.35  # mm. The largest squeeze that our printed snaps used so far is 0.27
 MOVES = ("revolute", "prismatic", "ball")
+
+
+def press_depth(X, p):
+    """How far points lie inside X, square to its faces. Beside a sharp inner edge the distance to that edge is longer than
+    the press on either face: 0.1 mm on both sides of a dovetail reads as 0.28 mm at its tip."""
+    d = X.field.depth(p)
+    k = np.flatnonzero(d > 0.01)
+    if not len(k):
+        return d
+    q, f = X.field.closest(p[k])
+    way = (p[k] - q) / np.maximum(np.linalg.norm(p[k] - q, axis=1), 1e-9)[:, None]
+    edge = np.flatnonzero(np.abs((way * X.mesh.face_normals[f]).sum(1)) < 0.99)
+    if len(edge):
+        k, q, best = k[edge], q[edge], np.zeros(len(edge))
+        for j in np.random.default_rng(0).normal(0, 1, (24, 3)):  # the faces that meet at this edge
+            _, f = X.field.closest(q + 0.02 * j / np.linalg.norm(j))
+            best = np.maximum(best, np.abs(((p[k] - q) * X.mesh.face_normals[f]).sum(1)))
+        d[k] = np.minimum(d[k], best)
+    return d
+
+
+def shared(A, B):
+    """What two parts have in common: volume, greatest depth, its place, and points on its skin with their depth.
+    It comes from the solids alone, so no choice of contact faces can hide it."""
+    both = A.solid ^ B.solid
+    vol = both.volume()
+    if vol < 1e-4:
+        return 0.0, 0.0, None, np.zeros((0, 3)), np.zeros(0)
+    m = both.to_mesh()
+    m = trimesh.Trimesh(m.vert_properties[:, :3], m.tri_verts, process=False)
+    p = np.vstack([m.vertices, m.triangles_center, trimesh.sample.sample_surface(m, 4000, seed=1)[0]])
+    d = np.maximum(press_depth(A, p), press_depth(B, p))  # each point lies on the skin of one part and inside the other
+    i = int(d.argmax())
+    return vol, float(d[i]), p[i], p, d
 
 
 def near_pairs(v, reach=1.0):
@@ -32,7 +67,10 @@ def cloud(part, box, n):
     ok = ((p > lo) & (p < hi)).all(1)
     p, k, face = p[ok], k[ok], face[ok]
     if len(p) > n:
-        i = np.random.default_rng(0).choice(len(p), n, replace=False)
+        rng, corners = np.random.default_rng(0), np.flatnonzero(~face)
+        keep = corners if len(corners) <= n // 2 else rng.choice(corners, n // 2, replace=False)  # a small stop on a big part has little area
+        rest = np.flatnonzero(face)
+        i = np.concatenate([keep, rng.choice(rest, min(len(rest), n - len(keep)), replace=False)])
         p, k, face = p[i], k[i], face[i]
     return p, k, face
 
@@ -129,7 +167,7 @@ def groups(v):
     """Parts that are printed together in a moving joint stay together."""
     g = {k: {k} for k in v.printed if v.parts[k].good}
     for j in v.assembly.get("joints", []):
-        if j["type"] in MOVES and not apart(j) and j["parent"] in g and j["child"] in g:
+        if j.get("type") in MOVES and not apart(j) and j["parent"] in g and j["child"] in g:
             u = g[j["parent"]] | g[j["child"]]
             for k in u:
                 g[k] = u
@@ -147,25 +185,33 @@ class Mover:
         rh = np.max([p.mesh.bounds[1] for p in self.R], 0)
         self.away = float(np.linalg.norm(np.minimum(hi - lo, rh - rl)) + 2)
         self.size = np.maximum(rh - lo, hi - rl)
-        near = [p for p in self.R if (p.mesh.bounds[0] < hi + 60).all() and (p.mesh.bounds[1] > lo - 60).all()]
-        self.R = near
-        self.own = [(cloud(p, (rl - 1, rh + 1), n // len(self.M) + 300)[0]) for p in self.M]
-        self.other = [cloud(p, (lo - 60, hi + 60), n // max(len(near), 1) + 300)[0] for p in near]
+        # Many points where the parts are close now, and as many again over all of them: a stop may wait at the far end of the way.
+        far = (np.full(3, -np.inf), np.full(3, np.inf))
+        points = lambda ps, box: [np.vstack([cloud(p, w, n // len(ps) + 300)[0] for w in (box, far)]) for p in ps]
+        self.own = points(self.M, (rl - 1, rh + 1))
+        self.other = points(self.R, (lo - 1, hi + 1))
+        self.sides = [(r, np.vstack(self.own), 1) for r in self.R] + [(m, np.vstack(self.other), -1) for m in self.M]
 
-    def depth(self, T):
-        """T: shifts (n, 3). Returns the greatest press of each."""
+    def depth(self, T, stop=np.inf):
+        """T: shifts (n, 3). Returns the greatest press of each. It gives up a way as soon as one shift presses more than
+        `stop`: the shifts after it stay 0, and the greatest value already says that this way is worse."""
         T = np.atleast_2d(T)
-        worst = np.full(len(T), -np.inf)
-        for part, cl, s in [(r, np.vstack(self.own), 1) for r in self.R] + [(m, np.vstack(self.other), -1) for m in self.M]:
-            lo, hi = part.mesh.bounds
-            q = cl[None] + s * T[:, None]
-            inside = ((q > lo) & (q < hi)).all(2)
-            if not inside.any():
-                continue
-            d = np.zeros(inside.shape)
-            d[inside] = part.field.depth(q[inside])
-            worst = np.maximum(worst, np.where(inside, d, -np.inf).max(1))
-        return np.maximum(worst, 0)
+        worst = np.zeros(len(T))
+        for i in range(0, len(T), 8):
+            t = T[i : i + 8]
+            for part, cl, s in self.sides:
+                lo, hi = part.mesh.bounds
+                near = np.flatnonzero(((cl + s * t.min(0) < hi) | (cl + s * t.max(0) < hi)).all(1) & ((cl + s * t.min(0) > lo) | (cl + s * t.max(0) > lo)).all(1))
+                if not len(near):
+                    continue
+                q = cl[near][None] + s * t[:, None]
+                inside = ((q > lo) & (q < hi)).all(2)
+                row, _ = np.nonzero(inside)
+                if len(row):
+                    worst[i : i + 8] = np.maximum(worst[i : i + 8], part.field.deepest(q[inside], row, len(t)))
+            if worst[i : i + 8].max() > stop:
+                break
+        return worst
 
     def out(self, d):
         """Distance along d until the boxes part."""
@@ -220,7 +266,7 @@ def polish(mover, d, step=0.5, reach=6.0):
         for t in np.linspace(0, 2 * np.pi, 8, endpoint=False):
             e = best + np.tan(np.radians(angle)) * (np.cos(t) * a + np.sin(t) * b)
             e /= np.linalg.norm(e)
-            q = mover.depth(s[:, None] * e).max()
+            q = mover.depth(s[:, None] * e, score).max()
             if q < score - 1e-4:
                 best, score = e, q
     return best
@@ -241,15 +287,16 @@ def escape(v, move, rest, budget=0, step=0.25):
         for e in (dirs[i], *((polish(m, dirs[i]),) if 0.02 < first < (1.5 if n else 3) else ())):
             L = m.out(e)
             t = np.concatenate([np.arange(step, min(8, L), step), np.arange(min(8, L), L, 2 * step)])
-            q = m.depth(t[:, None] * e).max()
-            if q < best[0] - 1e-3:
-                best = (float(q), t[:, None] * e)
+            q = m.depth(t[:, None] * e, best[0])
+            if q.max() < best[0] - 1e-3:
+                best, near = (float(q.max()), t[:, None] * e), q
         if best[0] < 0.02:
             break
     if best[0] > 0.02 and budget:
-        best = wander(m, dirs, budget, best[0]) or best
+        found = wander(m, dirs, budget, best[0])
+        if found:
+            best, near = found, m.depth(found[1])
     if best[0] <= PRESS:  # measure the chosen way again with all points, or a small snap ridge is missed
-        near = m.depth(best[1])
         k = np.unique(np.concatenate([np.argsort(-near)[:12], np.arange(min(12, len(near)))]))
         best = (float(Mover(v, move, rest, 30000).depth(best[1][k]).max()), best[1])
     return best
@@ -331,55 +378,74 @@ def take_apart(v, full):
 
 
 def run(v, rep, full=False):
-    mates = {frozenset((m["a"], m["b"])): m for m in v.assembly.get("mates", [])}
-    joints = {frozenset((j["parent"], j["child"])): j for j in v.assembly.get("joints", []) if j["type"] in MOVES}
+    mates = {frozenset((m["a"], m["b"])): m for m in v.assembly.get("mates", []) if m.get("a") in v.parts and m.get("b") in v.parts}
+    joints = {frozenset((j["parent"], j["child"])): j for j in v.assembly.get("joints", []) if j.get("type") in MOVES}
     skipped = [k for k, p in v.parts.items() if not p.good]
     if skipped:
         rep.assume(f"Not tested for fit because the mesh is not a closed solid: {', '.join(skipped)}.")
     if not mates:
         rep.assume("No mates are declared. No overlap is allowed, and an overlap up to 0.35 mm deep is reported as a press fit to confirm.")
-    rows, over, presses = [], [], []
+    rows, over, presses, other = [], [], [], []
     draws = 200 if full else 60
-    for a, b in near_pairs(v):
+    pairs = list(near_pairs(v))
+    pairs += [k for k in map(tuple, map(sorted, mates)) if set(k) <= set(v.parts) and len(k) == 2 and frozenset(k) not in {frozenset(p) for p in pairs} and all(v.parts[x].good for x in k)]
+    for a, b in pairs:
         A, B = v.parts[a], v.parts[b]
-        z = Zone(A, B, n=20000 if full else 8000)
-        if not len(z):
-            continue
         key = frozenset((a, b))
-        allowed = float(mates.get(key, {}).get("allowed_overlap_mm") or 0)
-        vol = (A.solid ^ B.solid).volume()
-        depth = max(0.0, -float(z.gap.min())) if vol > 1e-3 else 0.0
-        i = int(z.gap.argmin())
-        row = {"a": a, "b": b, "overlap_mm3": vol, "overlap_depth_mm": depth, "gap_mm": float(max(z.gap.min(), 0)), "at": z.p[i], "allowed_mm": allowed, "declared": key in mates}
+        mate = mates.get(key, {})
+        asked, designed = mate.get("clearance_mm"), mate.get("gap_mm")
+        room = max([0.5, *(2 * x + 1.0 for x in (*(asked or ()), designed) if x)])
+        allowed = float(mate.get("allowed_overlap_mm") or 0)
+        vol, depth, deepest, skin, deep = shared(A, B)
+        z = Zone(A, B, max(0.8, 2 * room), n=20000 if full else 8000)
+        if not len(z) and vol < 1e-3 and not asked:
+            continue
+        i = int(z.gap.argmin()) if len(z) else 0
+        row = {"a": a, "b": b, "overlap_mm3": vol, "overlap_depth_mm": depth, "gap_mm": float(max(z.gap.min(), 0)) if len(z) else None, "at": deepest if vol > 0.05 or not len(z) else z.p[i], "allowed_mm": allowed, "declared": key in mates}
         rigid = any(p.context or (p.material and p.material.rigid) for p in (A, B))
         if vol > 0.05 and depth > allowed + 0.02:
             row["kind"] = "thread or pad" if rigid and depth <= 0.5 else "press fit?" if depth <= PRESS and not allowed else "clash"
             over.append(row)
-            hit = z.gap < -0.02
-            rep.points("fit.overlap", "Overlap", z.p[hit], -z.gap[hit], "mm", 0, None, f"{a}/{b}", 600)
+            hit = deep > 0.02
+            rep.points("fit.overlap", "Overlap", skin[hit], deep[hit], "mm", 0, None, f"{a}/{b}", 600)
+        if not len(z):
+            if asked:
+                away = float(np.abs(B.field(A.samples(4000)[0])).min())
+                row.update(gap_mm=away, chance_too_tight=0.0, chance_too_loose=1.0, gap_low_high_mm=[away, away], tight_at=A.mesh.bounds.mean(0), first_layer_takes_mm=0.0, why="the parts of this mate do not meet", at=A.mesh.bounds.mean(0))
+                presses.append(row)
+            rows.append(row)
+            continue
         # Variation: only where at least one printed face holds the other part on several sides.
         k = z.thin()
-        m0 = centred(z, k)
+        m0 = centred(z, k, room=room)
         row["centred_gap_mm"] = m0
-        if m0 < 0.45 and not rigid:
-            fits = mates.get(key, {}).get("clearance_mm") or ([-allowed, 0.0 if depth > 0.02 else None] if allowed else [0.0, None])  # a snap sits free after its ridge
-            tight, loose = fits[0], fits[1]
+        if designed and designed > 0 and abs(min(m0, room) - designed) > 0.1:
+            row["designed_gap_mm"] = designed
+            other.append(row)
+        soft = any(p.material and p.material.soft for p in (A, B))
+        pressed = vol > 0.01 and depth > 0.02 and (allowed > 0 or soft and depth <= PRESS)
+        if asked or m0 < 0.45 and not rigid:  # a declared range is always judged
+            fits = asked or ([-allowed, 0.0 if depth > 0.02 else None] if allowed else [0.0, None])  # a snap sits free after its ridge
+            tight, loose = fits[0] or 0.0, fits[1]
             # The same prints with and without the spread first layer: what is left is the fit itself.
-            m, clean = (np.array([centred(z, k, drift(z, k, np.random.default_rng([7, i]), foot=foot)) for i in range(draws)]) for foot in (True, False))
+            m, clean = (np.array([centred(z, k, drift(z, k, np.random.default_rng([7, i]), foot=foot), room) for i in range(draws)]) for foot in (True, False))
             row["first_layer_takes_mm"] = float(np.median(clean) - np.median(m))
             row["chance_too_tight_without_first_layer"] = float((clean < tight - 0.02).mean())
             spread = [drift(z, k, np.random.default_rng([7, 0]), foot=foot) for foot in (True, False)]
             row["first_layer_at"] = z.p[k[np.where(spread[0] < spread[1] - 1e-9, z.gap[k], np.inf).argmin()]]
-            row["tight_at"] = centred(z, k, drift(z, k, face=0.2), where=True)
-            row["cases_mm"] = {f"{x:+.1f}": centred(z, k, drift(z, k, face=x)) for x in (-0.2, -0.1, 0.1, 0.2)}
+            row["tight_at"] = centred(z, k, drift(z, k, face=0.2), room, where=True)
+            row["cases_mm"] = {f"{x:+.1f}": centred(z, k, drift(z, k, face=x), room) for x in (-0.2, -0.1, 0.1, 0.2)}
             row["gap_low_high_mm"] = np.percentile(m, [5, 95])
             row["chance_too_tight"] = float((m < tight - 0.02).mean())
             if loose is not None:
                 row["chance_too_loose"] = float((m > loose).mean())
-            row["kind_of_fit"] = "moving joint" if key in joints else "press" if allowed else "loose fit"
+            row["kind_of_fit"] = "moving joint" if key in joints else "press" if allowed or pressed else "loose fit"
             presses.append(row)
             near = z.gap < 0.5
             rep.points("fit.gap", "Gap between parts", z.p[near], z.gap[near], "mm", 0, 0.5, f"{a}/{b}", 500)
+            if pressed and not asked:  # its tightness is a question of force and strain, which strength.snap answers
+                row["press_low_high_mm"] = [max(0.0, -x) for x in np.percentile(m, [95, 5])]
+                row["chance_too_tight"], row["chance_too_loose"] = 0.0, float((m > 0).mean())
         rows.append(row)
     clash = [r for r in over if r["kind"] == "clash"]
     maybe = [r for r in over if r["kind"] == "press fit?"]
@@ -388,7 +454,9 @@ def run(v, rep, full=False):
     for r in maybe:
         rep.problem(40, "fit.overlap", f"{r['a']} / {r['b']}", f"undeclared press of {r['overlap_depth_mm']:.2f} mm, {r['overlap_mm3']:.1f} mm3", "Declare a mate with allowed_overlap_mm if this is a press fit. If not, take the overlap off.", r["at"], r["overlap_depth_mm"])
     worst = max(over, key=lambda r: r["overlap_depth_mm"] - r["allowed_mm"], default=None)
-    rep.check("fit.overlap", "fail" if clash else "warn" if maybe else "pass" if rows else "unknown", worst["overlap_depth_mm"] if worst else 0, worst["allowed_mm"] if worst else 0, "mm", "Volume from manifold3d. Depth is the greatest distance of a surface point inside the other part (Open3D).", "Parts are rigid here. A pair with a steel or rubber part up to 0.5 mm deep counts as a thread or pad.", pairs=rows)
+    rep.check("fit.overlap", "fail" if clash else "warn" if maybe else "pass" if rows or len(v.parts) < 2 or not skipped else "unknown", worst["overlap_depth_mm"] if worst else 0, worst["allowed_mm"] if worst else 0, "mm", "Shared volume of each pair from manifold3d. Depth is the greatest distance of a point of its skin inside the other part (Open3D).", "Parts are rigid here. A pair with a steel or rubber part up to 0.5 mm deep counts as a thread or pad.", reason="stopped" if not rows and len(v.parts) > 1 and skipped else None, pairs=rows)
+    for r in other:
+        rep.problem(48, "fit.variation", f"{r['a']} / {r['b']}", f"the mate declares a gap of {r['designed_gap_mm']:.2f} mm, the model has {r['centred_gap_mm']:.2f} mm", "Correct the model or the declared gap.", r["at"], abs(r["designed_gap_mm"] - r["centred_gap_mm"]))
     bad = [r for r in presses if r["chance_too_tight"] > 0.05 or r.get("chance_too_loose", 0) > 0.05]
     edge = [r for r in presses if r["first_layer_takes_mm"] > 0.05]
     for r in edge:
@@ -400,14 +468,14 @@ def run(v, rep, full=False):
     for r in bad:
         t, lo = r["chance_too_tight"], r.get("chance_too_loose", 0)
         need = max(0.0, -r["gap_low_high_mm"][0])
-        rep.problem(55 * max(t, lo) + 10, "fit.variation", f"{r['a']} / {r['b']}", f"{t:.0%} chance of too tight" + (f", {lo:.0%} of too loose" if lo else ""), f"Open the fit by {need + 0.02:.2f} mm per side." if t >= lo else "Close the fit or make the press deeper.", r["tight_at"], need)
+        rep.problem(55 * max(t, lo) + 10, "fit.variation", f"{r['a']} / {r['b']}", f"{t:.0%} chance of too tight" + (f", {lo:.0%} of too loose" if lo else ""), f"Open the fit by {need + 0.02:.2f} mm per side." if t >= lo else (r.get("why") or "The gap is wider than its declared range") + ". Close the fit, or correct `clearance_mm`.", r["tight_at"], need)
     top = max(presses, key=lambda r: max(r["chance_too_tight"], r.get("chance_too_loose", 0)), default=None)
     chance = max(top["chance_too_tight"], top.get("chance_too_loose", 0)) if top else None
-    rep.check("fit.variation", "unknown" if top is None else "fail" if chance > 0.5 else "warn" if chance > 0.05 else "pass", None if top is None else 100 * chance, 5, "%", f"{draws} random prints of both parts: face error, shrinkage and elephant's foot. In each, the part may shift and turn to its best place (linear program).", "The spread is from published test prints and assumptions, not from Carl. A chance is a rank, not a promise.", worst=top and f"{top['a']} / {top['b']}", tolerance=TOL)
+    rep.check("fit.variation", ("warn" if other else "unknown") if top is None else "fail" if chance > 0.5 else "warn" if chance > 0.05 or other else "pass", None if top is None else 100 * chance, 5, "%", f"{draws} random prints of both parts: face error, shrinkage and elephant's foot. In each, the part may shift and turn to its best place (linear program).", "The spread is from published test prints and assumptions, not from Carl. A chance is a rank, not a promise.", reason="does_not_apply" if top is None and not other else None, worst=top and f"{top['a']} / {top['b']}", tolerance=TOL)
     if any("print_in_place" not in j for j in joints.values()):
         rep.assume("Joints without `print_in_place` count as printed in place: nobody puts them together.")
     if len(groups(v)) < 2:
-        return rep.check("fit.assembly", "unknown", method="Needs two or more printed parts.")
+        return rep.check("fit.assembly", "unknown", method="Needs two or more printed parts that are put together after the print.", reason="does_not_apply")
     order = take_apart(v, full)
     stuck = [o for o in order if o["press_mm"] > PRESS]
     for o in stuck:
