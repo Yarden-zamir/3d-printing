@@ -453,5 +453,10 @@
   "orbit/poppy-axolotl-card.webp": "3be0c2cc93148f8d438593d6453e21c584f14703df78a8ef0205c8805d21951a",
   "orbit/poppy-axolotl-spin.webp": "dce7378aba3544a85e29cf7addc9576c641a55e6567897e011f161528adea8d2",
   "orbit/poppy-axolotl-orbit.webp": "2b829567803d0255f980bfaf1bf2d102cfde01be8bdcf1b7fba0d2ed047d2d0b",
-  "orbit/poppy-axolotl-inspect.webp": "defd36afe0100c57cbec2f5f09615e98fd6ac43cf65a000d6dd3af7f1f71c3cd"
+  "orbit/poppy-axolotl-inspect.webp": "defd36afe0100c57cbec2f5f09615e98fd6ac43cf65a000d6dd3af7f1f71c3cd",
+  "orbit/poppy-axolotl-cover-mask.webp": "7e73c0abfe1cc58355925f9a3cbc5f6f99ecb5d8eac2085b907aff19edc3fec8",
+  "orbit/poppy-axolotl-card-mask.webp": "69c6837ee7172059f053151ada64ee7ce1b0cdd896e25ac2cf917e0615d2543e",
+  "orbit/poppy-axolotl-spin-mask.webp": "75952fa4e06ad9bac69b0abf126159e90c1e137af1a66d8fe564027279fa2f43",
+  "orbit/poppy-axolotl-orbit-mask.webp": "768be47bc76c368798b55298b20039764e3d6269b38982e342972cb3632326ae",
+  "orbit/poppy-axolotl-inspect-mask.webp": "c9ad8c554027923f60135af3141e8b61144ea7010189ffab192409348657582b"
 }

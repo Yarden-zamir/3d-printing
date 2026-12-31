@@ -32,7 +32,9 @@ export async function approvedParts(models, manifest) {
   await MeshoptDecoder.ready;
   for (const model of models) {
     const shell = 'shell-' + model.source;
-    const keys = Object.hasOwn(manifest, shell) ? [shell, model.id] : [model.id];
+    const keys = model.areas
+      ? model.areas.map((_, i) => model.id + '-' + (i + 1))
+      : Object.hasOwn(manifest, shell) ? [shell, model.id] : [model.id];
     model.parts = keys.map((key) => {
       if (!/^[a-z0-9-]+$/.test(key)) throw Error('Invalid preview name');
       const digest = manifest[key];
@@ -56,7 +58,7 @@ export async function approvedParts(models, manifest) {
 
 export async function verifyExport(catalog, models, manifest) {
   const parts = await approvedParts(models, manifest);
-  const mapping = (rows) => rows.map(({ id, source, parts }) => [id, source, parts]);
+  const mapping = (rows) => rows.map(({ id, source, parts, areas }) => [id, source, parts, areas]);
   if (JSON.stringify(mapping(catalog)) !== JSON.stringify(mapping(models)))
     throw Error('Rebuild before exporting previews');
   return parts;

@@ -65,7 +65,8 @@ export async function testOrbit(browser, base, output) {
   page.setDefaultTimeout(12000);
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('request', (r) => {
-    if (r.url().includes('/orbit/') && !/-(cover|card)\.webp$/.test(r.url())) loaded.push(r.url());
+    if (r.url().includes('/orbit/') && !/-(cover|card)(-mask)?\.webp$/.test(r.url())) loaded.push(r.url());
+    if (/\/orbit\/daybreak-\w+-mask\.webp$/.test(r.url())) errors.push('Unexpected mask for single-color Daybreak');
   });
   const first = '[data-spin="daybreak"]';
   const waitFrame = (sel) =>

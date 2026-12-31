@@ -60,7 +60,7 @@ const visible = new IntersectionObserver(
   { rootMargin: '180px 0px' },
 );
 const limit = (n, min, max) => Math.min(max, Math.max(min, n));
-function loadSheet(id, kind) {
+function loadSheet({ id, areas }, kind) {
   const key = id + '-' + kind;
   if (sheets.has(key)) {
     const value = sheets.get(key);
@@ -68,12 +68,14 @@ function loadSheet(id, kind) {
     sheets.set(key, value);
     return value;
   }
-  const img = new Image();
-  const packed = document.getElementById('sheet-' + key);
-  img.src = packed ? 'data:image/webp;base64,' + packed.textContent : '/orbit/' + key + '.webp';
-  const promise = img
-    .decode()
-    .then(() => img)
+  async function decode(name) {
+    const img = new Image();
+    const packed = document.getElementById('sheet-' + name);
+    img.src = packed ? 'data:image/webp;base64,' + packed.textContent : '/orbit/' + name + '.webp';
+    await img.decode();
+    return img;
+  }
+  const promise = Promise.all([decode(key), areas && decode(key + '-mask')])
     .catch((error) => {
       if (sheets.get(key) === promise) sheets.delete(key);
       throw error;
@@ -118,7 +120,7 @@ function sheetCell(yaw, pitch, precise, atCover) {
 // Read pixels back from a canvas made for it, never from the visible one.
 const scratch = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 // Red and blue contain images lit from opposite sides. Mix their brightness with the selected paint.
-function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
+function paintFrame(canvas, [image, mask], [, n, cols, rows], state, compact) {
   const w = image.naturalWidth / cols,
     h = image.naturalHeight / rows;
   const scale = compact ? Math.min(1, 420 / h) : 1;
@@ -134,12 +136,15 @@ function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
   }
   const ctx = scratch;
   ctx.imageSmoothingQuality = compact ? 'high' : 'low';
-  ctx.clearRect(0, 0, width, height);
-  ctx.drawImage(image, (n % cols) * w, Math.floor(n / cols) * h, w, h, 0, 0, width, height);
-  const picture = ctx.getImageData(0, 0, width, height);
+  const read = (sheet) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(sheet, (n % cols) * w, Math.floor(n / cols) * h, w, h, 0, 0, width, height);
+    return ctx.getImageData(0, 0, width, height);
+  };
+  const picture = read(image);
+  const weights = mask && read(mask).data;
   const px = picture.data,
-    lights = state.light,
-    colors = state.colors;
+    lights = state.light;
   // Keep the apparent filament color stable as the broad face turns away from the key light.
   // Sample opaque pixels only. Leave some falloff so the edges still read as curved.
   let count = 0,
@@ -151,20 +156,28 @@ function paintFrame(canvas, image, [, n, cols, rows], state, compact) {
   }
   const gain = sum ? limit(((142 * count) / sum) ** 0.74, 0.75, 1.95) : 1;
   for (let y = 0; y < height; y++) {
-    const d = (y / height) * (colors.length - 1);
-    const a = colors[Math.floor(d)],
-      b = colors[Math.ceil(d)],
-      t = d % 1;
-    const r = a[0] + (b[0] - a[0]) * t,
-      g = a[1] + (b[1] - a[1]) * t,
-      blue = a[2] + (b[2] - a[2]) * t;
+    const row = state.palettes.map((colors) => {
+      if (colors.length === 1) return colors[0];
+      const d = (y / height) * (colors.length - 1);
+      const a = colors[Math.floor(d)], b = colors[Math.ceil(d)];
+      return a.map((v, j) => v + (b[j] - v) * (d % 1));
+    });
+    const [r, g, blue] = row[0];
     for (let i = 4 * width * y, end = i + width * 4; i < end; i += 4) {
       if (!px[i + 3]) continue;
       const brightness = ((px[i] * (1 - lights) + px[i + 2] * lights) * gain) / 146;
       const glint = Math.max(0, brightness - 1.03) * 120;
-      px[i] = r * brightness + glint;
-      px[i + 1] = g * brightness + glint;
-      px[i + 2] = blue * brightness + glint;
+      let red = r, green = g, b = blue;
+      // A lossless mask records antialiased coverage of each non-base area.
+      for (let k = 1; k < row.length; k++) {
+        const f = weights[i + k - 1] / 255;
+        red += (row[k][0] - r) * f;
+        green += (row[k][1] - g) * f;
+        b += (row[k][2] - blue) * f;
+      }
+      px[i] = red * brightness + glint;
+      px[i + 1] = green * brightness + glint;
+      px[i + 2] = b * brightness + glint;
     }
   }
   canvas.getContext('2d').putImageData(picture, 0, 0);
@@ -309,7 +322,7 @@ function camera(surface, model, state, stopPlaying, previous) {
       }
       frame = ['cover', 0, 1, 1];
     }
-    const stamp = [frame[0], frame[1], state.colors, state.light, state.straight].join(':');
+    const stamp = [frame[0], frame[1], ...state.palettes, state.light, state.straight].join(':');
     if (last === stamp) {
       if (surface.dataset.frame === frame[0] + '-' + frame[1]) {
         catchingUp = false;
@@ -325,11 +338,11 @@ function camera(surface, model, state, stopPlaying, previous) {
       let sheet;
       try {
         // Cards draw at 420 pixels, so they load a half-size copy of the cover.
-        sheet = await loadSheet(id, compact && frame[0] === 'cover' ? 'card' : frame[0]);
+        sheet = await loadSheet(model, compact && frame[0] === 'cover' ? 'card' : frame[0]);
       } catch (error) {
         // A missing high-resolution cover still has an identical pose on the spin sheet.
         if (frame[0] !== 'cover' || !active() || version !== token) throw error;
-        sheet = await loadSheet(id, 'spin');
+        sheet = await loadSheet(model, 'spin');
         frame = ['spin', coverCell, 8, 8];
       }
       if (!active() || version !== token) return;
@@ -368,9 +381,12 @@ function camera(surface, model, state, stopPlaying, previous) {
 }
 
 const initialView = () => ({ ...opening, straight: false, zoom: 1, x: 0, y: 0, light: 0.18, playing: false });
-function setPaint(surface, state, item) {
-  const tone = $('.model-pose', surface).dataset.tone;
-  state.colors = item?.paints.length ? item.paints.map(rgb) : [rgb(tone)];
+function setPaint(model, state, item) {
+  // A catalog swatch or old link replaces the main color, not the accents.
+  const choices = item?.items || [item];
+  state.palettes = (model.areas || [{ paints: [model.tone] }]).map(({ paints }, i) =>
+    (choices[i]?.paints.length ? choices[i].paints : paints).map(rgb),
+  );
 }
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -515,8 +531,9 @@ export function bindSpins(container, byId) {
   for (const surface of container.querySelectorAll('[data-spin]')) {
     if (shown.has(surface)) continue;
     const state = initialView();
-    setPaint(surface, state);
-    const view = camera(surface, byId.get(surface.dataset.spin), state);
+    const model = byId.get(surface.dataset.spin);
+    setPaint(model, state);
+    const view = camera(surface, model, state);
     // Warm up on press. Touch waits for horizontal intent to keep page scrolling cheap.
     surface.addEventListener('pointerdown', (event) => {
       if (event.button === 0 && event.pointerType !== 'touch') view.prepare();
@@ -558,7 +575,7 @@ export function bindSpins(container, byId) {
       suspend: view.suspend,
       dispose: view.dispose,
       paint(item) {
-        setPaint(surface, state, item);
+        setPaint(model, state, item);
         repaint = !surface.classList.contains('in-view');
         if (!repaint) view.schedule();
       },
@@ -586,7 +603,7 @@ export function modelInspector(surface, model) {
     surface.classList.toggle('featured', openedCard.featured);
   }
   openedCard = undefined;
-  setPaint(surface, state);
+  setPaint(model, state);
   const isCase = ['oneplus', 'wave', 'pixel'].includes(model.source);
   $('.camera-tools', host).innerHTML = `
     <div class="view-tools">
@@ -713,7 +730,7 @@ export function modelInspector(surface, model) {
   draw();
   return {
     paint(item) {
-      setPaint(surface, state, item);
+      setPaint(model, state, item);
       view.schedule();
     },
     dispose() {

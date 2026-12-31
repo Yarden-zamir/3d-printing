@@ -20,7 +20,7 @@ For a design printed directly from another maker, add a credit to `data/sources.
 
 Set `photo` on the model to a still from one of its print records to lead with a photo on the card. The card shows the 3D model once a visitor picks a filament or turns it. Original colors brings the photo back. Prefer our own photo of the print. Use the designer’s listing photo when we have none.
 
-For published geometry, orient the mesh with X right, Y up and Z toward the viewer, and store it as `private/published/<id>.stl`. Record its SHA-256 in `data/published-geometry.json`. Until the geometry is here, a design can go without a model entry. Its card then opens the print record. Set `device` on the source for the object filter.
+For published geometry, orient the mesh with X right, Y up and Z toward the viewer, and store it as `private/published/<id>.stl` for a single color, or [one file per color](#3d-views-of-printed-designs). Record its SHA-256 in `data/published-geometry.json`. Until the geometry is here, a design can go without a model entry. Its card then opens the print record. Set `device` on the source for the object filter.
 
 Use Bambu Studio → Print History to check the result of each plate. Record its local start date, elapsed time between the displayed times and Studio’s filament estimate. Exclude account and job identifiers. A canceled plate counts as a failed attempt for each unfinished model. Leave out the duration and weight when Print History was not checked. All entries match the history visible on 27 December 2026, which shows the Flexi Pangolin with a rounded duration only. One finished job is missing here: a black Drax figurine of 23 December, because its designer and listing are not confirmed. MakerWorld may ask for a bot check. Do not work around it. Search engines often show the designer and license of a listing. The first three have original illustrations in `art/`. Label illustrations in the caption, use the media ID `illustration` or `illustration-<view>` and list them last. Start each caption with “Drawing” or “Illustration”. A gallery can consist entirely of drawings. A drawing never leads a record that has a photo. When we have no photo of our print, the designer’s listing photo can lead. Set `by` to the designer and say in the caption that it is not our print. State its license position in `NOTICE.md`. Keep private Studio screenshots off the site.
 
@@ -30,7 +30,14 @@ New jobs follow [the runbook for new prints](new-prints.md), which does all of t
 
 Every printed design gets a 3D view, our own and those of other makers. A visitor can extract this simplified geometry. Yarden knows this and decided on 1 January 2027 to show other makers’ designs too, with their license.
 
-**Our own design.** Add it to `tools/own-models.py` with the parts we printed, in the pose people should see first. Leave out hardware and the things it holds. The tool writes `private/published/<id>.stl` and prints the digest and size.
+**Our own design.** Add it to `tools/own-models.py` with the parts we printed, in the pose people should see first. Leave out hardware and the things it holds. Group the names by color, not by moving part. The tool writes the private meshes and prints their digests and the assembled size.
+
+**Several colors.** Use the actual parts or an explicit material assignment. A relief or a recess alone is not evidence for a second color. A single gradient spool still counts as one filament.
+
+1. In `data/published-models.json`, give the design two to four `areas` in a stable order. Each `name` describes the parts that change together. Each `filament` is a catalog ID with a swatch, which supplies both color and material. Poppy has `{"name":"Body, head & gill veins","filament":"esun-petg-hs-black"}` followed by `{"name":"Gills, face & paws","filament":"53200"}`. The catalog preview and older one-filament links change just the first area, so put the main color first.
+2. Keep the meshes in one coordinate system. Save `private/published/<id>-1.stl`, `<id>-2.stl`, etc. in area order, **without centering them separately**. Record an array of SHA-256 digests in the same order under the model ID. For a single color leave out `areas` and keep one unnumbered file and one digest string.
+3. For the fixed illustration use the same colors, e.g. `uv run tools/render.py private/published/poppy-axolotl-1.stl .local/proofs/poppy-axolotl.webp --part --color 222425 --area private/published/poppy-axolotl-2.stl ED0000`. Repeat `--area` for any further colors. Review it before copying to `media/models` and approving.
+4. Follow the interactive preview steps below. Include each matching `-mask.webp` alongside the five lighting images and one numbered `.bin` per area. Check the face assignments on both the still image and the rotating model. Keep the area order: links and private requests store the filament IDs in that order, joined by `+`. Requests also keep the names and material labels as displayed at the time.
 
 **Another maker’s design.**
 
@@ -39,7 +46,7 @@ Every printed design gets a 3D view, our own and those of other makers. A visito
 3. Show the designer, the exact license name and the link to the listing on the card and the model page. State the license position in `NOTICE.md`. Never write that we have permission when we do not.
 4. If the maker objects, remove the model entry and its files and make a release at once. The print record stays.
 
-Record digest and size in `data/published-geometry.json` and `data/published-models.json`, then follow [Interactive previews](views.md#regenerate-after-a-geometry-change). A tilted pose shows flat things better: the stand and Poppy lean 38° toward the viewer. A design printed in several colors opens in those colors. A drawing never covers the 3D view; a photo of our print does.
+Record digest and size in `data/published-geometry.json` and `data/published-models.json`, then follow [Interactive previews](views.md#regenerate-after-a-geometry-change). A tilted pose shows flat things better: the stand and Poppy lean 38° toward the viewer. Keep `mm` as the bounding box of the posed mesh for the viewer. For a tilted model also record `size` as the length, width and height in mm of the assembled part before tilting it. The catalog, model and request show those measurements instead. A design printed in several colors opens in those colors. A drawing never covers the 3D view; a photo of our print does.
 
 ## Add the timelapse of a print
 

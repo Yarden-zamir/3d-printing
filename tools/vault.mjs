@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, realpathSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { viewFiles } from './view-files.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const load = (f) => JSON.parse(readFileSync(f));
@@ -26,9 +27,9 @@ if (mode === 'approve') {
   const manifest = load('data/turntables.json');
   const models = ['cases', 'studies', 'published-models'].flatMap((name) => load('data/' + name + '.json'));
   for (const id of targets) {
-    if (!models.some((m) => m.id === id) || !/^[a-z0-9-]+$/.test(id)) throw Error('Unknown model ' + id);
-    for (const kind of ['cover', 'card', 'spin', 'orbit', 'inspect']) {
-      const name = 'orbit/' + id + '-' + kind + '.webp';
+    const model = models.find((m) => m.id === id);
+    if (!model || !/^[a-z0-9-]+$/.test(id)) throw Error('Unknown model ' + id);
+    for (const name of viewFiles(model)) {
       const path = resolve('media', name);
       if (realpathSync(path) !== path || !statSync(path).isFile()) throw Error('Unsafe sheet ' + path);
       manifest[name] = digest(path);

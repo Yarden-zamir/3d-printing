@@ -201,6 +201,10 @@ export function customMaterial(index, text) {
 }
 
 export function supplyFor(item) {
+  if (item.items) {
+    const needs = item.items.map(supplyFor);
+    return ['review', 'supply', 'choose', 'stock'].find((state) => needs.includes(state));
+  }
   if (item.id === 'auto') return 'choose';
   if (item.stock) return 'stock';
   if (['support', 'hardware', 'legacy'].includes(item.issue)) return 'review';
@@ -209,7 +213,31 @@ export function supplyFor(item) {
 
 export function filamentFields(item) {
   if (!item) return null;
-  return { filamentRef: item.id, filament: item.label, supply: supplyFor(item) };
+  const filamentRef = item.items ? item.items.map((s) => s.id).join('+') : item.id;
+  return { filamentRef, filament: item.label, supply: supplyFor(item) };
+}
+
+// Order is the design's area order. Keep both the stable IDs for a link and a
+// readable snapshot for requests, even after the catalog or workshop changes.
+export function areaSelection(areas, items) {
+  if (items.some((item) => !item)) return null;
+  const original = items.every((item, i) => item.id === areas[i].filament);
+  return {
+    items,
+    id: original ? 'auto' : items.map((item) => item.id).join('+'),
+    label: items.map((item, i) => areas[i].name + ': ' + item.label).join(' · '),
+  };
+}
+
+export function selectionFor(index, model, ref) {
+  if (!model?.areas) return index.choices.get(ref);
+  // Old links and the catalog sampler specify only the main area.
+  const ids = ref?.split('+') || [];
+  const valid = (ids.length === 1 || ids.length === model.areas.length) &&
+    ids.every((id) => index.choices.has(id));
+  return areaSelection(model.areas, model.areas.map((area, i) =>
+    index.choices.get(valid && ids[i] && ids[i] !== 'auto' ? ids[i] : area.filament),
+  ));
 }
 
 export function checkFilaments(data) {
@@ -253,6 +281,7 @@ export const messages = {
 };
 // Anything beyond the usual "will we have a spool" question, such as a nozzle that cannot print it.
 export function materialWarning(item) {
+  if (item?.items) return [...new Set(item.items.map(materialWarning).filter(Boolean))].join(' ');
   return item?.issue ? messages[item.issue] : '';
 }
 export function supplyMessage(item) {

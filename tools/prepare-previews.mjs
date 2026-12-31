@@ -30,7 +30,10 @@ function load(model) {
   const raw = gunzipSync(Buffer.from(text.slice(prefix.length, -3), 'base64'));
   const count = raw.readUInt32LE(),
     faces = raw.readUInt32LE(4);
-  assert.equal(raw.length, 8 + count * 12 + faces * 12);
+  const end = 8 + count * 12 + faces * 12;
+  assert.equal(raw.length, end + (model.areas?.length || 0) * 4);
+  const counts = model.areas?.map((_, i) => raw.readUInt32LE(end + i * 4));
+  if (counts) assert(counts.every(Boolean) && counts.reduce((a, b) => a + b) === faces, id);
   const input = new Float32Array(raw.buffer, raw.byteOffset + 8, count * 3);
   const triangles = new Uint32Array(raw.buffer, raw.byteOffset + 8 + count * 12, faces * 3);
   const unique = new Map(),
@@ -57,7 +60,7 @@ function load(model) {
     assert(j < count);
     return remap[j];
   });
-  return { id, unique, positions: new Float32Array(positions), indices };
+  return { id, unique, positions: new Float32Array(positions), indices, counts };
 }
 
 // Preserve winding while allowing cyclic permutations. Only faces present in every
@@ -130,7 +133,17 @@ for (const [source, items] of Object.entries(Object.groupBy(models, (m) => m.sou
   if (items.length < 2 || !items.every((m) => m.mm.join() === items[0].mm.join())) {
     for (const m of items) {
       const g = load(m);
-      save(m.id, g.positions, g.indices, Math.hypot(...m.mm), true);
+      const diameter = Math.hypot(...m.mm);
+      if (!g.counts) save(m.id, g.positions, g.indices, diameter, true);
+      else {
+        // Simplify each color separately, preserving the one center and scale of the assembly.
+        let start = 0;
+        for (const [i, count] of g.counts.entries()) {
+          const end = start + count * 3;
+          save(m.id + '-' + (i + 1), g.positions, g.indices.subarray(start, end), diameter, true);
+          start = end;
+        }
+      }
     }
     continue;
   }

@@ -68,7 +68,8 @@
     "variant": "Yarden’s workshop",
     "description": "Two stands hold the keyboard halves at 25 degrees. Overlapping boards keep them at a set distance and angle, and a shelf carries a trackpad behind the right half. The view shows the printed parts put together, without the keyboard.",
     "image": "models/defy-stand.webp",
-    "mm": [606.56, 309.43, 277.85]
+    "mm": [606.56, 309.43, 277.85],
+    "size": [606.6, 347.1, 141.9]
   },
   {
     "id": "poppy-axolotl",
@@ -77,9 +78,14 @@
     "source": "poppy-axolotl",
     "device": "Fidget toy",
     "variant": "Yarden’s workshop",
-    "description": "A laughing axolotl with a jointed body, wavy gills and press-on paws. The gills, face and paws are red TPU and the body is black PETG. The view shows the parts put together in one color.",
+    "description": "A laughing axolotl with a jointed body, wavy gills and press-on paws. We printed the body, head and gill veins in black PETG and the gills, face and paws in red TPU for AMS.",
+    "areas": [
+      { "name": "Body, head & gill veins", "filament": "esun-petg-hs-black" },
+      { "name": "Gills, face & paws", "filament": "53200" }
+    ],
     "image": "models/poppy-axolotl.webp",
     "mm": [124.06, 93.44, 127.68],
+    "size": [176.1, 64.6, 29.0],
     "photo": "approved/poppy-shelf.webp"
   }
 ]

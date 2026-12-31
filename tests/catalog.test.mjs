@@ -63,7 +63,10 @@ test('published designs have one card, their own credits, history and discussion
     if (owned.length) {
       assert.deepEqual(owned.map((m) => m.id), [id]);
       assert.ok(topics.includes('model-' + id));
-      assert.match(load('published-geometry')[id], /^[0-9a-f]{64}$/);
+      const digest = load('published-geometry')[id];
+      const geometry = owned[0].areas ? digest : [digest];
+      assert.equal(geometry.length, owned[0].areas?.length || 1);
+      for (const hash of geometry) assert.match(hash, /^[0-9a-f]{64}$/);
     } else {
       // A facts-only print must not borrow another print's picture.
       assert.ok(!load('published-geometry')[id]);
@@ -87,6 +90,26 @@ test('published designs have one card, their own credits, history and discussion
   copy.prints.find((p) => p.id === cube.id).media = [];
   delete copy.models.find((m) => m.id === 'makerworld-545133').photo;
   validate(copy);
+});
+test('the physical size is searchable and validated separately from the posed geometry', () => {
+  const copy = structuredClone(data);
+  const stand = copy.models.find((m) => m.id === 'defy-stand');
+  assert.ok(matches(stand, '347.1 141.9 mm'));
+  assert.ok(!matches(stand, '309.43'));
+  for (const size of [null, '1 2 3', [1, 2], [1, 2, 0], [-1, 1, 1], [1, 1, Infinity]]) {
+    stand.size = size;
+    assert.throws(() => validate(copy), /Incomplete model/);
+  }
+});
+test('color areas are named, distinct and limited to the available mask channels', () => {
+  const copy = structuredClone(data);
+  const poppy = copy.models.find((m) => m.id === 'poppy-axolotl');
+  const [body, trim] = poppy.areas;
+  for (const invalid of [[], [trim], [body, body], [body, { ...trim, name: '' }],
+    [body, { ...trim, filament: 'red+blue' }], Array.from('abcde', (name) => ({ ...body, name }))]) {
+    poppy.areas = invalid;
+    assert.throws(() => validate(copy), /Invalid color areas/);
+  }
 });
 test('photos lead mixed galleries; drawings can lead only without photos', () => {
   const media = prints.flatMap((p) => p.media);

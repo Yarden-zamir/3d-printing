@@ -59,7 +59,7 @@ export function setupChoice(id, title, items, selected, visual = false) {
     panel.className = 'choice-panel' + (visual ? ' visual' : '');
     panel.setAttribute('aria-labelledby', 'pick-heading');
     panel.innerHTML = `<div class="pick-title"><h2 id="pick-heading">${visual ? 'Find a model' : esc(title)}</h2>
-      ${filament && field.value !== 'auto' ? '<button type="button" class="link" data-original>Original colors</button>' : ''}<button type="button" class="round" aria-label="Close picker">×</button></div>
+      ${filament && (field.value !== 'auto' || field.dataset.overrides) ? '<button type="button" class="link" data-original>Original colors</button>' : ''}<button type="button" class="round" aria-label="Close picker">×</button></div>
       <input type="search" class="choice-search" placeholder="${visual ? 'Search name, device or series' : filament ? 'Search material, color or code' : 'Filter options'}" aria-label="Search ${esc(title)}"
         role="combobox" aria-autocomplete="list" autocomplete="off" aria-expanded="true" aria-controls="pick-results">
       ${visual ? '<div class="pick-sections" aria-label="Model group" role="group"><button type="button" data-scope="">All</button><button type="button" data-scope="cases">Cases</button><button type="button" data-scope="parts">Parts</button><button type="button" data-scope="printed">Printed</button></div>' : ''}

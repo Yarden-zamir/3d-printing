@@ -15,6 +15,7 @@ import { checkFilaments } from '../site/archive/filaments.js';
 import { linkedDesigns } from './linked-designs.mjs';
 import { leaveOut, listed } from './hidden.mjs';
 import { approvedParts, viewerBundle } from './preview-build.mjs';
+import { viewFiles } from './view-files.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const json = (name) => JSON.parse(read('data/' + name + '.json', 'utf8'));
@@ -28,14 +29,12 @@ let sources = json('sources');
 const hidden = listed(process.env.LAB_HIDDEN, prints);
 if (new Set(prints.filter((p) => p.job).map((p) => p.job)).size !== prints.filter((p) => p.job).length) throw Error('Two records name the same job');
 const filaments = { ...json('filaments'), shades: json('filament-colors'), spools: json('spools') };
-checkFilaments(filaments);
+const { choices } = checkFilaments(filaments);
 validate({ models, prints, sources });
 const assetsOf = () => new Set([
   ...linkedDesigns(prints, sources, models).map((m) => m.image).filter(Boolean),
   ...models.map((m) => m.image),
-  ...models.flatMap((m) =>
-    ['cover', 'card', 'spin', 'orbit', 'inspect'].map((type) => 'orbit/' + m.id + '-' + type + '.webp'),
-  ),
+  ...models.flatMap(viewFiles),
   ...prints.flatMap((p) => p.media.flatMap((x) => [x.file, x.poster].filter(Boolean))),
 ]);
 const manifest = { ...json('published'), ...json('turntables') };
@@ -71,7 +70,11 @@ const safe = (value, keys) => {
   for (const k of Object.keys(value)) if (!keys.includes(k)) throw Error('Unexpected public field ' + k);
 };
 for (const m of models) {
-  safe(m, ['id', 'name', 'series', 'source', 'device', 'variant', 'description', 'image', 'photo', 'estimate', 'mm']);
+  safe(m, ['id', 'name', 'series', 'source', 'device', 'variant', 'description', 'image', 'photo', 'estimate', 'mm', 'size', 'areas']);
+  for (const area of m.areas || []) {
+    safe(area, ['name', 'filament']);
+    if (!choices.get(area.filament)?.paints.length) throw Error('Missing area color for ' + m.id);
+  }
   if (!/^#[0-9a-f]{6}$/i.test(colors[m.id])) throw Error('Missing or invalid preview color for ' + m.id);
   m.tone = colors[m.id];
   if (m.estimate) safe(m.estimate, ['minutes', 'grams', 'warning']);

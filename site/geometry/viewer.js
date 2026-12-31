@@ -108,17 +108,19 @@ void main(){
 const paint = `
 varying vec2 coord;
 uniform sampler2D lightMapPreview;
-uniform int count;
-uniform vec3 colors[4];
+uniform sampler2D areaMap;
+uniform int count[4];
+uniform vec3 colors[16];
 void main(){
   vec4 sampleColor=texture2D(lightMapPreview,coord);
   if(sampleColor.a<.5){gl_FragColor=vec4(0.);return;}
   vec4 mean=textureLod(lightMapPreview,vec2(.5),14.);
   float gain=clamp(pow(142.*mean.a/max(.001,255.*mean.r),.74),.75,1.95);
   float value=sampleColor.r*gain*255./146.;
-  float y=(1.-coord.y)*float(count-1);
-  int i=int(floor(y));
-  vec3 color=mix(colors[i],colors[min(i+1,3)],fract(y));
+  int area=int(round(texelFetch(areaMap,ivec2(gl_FragCoord.xy),0).r*255.));
+  float y=(1.-coord.y)*float(count[area]-1);
+  int i=area*4+int(floor(y));
+  vec3 color=mix(colors[i],colors[min(i+1,area*4+3)],fract(y));
   gl_FragColor=vec4(color*value+max(0.,value-1.03)*120./255.,1.);
 }`;
 
@@ -164,13 +166,14 @@ function createStudio() {
     }
     return set;
   }
-  const colors = Array.from({ length: 4 }, () => new Vector3());
+  const colors = Array.from({ length: 16 }, () => new Vector3());
   const resolution = new Vector2();
   const uniforms = {
     surface: { value: null },
+    areaMap: { value: null },
     lightMapPreview: { value: null },
     colors: { value: colors },
-    count: { value: 1 },
+    count: { value: new Int32Array(4) },
     resolution: { value: resolution },
     light: { value: 0.18 },
   };
@@ -182,7 +185,13 @@ function createStudio() {
     );
   const illuminate = pass(shade),
     colorize = pass(paint);
-  const material = new MeshBasicMaterial();
+  // The depth pass already writes color. Keep the winning face's area there,
+  // independent of the combined surface used for lighting and exposure.
+  const materials = Array.from({ length: 4 }, (_, i) => {
+    const material = new MeshBasicMaterial();
+    material.color.setRGB(i / 255, 0, 0);
+    return material;
+  });
   const listeners = new Set();
   let failed = false;
   renderer.debug.onShaderError = () => {
@@ -220,14 +229,17 @@ function createStudio() {
     }
     resolution.set(width, height);
     uniforms.surface.value = depth.depthTexture;
+    uniforms.areaMap.value = depth.texture;
     uniforms.lightMapPreview.value = lighting.texture;
     scene.clear();
     for (const part of parts) scene.add(part);
     scene.rotation.set((state.pitch * Math.PI) / 180, (state.yaw * Math.PI) / 180, 0, 'XYZ');
     scene.scale.setScalar(0.965);
     uniforms.light.value = state.light;
-    uniforms.count.value = Math.min(4, state.colors.length);
-    state.colors.slice(0, 4).forEach((rgb, i) => colors[i].fromArray(rgb).multiplyScalar(1 / 255));
+    state.palettes.forEach((palette, area) => {
+      uniforms.count.value[area] = Math.min(4, palette.length);
+      palette.slice(0, 4).forEach((rgb, i) => colors[area * 4 + i].fromArray(rgb).multiplyScalar(1 / 255));
+    });
     renderer.setRenderTarget(depth);
     renderer.render(scene, camera);
     renderer.setRenderTarget(lighting);
@@ -249,7 +261,7 @@ function createStudio() {
   async function compile() {
     const { depth, lighting } = buffersFor(80, 80);
     const jobs = [
-      [depth, new Mesh(quad, material)],
+      [depth, new Mesh(quad, materials[0])],
       [lighting, illuminate],
       [null, colorize],
     ].map(([target, mesh]) => {
@@ -259,7 +271,7 @@ function createStudio() {
     renderer.setRenderTarget(null);
     await Promise.all(jobs);
   }
-  return { draw, material, listeners, ready: compile().catch(() => {}) };
+  return { draw, materials, listeners, ready: compile().catch(() => {}) };
 }
 let studio;
 export function warm() {
@@ -271,7 +283,9 @@ export async function openPreview(model, bytes, canvas, compact, lost) {
   const records = model.parts.map((h, i) => acquire(h, bytes[i]));
   try {
     await studio.ready;
-    const parts = (await Promise.all(records.map((r) => r.ready))).map((g) => new Mesh(g, studio.material));
+    const parts = (await Promise.all(records.map((r) => r.ready))).map(
+      (g, i) => new Mesh(g, studio.materials[model.areas ? i : 0]),
+    );
     studio.listeners.add(lost);
     const thin = model.mm[0] < model.mm[1] * 0.6;
     return {
