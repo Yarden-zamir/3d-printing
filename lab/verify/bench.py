@@ -73,9 +73,10 @@ def forecast(v, kind, only):
     last = seen().get(f"{v.id} {kind}")
     if last:
         return f"{kind} set: the last run of this version took {last:.0f} s"
-    loads = len(v.assembly.get("loads", [])) or 3 * min(3 if kind == "quick" else 99, len(v.assembly.get("joints", [])) or 1)
-    n = len(v.printed)
-    guess = 10 + 3 * n + 6 * loads if kind == "quick" else 60 + 15 * n + 30 * loads
+    given = len(v.assembly.get("loads", []))
+    joints = sum(j.get("type") in ("revolute", "prismatic", "ball") and j.get("print_in_place") is not False for j in v.assembly.get("joints", [])) or 1
+    n, loads = len(v.printed), given or 3 * (joints if kind == "full" else min(3, joints))
+    guess = 10 + 3 * n + 8 * loads if kind == "quick" else 60 + 15 * n + (130 * given or 40 * joints)
     return f"{kind} set: about {guess:.0f} s, a rough guess from {n} printed parts and {loads} loads. Thin parts take longer the first time"
 
 
@@ -87,7 +88,7 @@ def brief(r):
         rows.append({k: x for k, x in {**{k: c[k] for k in ("name", "status", "value", "limit_value", "unit")}, "reason": d.get("reason"), "why": c["limitations"] if c["name"].endswith(".error") else c["method"] if c["status"] == "unknown" else None}.items() if x is not None})
         gone += [f"{c['name']}: {x if isinstance(x, str) else ', '.join(str(y) for y in x.values())}" for x in d.get("not_tested", [])]
         if c["name"] == "strength.load":
-            loads = [{k: x[k] for k in ("load", "status", "why", "part", "factor_low_mid_high", "kind", "bend_mm", "at") if k in x} for x in d.get("loads", [])]
+            loads = [{k: x[k] for k in ("load", "status", "why", "note", "part", "factor_low_mid_high", "kind", "bend_mm", "at") if k in x} for x in d.get("loads", [])]
         if c["name"] == "strength.snap":
             snaps = [{**{k: x[k] for k in ("a", "b", "piece", "note") if k in x}, **{w: [round(x[w][q], 1) if q in x[w] else None for q in ("low", "nominal", "high")] for w in ("push_in", "pull_out") if w in x}} for x in d.get("snaps", [])]
     return {"checks": rows, "loads": loads, "snap_force_n_low_mid_high": snaps, "not_tested": gone}

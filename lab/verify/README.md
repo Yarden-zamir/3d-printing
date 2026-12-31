@@ -44,7 +44,7 @@ Without `loads` the bench tries its own: 30 N on each joint, straight and at 45Â
 | `motion.range` `release` `poses` `tip` | Does each joint reach its range, does it come apart, does it tip over? |
 | `strength.load` `snap` `drop` | Safety factor and bend, snap forces, and the weakest part in a fall (rank only) |
 
-`strength.load` has a factor as `[low, middle, high]` over the published material values. The status uses the low one: fail under 1, warn under 2. `kind` tells whether layers pull apart or slide over each other. `directions` lists the other pulls on the same joint. `mesh` in each load row shows two element sizes and how much the stress changed. `sharp_corner: true` means that the stress still rises there. Round the corner before you believe a number.
+`strength.load` has a factor as `[low, middle, high]` over the published material values. The status uses the low one: fail under 1, warn under 2. `kind` tells whether layers pull apart or slide over each other. `directions` lists the other pulls on the same joint. `mesh` in each load row shows two element sizes and how much the stress changed. The quick set does this for the worst load and for every load that would pass with a factor under 4. The other rows carry a note. `sharp_corner: true` means that the stress still rises there. Round the corner before you believe a number.
 
 An `unknown` has a `reason`: `missing` (declare more), `does_not_apply` (nothing to test, it does not count for the status), `stopped` (the check broke, see `limitations`) or `unsure` (the answer is only a rank). `not_tested` lists every joint, load and snap that was left out, with the reason.
 

@@ -48,7 +48,7 @@ So read a bend in millimetres as "up to twice this" for thin parts with little i
 
 ### Faults that got past the first version
 
-An independent review and a first real design found these. The first version called them good, or broke. `tests/test_review_fit.py` and `tests/test_review_strength.py` repeat them. On the first version, commit `12645e9`, 55 of these 70 tests fail. The other 15 are mostly the good cases that must stay clean. Some of the 55 fail because the result has a new field, not because of the fault itself.
+An independent review and a first real design found these. The first version called them good, or broke. `tests/test_review_fit.py` and `tests/test_review_strength.py` repeat them. On the first version, commit `12645e9`, 55 of the 70 tests written until then fail. Two came later. The other 15 are mostly the good cases that must stay clean. Some of the 55 fail because the result has a new field, not because of the fault itself.
 
 | Fault | Now caught by | Nearest other case |
 | --- | --- | --- |
@@ -80,25 +80,26 @@ scikit-fem was not tried.
 
 **Keyboard stand `simple-25`**, printed. The bench agrees with the report that it holds, does not wobble and its pegs fit.
 
-- Quick set in 50 s, FULLSTAND. Weakest is the shelf: factor 3.9 to 8.4 for a 10 N click, bend 0.75 mm, or up to twice that because of the infill error above. This is the same answer as in the first version.
-- 30 N on the palm edge: factor 11 to 25. 20 N sideways on the highest rear corner: 3.1 to 6.7. It tips at 4.4 times the declared loads.
+- Quick set in 59 s, full set in 584 s (first version: 90 and 559 s). Weakest is the shelf: factor 3.7 to 8.0 for a 10 N click, bend 0.80 mm, or up to twice that because of the infill error above. This is the same answer as in the first version.
+- 30 N on the palm edge: factor 9.4 to 20. 20 N sideways on the highest rear corner: 3.6 to 7.6. Both from the full set. It tips at 4.4 times the declared loads.
 - 🧪 In the first version the palm and side loads of `assume/defy-stand.json` lay 10 and 18 mm beside the part, and the bench moved them without a word. Both now lie on the surface, so these two factors replace the old 12 to 26 and 4.2 to 9.1.
 - Pegs have the designed 0.15 mm. The chance of a tight board is 7%, so a good print is the likely one.
-- The loads are assumed. Without `--assume assume/defy-stand.json` the strength is `unknown`.
+- The loads are assumed. Without `--assume assume/defy-stand.json` the strength is never a pass.
 
-**Axolotl `poppy-g`**, quick set in 134 s, FULLPOPPY.
+**Axolotl `poppy-g`**, quick set in 134 s, full set in 452 s (first version: 114 and 376 s, with a third of the pulls).
 
 - Joints turn 22.1 to 23.3° to each side, the design says 22.5 to 24.5. They need 0.49 to 0.97 mm of press to come apart. All poses are free.
 - 🔴 A 30 N pull on joint 1 may split the head across its layers: factor 0.71, 1.19 or 1.53 for weak, middle and strong layers, when the pull slants 45° along the joint axis. The layers slide over each other there. The straight pull of the first version gave 1.75, 2.92 and 3.76 on the same joint, so it missed the worst direction. The review found 0.81, 1.35 and 1.73 for a horizontal pull.
-- Joint 5 gives 1.1 to 2.4 and joint 3 gives 1.7 to 3.6 in their worst direction. The 30 N is assumed.
-- One paw needs about 63 N at middle friction, with a range of 19 to 164 N. The first version said 76 N per piece, from both paws pushed at once. A thumb gives about 60 N, so it is a risk and not a verdict.
-- The gills need about 8 N, with a range of 2 to 22 N. The first version said 1.5 N. That number depended on which mesh nodes it had picked at random: other picks gave 31 to 57 N. The nodes now come from the places that really touch.
+- 🔴 In the full set all seven joints have a lowest factor of 0.72 to 0.92 and a middle one of 1.2 to 1.5. So with weak layers any joint may split under a slanted 30 N pull. The 30 N is assumed. The quick set said 1.7 for joint 3 and the finer mesh 0.92, so only the full set gives the number.
+- One paw needs about 63 N at middle friction, with a range of 15 to 164 N over all four. The first version said 76 N per piece, from both paws pushed at once. A thumb gives about 60 N, so it is a risk and not a verdict.
+- The veins slide in with under 1 N per piece. The first version said 3 N for both.
+- The gills need about 8 to 9 N, with a range of 2 to 24 N. The first version said 1.5 N. That number depended on which mesh nodes it had picked at random: other picks gave 31 to 57 N. The nodes now come from the places that really touch.
 - The head has 2 to 3 mm² of wall thinner than one line.
 - One print setting was assumed: 10% infill, see `assume/poppy-g.json`.
 
 **Axolotl `face-e`**, a known fault in a real design. The bench finds the hand overlap of 10.8 mm³ in both bodies, 0.94 mm deep, and says that the hands cannot go in without 0.75 mm of press.
 
-**Seedling `pip/seedling`**, reported as a false alarm, and it was one: a flat seat counted as a tight gap, and a joint printed apart counted as printed in place. Both are repaired. It now passes with the advice for a chamfer, `pip/lead-in` passes without it, and the same head on a peg with 0.05 mm of play fails with 80%. With a chamfer on its first layer the tight peg still jams in 30% of prints, so the bench tells the peg and the edge apart.
+**Seedling `pip/seedling`**, reported as a false alarm, and it was one: a flat seat counted as a tight gap, and a joint printed apart counted as printed in place. Both are repaired. Its fit now passes with the advice for a chamfer, `pip/lead-in` passes without it, and the same head on a peg with 0.05 mm of play fails with 80%. With a chamfer on its first layer the tight peg still jams in 30% of prints, so the bench tells the peg and the edge apart.
 
 **Cable saddle `edge-cable-saddle`**, the first real part of a fresh agent.
 
@@ -115,6 +116,7 @@ scikit-fem was not tried.
 - A bond between PETG and TPU counts as zero. The full set also shows the answer for a perfect bond, so you see how much depends on it.
 - The spread of the first layer, 0 to 0.2 mm, is an assumption. Without `print_up`, Z is taken as up.
 - A joint without `print_in_place: false` counts as printed in place.
+- A finer mesh can halve a factor at a joint, and it raised the one of Pip's head from 1.2 to 2.3. Contact on a small peg is the least certain place.
 - The force of a press falls by about 10 to 20% when fewer mesh nodes carry it. The quick set uses 400 per part, the full set 900. That is small next to the range from friction.
 - A press moves along a straight line. A part that turns on its way in may need less.
 - `mesh.roof` accepts a wall that leans up to 66° and knows no bridge settings of the slicer. Read the slicer preview too.

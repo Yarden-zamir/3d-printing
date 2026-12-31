@@ -393,7 +393,10 @@ def statics(v, rep, loads, full, left=()):
         todo.remove(job)
         rows.append({"load": job[0], "status": "unknown", "reason": "missing", "why": "no stress reaches the part between the load and the support: check both places"})
     fixed = [j for j in todo if not fly(j[4][0], j[2])]
-    for job in fixed if full else sorted(fixed, key=lambda j: least(j[4][0]))[:1]:
+    low = lambda j: min(x["factor"][0] for x in j[4][0][1].values())
+    near = [j for j in fixed if ENOUGH <= low(j) < 2 * ENOUGH]  # a finer mesh has nearly halved a factor: a narrow pass must prove itself
+    first = sorted(fixed, key=lambda j: least(j[4][0]))[:1]
+    for job in fixed if full else first + [j for j in near if j not in first]:
         rep.say(f"strength: finer mesh for {job[0]}")
         (_, by, *_), r = job[4][0]
         lost = smoothed(by, r)
@@ -417,6 +420,8 @@ def statics(v, rep, loads, full, left=()):
             row["status"], row["reason"], row["why"] = "unknown", "missing", "a part is not held: it slides or swings free. Declare supports or a mate."
         else:
             row["status"] = "fail" if w["factor"][0] < 1 else "warn" if w["factor"][0] < ENOUGH or w["strain_pct"] > 10 else "pass"
+        if not two and not loose:
+            row["note"] = "Coarse mesh only. A finer one gave up to 1.8 times less on such joints: use --full for the number."
         if lost and w["factor"][0] >= 3 * ENOUGH:  # even three times the stress would leave enough
             row["note"] = "The elements fill a small notch in a loaded place. Up to 3 times the stress may stand there, and that still leaves enough."
             lost = {}
