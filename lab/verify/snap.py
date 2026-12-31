@@ -5,6 +5,7 @@ of the way is a small contact problem with friction."""
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.spatial import cKDTree
 
 import fe
 from common import BOOK
@@ -50,7 +51,7 @@ class Side:
         self.C = x[(k[:, None] * 3 + np.arange(3)).ravel()]
         self.C = (self.C + self.C.T) / 2
         self.P = M.P[k]
-        self.true, _ = part.field.closest(self.P)
+        self.tree = cKDTree(self.P)
 
     def full(self, f):
         """Displacement of the whole part for forces (n, 3) on the touching nodes."""
@@ -63,10 +64,9 @@ class Side:
 
 def spread_to(side, at):
     """Weights that share a force at a point between the three nearest touching nodes."""
-    d = np.linalg.norm(side.P[None] - at[:, None], axis=2)
-    n = min(3, len(side.P))
-    i = np.argsort(d, 1)[:, :n]
-    w = 1 / np.maximum(np.take_along_axis(d, i, 1), 0.05) ** 2
+    i = np.array(range(1, min(3, len(side.P)) + 1))
+    d, i = side.tree.query(at, k=i)
+    w = 1 / np.maximum(d, 0.05) ** 2
     return i, w / w.sum(1, keepdims=True)
 
 
@@ -237,7 +237,7 @@ def stress_of(side, F, W, sign):
         near = np.zeros(len(share), bool)
         hit = side.P[np.linalg.norm(f, axis=1) > 1e-9]
         if len(hit):
-            near = (np.linalg.norm(B.mesh.P[: B.mesh.corners, None] - hit[None, :200], axis=2).min(1)) < 0.6 * B.h
+            near = cKDTree(hit).query(B.mesh.P[: B.mesh.corners])[0] < 0.6 * B.h
         held = side.held[: B.mesh.corners]
         ok = ~near & ~held
         k = np.flatnonzero(ok)[share[ok].argmax()]

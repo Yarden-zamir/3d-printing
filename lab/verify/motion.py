@@ -4,7 +4,7 @@ import numpy as np
 from scipy.spatial import ConvexHull
 from trimesh.transformations import rotation_matrix
 
-from common import BOOK
+from common import BOOK, misses, supports
 from fit import MOVES, Mover, apart, escape
 
 HIT = 0.03  # mm
@@ -36,7 +36,7 @@ def followers(v):
             all_of(c, seen)
         return seen
 
-    return {j["id"]: all_of(j["child"], set()) for j in joints if j["type"] in MOVES}
+    return {j["id"]: all_of(j["child"], set()) for j in joints if j.get("type") in MOVES}
 
 
 class Pair:
@@ -61,6 +61,16 @@ class Pair:
                     if d[i] > best:
                         best, at = float(d[i]), q[k[i]] if home is None else q[k[i]] @ T[:3, :3].T + T[:3, 3]
         return best, at
+
+
+def arc(pair, j):
+    """How far the fastest point that can hit something moves for one degree. A slide moves 1 mm for 1 mm."""
+    if j["type"] == "prismatic":
+        return 1.0
+    ax, o = np.asarray(j.get("axis") or [0, 0, 1], float), np.asarray(j.get("origin") or [0, 0, 0], float)
+    ax = ax / np.linalg.norm(ax)
+    reach = [np.linalg.norm(np.cross(p - o, ax), axis=1).max() if len(p) else 0 for p in (pair.own, pair.other)]
+    return np.radians(1) * min(reach)  # beyond the reach of the other part there is nothing to hit
 
 
 def sweep(pair, j, lo, hi, step):
@@ -123,10 +133,11 @@ def tipping(points, mass, com, force=None, at=None):
 
 
 def run(v, rep, full=False):
-    joints = [j for j in v.assembly.get("joints", []) if j["type"] in MOVES]
+    spoiled = {n for n, *_ in v.faults}
+    joints = [j for j in v.assembly.get("joints", []) if j.get("type") in MOVES and j["id"] not in spoiled]
     group = followers(v)
     good = lambda ks: {k for k in ks if k in v.parts and v.parts[k].good}
-    rows, step = [], 0.5 if full else 1.0
+    rows, travel = [], 0.2 if full else 0.4  # mm that a point may move between two poses: less than one printed line
     for j in joints:
         if j["type"] == "ball" and not j.get("axis"):
             rep.assume(f"{j['id']}: a ball joint without an axis is turned about Z only.")
@@ -135,14 +146,15 @@ def run(v, rep, full=False):
         if not move or not still:
             continue
         lo, hi = j.get("limits") or (-180, 180)
-        known = "limits" in j
+        known = bool(j.get("limits"))
         pair = Pair(v, move, still, 25000 if full else 9000)
         rest = pair.press(np.eye(4))[0]
         more = 15 if j["type"] != "prismatic" else 5
+        step = min(travel / max(arc(pair, j), 1e-6), 1.0)
         (a, pa), (b, pb) = sweep(pair, j, lo - more if known else lo, hi + more if known else hi, step)
         need = lambda want, got: abs(got) + 0.05 < abs(want)
         blocked = known and (need(lo, a) or need(hi, b)) or rest > HIT
-        row = {"joint": j["id"], "declared": [lo, hi] if known else None, "real": [round(a, 2), round(b, 2)], "press_at_rest_mm": rest, "blocked": bool(blocked), "stop_at": [pa, pb]}
+        row = {"joint": j["id"], "declared": [lo, hi] if known else None, "real": [round(a, 2), round(b, 2)], "press_at_rest_mm": rest, "blocked": bool(blocked), "stop_at": [pa, pb], "step": step}
         # Can the child come out, at rest and at the ends of the range?
         out = np.inf
         for x in (0.0,) if not full else (0.0, max(a, lo), min(b, hi)):
@@ -165,13 +177,20 @@ def run(v, rep, full=False):
     if joints:
         bad = [r for r in rows if r["blocked"]]
         short = min((min(abs(r["real"][0]) - abs(r["declared"][0]), abs(r["real"][1]) - abs(r["declared"][1])) for r in rows if r["declared"]), default=None)
-        rep.check("motion.range", "fail" if bad else "pass" if rows else "unknown", short, 0, "° or mm", f"Each joint is moved in steps of {step} from rest until a point is {HIT} mm deep in another part. The value is the least room past the declared range.", "One joint at a time. Rigid parts.", joints=rows)
+        open_ = [r["joint"] for r in rows if r["declared"] is None]
+        lost = sorted({j["id"] for j in v.assembly["joints"] if j.get("type") in MOVES} - {r["joint"] for r in rows} | {j["id"] for j in v.assembly["joints"] if j["id"] in spoiled})
+        why = "missing" if open_ else "stopped"
+        if open_:
+            rep.assume(f"No `limits` are declared for {', '.join(open_)}: the real range is measured, but nothing says if it is enough.")
+        rep.check("motion.range", "fail" if bad else "unknown" if open_ or lost or not rows else "pass", short, 0, "° or mm", f"Each joint is moved from rest until a point is {HIT} mm deep in another part. Between two poses no point moves more than {travel} mm. The value is the least room past the declared range.", "One joint at a time. Rigid parts.", reason=None if bad or not (open_ or lost or not rows) else why, no_limits=open_, not_tested=lost, joints=rows)
         hold = [r for r in rows if not r["comes_off"]]  # a part that you put on by hand may come off
         loose = [r for r in hold if r["press_to_come_out_mm"] < 0.1]
-        rep.check("motion.release", "warn" if loose else "pass" if hold else "unknown", min((r["press_to_come_out_mm"] for r in hold), default=None), 0.1, "mm", "Least press on a way out of the joint, straight" + (" or with turns, at rest and at both ends of the range" if full else ", at rest"), "Parts shift without rotation. A joint that opens by a turn while it is pulled is not found. Joints with `print_in_place: false` are not judged here: fit.assembly tests that they go together.", joints=[r["joint"] for r in loose])
+        rep.check("motion.release", "warn" if loose else "pass" if hold else "unknown", min((r["press_to_come_out_mm"] for r in hold), default=None), 0.1, "mm", "Least press on a way out of the joint, straight" + (" or with turns, at rest and at both ends of the range" if full else ", at rest"), "Parts shift without rotation. A joint that opens by a turn while it is pulled is not found. Joints with `print_in_place: false` are not judged here: fit.assembly tests that they go together.", reason=None if loose or hold else "does_not_apply" if rows else "stopped", joints=[r["joint"] for r in loose])
         chain(v, rep, joints, group, good, {r["joint"]: r for r in rows}, full)
+    elif any(j.get("type") != "fixed" for j in v.assembly.get("joints", [])):
+        rep.check("motion.range", "unknown", method="No joint could be read: see `input`.", reason="missing")
     else:
-        rep.check("motion.range", "unknown", method="No moving joint is declared.")
+        rep.check("motion.range", "unknown", method="No moving joint is declared.", reason="does_not_apply")
     stand(v, rep)
 
 
@@ -234,22 +253,34 @@ def stand(v, rep):
     z0 = min(p.mesh.bounds[0, 2] for p in solid.values())
     foot = np.vstack([p.mesh.vertices[p.mesh.vertices[:, 2] < z0 + 0.15] for p in solid.values()])
     if len(foot) < 3 or np.linalg.matrix_rank(foot[:, :2] - foot[:, :2].mean(0), tol=0.5) < 2:
-        return rep.check("motion.tip", "unknown", method="Fewer than three separate points touch the table in the stored position.")
+        return rep.check("motion.tip", "unknown", method="Fewer than three separate points touch the table in the stored position.", reason="unsure")
     m = masses(v)
     mass = sum(a for a, _ in m.values())
     com = sum(a * c for a, c in m.values()) / mass
     _, _, lean, hull = tipping(foot, mass, com)
-    rows = []
-    for w in v.assembly.get("loads", []):
+    rows, held, lost = [], [], []
+    for i, w in enumerate(v.assembly.get("loads", [])):
+        name = w.get("why") or w.get("id") or w.get("part")
+        why = misses(v, w)
+        if why:
+            lost.append({"load": name, "why": why})
+            continue
         f = np.asarray(w["force_n"], float)
         k, edge, _, _ = tipping(foot, mass, com, f, np.asarray(w["at"], float))
         slide = np.linalg.norm(f[:2]) / max(mass * 9.81 / 1000 - f[2], 1e-9)
-        rows.append({"load": w.get("why") or w["part"], "force_n": f, "tips_at_times_load": k if np.isfinite(k) else None, "friction_needed": slide, "edge": edge})
+        row = {"load": name, "force_n": f, "tips_at_times_load": k if np.isfinite(k) else None, "friction_needed": slide, "edge": edge}
+        if supports(v, w, i):  # it is clamped or screwed down, so it does not stand on its own weight
+            held.append(row)
+            continue
+        rows.append(row)
         if k < 1.5:
-            rep.problem(75 if k < 1 else 45, "motion.tip", w["part"], f"it tips over at {k * np.linalg.norm(f):.1f} N, the load is {np.linalg.norm(f):.1f} N ({w.get('why', '')})", "Widen the base past the marked edge, or add weight low down.", [*edge, z0], k)
-    least = min((r["tips_at_times_load"] for r in rows if r["tips_at_times_load"]), default=None)
-    status = "fail" if lean <= 0 or (least or 9) < 1 else "warn" if lean < 5 or (least or 9) < 1.5 else "pass"
-    if lean <= 0:
+            rep.problem(75 if k < 1 else 45, "motion.tip", w["part"], f"it tips over at {k * np.linalg.norm(f):.1f} N, the load is {np.linalg.norm(f):.1f} N ({w.get('why', '')})", "Widen the base past the marked edge, add weight low down, or declare the support that holds it.", [*edge, z0], k)
+    if any((r["tips_at_times_load"] or 9) < 1.5 for r in held):
+        rep.assume("The declared supports must hold it down: without them it tips under " + ", ".join(f"'{r['load']}'" for r in held if (r["tips_at_times_load"] or 9) < 1.5) + ".")
+    least = min((r["tips_at_times_load"] for r in rows if r["tips_at_times_load"] is not None), default=None)
+    pushed = np.inf if least is None else least
+    status = "fail" if lean <= 0 and not held or pushed < 1 else "warn" if lean < 5 and not held or pushed < 1.5 else "unknown" if lost or held and not rows else "pass"
+    if lean <= 0 and not held:
         rep.problem(75, "motion.tip", "assembly", "it falls over without any load", "Move the weight over the base or widen the base.", com)
     rep.points("motion.base", "Base on the table", np.c_[hull, np.full(len(hull), z0)], np.ones(len(hull)), "")
-    rep.check("motion.tip", status, least if rows else lean, 1.5 if rows else 5, "x load" if rows else "° of tilt", "Balance of moments around each edge of the base (exact for rigid parts).", f"Loose parts count as one body. {'' if rows else 'No loads are declared. '}Infill weight is an estimate.", tilt_deg=lean, mass_g=mass, centre=com, loads=rows, friction_seen=BOOK["friction"]["nominal"])
+    rep.check("motion.tip", status, least if rows else lean, 1.5 if rows else 5, "x load" if rows else "° of tilt", "Balance of moments around each edge of the base (exact for rigid parts).", f"Loose parts count as one body. {'' if rows else 'No loads are declared. '}Infill weight is an estimate.", reason=None if status != "unknown" else "missing" if lost else "does_not_apply", tilt_deg=lean, mass_g=mass, centre=com, loads=rows, held_loads=held, not_tested=lost, friction_seen=BOOK["friction"]["nominal"])

@@ -1,4 +1,5 @@
 {
+ "_for": ["defy-stand/simple-25"],
  "_why": "Assumed use at the desk. Nothing of this is stored with the version. Loads from stiff.py, plus a side push.",
  "parts": [
   {

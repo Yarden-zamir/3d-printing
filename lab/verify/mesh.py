@@ -9,6 +9,8 @@ from scipy.sparse.csgraph import connected_components
 from common import BED, LINE, Field
 
 THIN_AREA = 1.0  # mm2 of wall under one line before it counts
+SHEET = 0.12  # mm. A wall that lies flat on the plate is limited by the layer, not by the nozzle
+TINY = 1.0  # mm. A 0.2 m part that was exported in metres is smaller than this
 
 
 def edges(m):
@@ -25,6 +27,7 @@ def orientation(m):
     """Returns the open edges, the edges with too many faces, and the faces that point the wrong way."""
     u, inv, face, count, turn = edges(m)
     open_, extra = u[count == 1], u[(count > 2) & ((turn != 0) | (count % 2 == 1))]
+    touch = u[(count > 2) & (turn == 0) & (count % 2 == 0)]  # closed solids that meet in a line only
     # Colour the faces across each shared edge: same turn means that one of the two is inverted.
     order = np.argsort(inv, kind="stable")
     two = np.flatnonzero(count == 2)
@@ -33,7 +36,7 @@ def orientation(m):
     clash = turn[two] != 0
     n = len(m.faces)
     if not clash.any():
-        return open_, extra, np.zeros(0, int)
+        return open_, extra, np.zeros(0, int), touch
     # Double cover: node f = kept, f + n = flipped.
     i = np.concatenate([a, a + n])
     j = np.concatenate([np.where(clash, b + n, b), np.where(clash, b, b + n)])
@@ -44,7 +47,7 @@ def orientation(m):
         f = np.flatnonzero(shell == s)
         side = lab[f] == lab[f[0]]
         bad.append(f[side] if m.area_faces[f[side]].sum() < m.area_faces[f[~side]].sum() else f[~side])
-    return open_, extra, np.concatenate(bad)
+    return open_, extra, np.concatenate(bad), touch
 
 
 def crossings(m, field=None):
@@ -75,30 +78,53 @@ def crossings(m, field=None):
     return np.vstack(hits)
 
 
+def spots(part, n):
+    """Points on every triangle, more on the large ones, with the area that each stands for. Random points miss a small fin on a big plate."""
+    m = part.mesh
+    count = np.maximum(1, np.ceil(m.area_faces / (m.area / n))).astype(int)
+    f = np.repeat(np.arange(len(m.faces)), count)
+    r = np.random.default_rng(1).random((len(f), 2))
+    r[count[f] == 1] = [4 / 9, 0.5]  # the middle
+    s = np.sqrt(r[:, :1])
+    t = m.triangles[f]
+    return (1 - s) * t[:, 0] + s * (1 - r[:, 1:]) * t[:, 1] + s * r[:, 1:] * t[:, 2], m.face_normals[f], (m.area_faces / count)[f]
+
+
 def walls(part, n):
-    """Wall thickness and slot width at sampled points: a ray straight in and one straight out."""
-    p, nrm, _ = part.samples(n)
+    """Wall thickness and slot width: a ray straight in and one straight out. Returns the points, their area, and the limit for each."""
+    p, nrm, area = spots(part, n)
     f = part.field
     out = {}
     for name, s in (("wall", -1), ("gap", 1)):
         t, _, m = f.rays(p + s * nrm * 1e-3, s * nrm)
         facing = (m * nrm).sum(1) < -0.8  # only a face that looks back is an opposite wall
-        t = np.where(facing, t + 1e-3, np.inf)
-        out[name] = t
-    # Measure again sideways, so that a ray along a rounded edge does not count as a wall.
-    return p, nrm, out["wall"], out["gap"], part.mesh.area / n
+        out[name] = np.where(facing, t + 1e-3, np.inf)
+    flat = abs(nrm @ part.up) > 0.7
+    return p, area, out["wall"], out["gap"], np.where(flat, SHEET, LINE)
 
 
-def cluster(p, r=2.0):
-    """The biggest group of points, and its middle."""
+def cluster(p, area, r=2.0):
+    """The biggest group of points by area, and its middle."""
     if not len(p):
-        return p, None
+        return 0.0, None
     from scipy.spatial import cKDTree
 
-    pairs = cKDTree(p).query_pairs(r, output_type="ndarray")
-    lab = connected_components(coo_matrix((np.ones(len(pairs)), pairs.T), (len(p),) * 2), directed=False)[1]
-    k = p[lab == np.bincount(lab).argmax()]
-    return k, k.mean(0)
+    _, cell = np.unique(np.floor(p / (r / 4)).astype(int), axis=0, return_inverse=True)  # fine meshes have far more points than needed
+    cell = cell.ravel()
+    w = np.bincount(cell, area)
+    q = np.stack([np.bincount(cell, area * p[:, i]) for i in range(3)], 1) / w[:, None]
+    pairs = cKDTree(q).query_pairs(r, output_type="ndarray")
+    lab = connected_components(coo_matrix((np.ones(len(pairs)), pairs.T), (len(q),) * 2), directed=False)[1]
+    size = np.bincount(lab, w)
+    k = lab == size.argmax()
+    return float(size.max()), (q[k] * w[k, None]).sum(0) / w[k].sum()
+
+
+def quantile(t, area, share):
+    """The value that `share` of the area stays under."""
+    k = np.argsort(t)
+    k = k[np.isfinite(t[k])]
+    return float(t[k][np.searchsorted(np.cumsum(area[k]), share * area[k].sum())]) if len(k) else np.inf
 
 
 def details(part, step):
@@ -125,10 +151,10 @@ def details(part, step):
 
 
 def run(v, rep, full=False):
-    rows, closed, worst_wall, worst_gap, det = {}, {}, [], [], []
+    rows, closed, seams, worst_wall, worst_gap, det = {}, {}, {}, [], [], []
     for k, p in v.parts.items():
         m = p.mesh
-        o, x, flip = orientation(m)
+        o, x, flip, touch = orientation(m)
         cross = crossings(m, p.field)
         shells = m.body_count
         vol = float(m.volume)
@@ -148,27 +174,30 @@ def run(v, rep, full=False):
         if len(cross):
             faults.append(("self-intersection", f"the surface crosses itself at {len(cross)} edges", "Unite the solids with a boolean before the export.", cross[0]))
         closed[k] = [f[0] for f in faults]
+        ends = m.vertices[touch]
+        seam = float(np.linalg.norm(ends[:, 0] - ends[:, 1], axis=1).sum()) if len(touch) else 0.0
+        if seam > 1 and not p.context:
+            seams[k] = seam
+            rep.problem(55, "mesh.closed", k, f"solids touch only along {seam:.1f} mm of edge: the print has no strength there", "Join them with a real overlap, or part them.", ends.mean((0, 1)))
         for _, what, change, at in faults:
             rep.problem(2 if p.context else 95, "mesh.closed", k, what, "This is a device, not a printed part. Fix its model only if you need its fit tested." if p.context else change, at)
             rep.points("mesh.fault", "Mesh fault", [at], [1], "", part=k)
         if p.context or (p.material and p.material.rigid):
             continue
-        if size.max() < 3 or size.max() > 1500:
+        if size.max() < TINY or size.max() > 1500:
             rep.problem(90, "mesh.size", k, f"the largest side is {size.max():.3g} mm", "Export in millimetres.", by=float(size.max()))
         elif (np.sort(size) > BED).any():
             rep.problem(80, "mesh.size", k, f"{size.max():.0f} mm does not fit the {BED:.0f} mm plate as it lies", "Turn it on the plate or split it.", by=float(size.max() - BED))
         if not p.good:
             continue
-        q, nrm, wall, gap, cell = walls(p, 60000 if full else 12000)
-        for name, t, lim, store in (("wall", wall, LINE, worst_wall), ("gap", gap, 0.2, worst_gap)):
+        q, spot, wall, gap, lim_wall = walls(p, 60000 if full else 12000)
+        for name, t, lim, store in (("wall", wall, lim_wall, worst_wall), ("gap", gap, np.full(len(gap), 0.2), worst_gap)):
             thin = t < lim
-            c, at = cluster(q[thin])
-            area = len(c) * cell
-            finite = t[np.isfinite(t)]
-            low = float(np.percentile(t[thin], 10) if area > THIN_AREA else np.percentile(finite, 0.5)) if len(finite) else np.inf
+            area, at = cluster(q[thin], spot[thin])
+            low = float(np.percentile(t[thin], 10)) if area > THIN_AREA else quantile(t, spot, 0.005)
             rows[k][name] = {"least_mm": low, "area_mm2": area, "at": at}
             store.append((low, area, k, at))
-            rep.points(f"mesh.{name}", "Thin wall" if name == "wall" else "Narrow slot", q[thin], t[thin], "mm", 0, lim, k, 400)
+            rep.points(f"mesh.{name}", "Thin wall" if name == "wall" else "Narrow slot", q[thin], t[thin], "mm", 0, LINE if name == "wall" else 0.2, k, 400)
         lost, total, where = details(p, 0.2 if full else max(0.4, size.max() / 60))
         share = lost / total if total else 0
         rows[k]["below_line_share"] = share
@@ -178,18 +207,18 @@ def run(v, rep, full=False):
 
     bad = {k: f for k, f in closed.items() if f}
     own = {k for k in bad if not v.parts[k].context}
-    rep.check("mesh.closed", "fail" if own else "warn" if bad else "pass", len(bad), 0, "parts", "Each edge has two faces with opposite turn. An edge that goes through another face is a crossing (Open3D rays, then double precision).", "Two faces that lie exactly on each other are not found.", faults=bad, parts=rows)
-    big = [k for k in v.printed if v.parts[k].mesh.extents.max() > BED or v.parts[k].mesh.extents.max() < 3]
+    rep.check("mesh.closed", "fail" if own else "warn" if bad or seams else "pass", len(bad) + len(seams.keys() - bad.keys()), 0, "parts", "Each edge has two faces with opposite turn. An edge that goes through another face is a crossing (Open3D rays, then double precision).", "Two faces that lie exactly on each other are not found.", faults=bad, edge_only_mm=seams, parts=rows)
+    big = [k for k in v.printed if v.parts[k].mesh.extents.max() > BED or v.parts[k].mesh.extents.max() < TINY]
     rep.check("mesh.size", "fail" if big else "pass", max((v.parts[k].mesh.extents.max() for k in v.printed), default=None), BED, "mm", "Largest side of the box around each printed part, as it lies", "A diagonal position on the plate is not tried.", parts=big)
     for name, rows_, lim, title in (("wall", worst_wall, LINE, "wall"), ("gap", worst_gap, 0.2, "slot")):
         if not rows_:
-            rep.check(f"mesh.{name}", "unknown", method="Needs a closed mesh.")
+            rep.check(f"mesh.{name}", "unknown", method="Needs a closed mesh.", reason="stopped" if v.printed else "does_not_apply")
             continue
         hit = [r for r in rows_ if r[1] > THIN_AREA]
         w = min(rows_)
         for low, area, k, at in hit:
             rep.problem(60 if name == "wall" else 45, f"mesh.{name}", k, f"{area:.1f} mm2 of {title} is thinner than {lim} mm, least {low:.2f} mm", f"Make the wall at least {2 * LINE:.2f} mm, two lines." if name == "wall" else "Open the slot to 0.3 mm or close it: it will fuse.", at, lim - low)
-        rep.check(f"mesh.{name}", "warn" if hit else "pass", w[0], lim, "mm", "Ray through the part to the opposite face from evenly spread points. The value is the low end of what is too thin, or the 0.5% lowest of all.", f"Areas under {THIN_AREA} mm2 are not counted. A slanted wall reads up to 1.2 times too thick.", part=w[2], at=w[3])
+        rep.check(f"mesh.{name}", "warn" if hit else "pass", w[0], lim, "mm", "Ray through the part to the opposite face from points on every triangle. A wall that lies flat on the plate may be one layer thin. The value is the low end of what is too thin, or the 0.5% lowest of all.", f"Areas under {THIN_AREA} mm2 are not counted. A slanted wall reads up to 1.2 times too thick.", part=w[2], at=w[3])
     if det:
         s, k, where = max(det, key=lambda r: r[0])
         for share, part, w in det:

@@ -4,14 +4,16 @@ from dataclasses import replace
 from itertools import combinations
 
 import numpy as np
+import trimesh
 
 import fe
 import snap as sn
-from common import BOOK, LAYER, LINE
+from common import BOOK, LAYER, LINE, misses, supports
 from fit import MOVES, apart, escape, near_pairs
 from solid import Body, Scene, index, large, tensor
 
 ENOUGH = 2.0  # safety factor
+THUMB = 60  # N. A usual limit for one thumb, assumed
 NODES = {False: 26000, True: 45000}  # corner and middle nodes for one scene
 
 
@@ -100,9 +102,15 @@ def screwed(v, ids):
 
 
 def holds(v, load, ids, rep):
-    """Where the scene is held: declared supports, or the table and the pads on it."""
-    given = [s for s in v.assembly.get("supports", []) if s["part"] in ids and s.get("load", load.get("id")) == load.get("id")]
-    if given:
+    """Where the scene is held: declared supports, or the table and the pads on it. A text says why the supports cannot be used."""
+    asked = supports(v, load, load.get("number"))
+    if asked:
+        wrong = next(filter(None, (misses(v, s, "support") for s in asked)), None)
+        if wrong:
+            return wrong
+        given = [s for s in asked if s["part"] in ids]
+        if not given:
+            return f"the declared supports hold {', '.join(sorted({s['part'] for s in asked}))}, and the load goes through {', '.join(ids)}, which nothing joins to them"
         return [("point", s["part"], np.asarray(s["at"], float), float(s.get("radius", 5))) for s in given]
     z0 = min(p.mesh.bounds[0, 2] for p in v.parts.values())
     out = []
@@ -151,9 +159,12 @@ def scene(v, ids, h, load, held, e="nominal", up=None, infill=None, bond=False):
     b = by[load["part"]]
     q, w = grip(b, *load["grip"][1:]) if "grip" in load else b.near(np.asarray(load["at"], float), float(load.get("radius", 5)))
     f = S.load(b, q, w, np.asarray(load["force_n"], float))
+    into = float(w[S.fixed[S.start[b] + 3 * q]].sum() / w.sum())
     if "grip" in load:
         S.guide(b, q, load["force_n"])
     u, info = S.solve(f)
+    mid = (w @ b.mesh.P[q]) / w.sum()
+    info["patch"] = {"middle": mid, "radius_mm": float(np.linalg.norm(b.mesh.P[q] - mid, axis=1).max()), "area_mm2": float(w.sum()), "share_into_support": into}
     return S, by, u, info, (b, q)
 
 
@@ -201,7 +212,7 @@ def judge(S, by, u, loaded):
         move = np.linalg.norm(U.reshape(-1, 3), axis=1)
         own = np.linalg.norm(own_bend(b.mesh.P, U.reshape(-1, 3)), axis=1)
         out[k] = {
-            "share": float(share[i]), "factor": [1 / max(x, 1e-9) for x in (lo, share[i], hi)], "at": P[i], "kind": "across layers" if across[i] > along[i] else "along layers",
+            "share": float(share[i]), "slides": bool(across[i] > along[i] and pull[i] < 0.5 * across[i] * (m.s_z or m.s_xy)[1]), "factor": [1 / max(x, 1e-9) for x in (lo, share[i], hi)], "at": P[i], "kind": "along layers" if across[i] <= along[i] else "across layers",
             "stress_mpa": float(mises[i]), "pull_across_mpa": float(pull[i]), "strain_pct": float(100 * mises[i] / b.E), "move_mm": float(move.max()), "bend_mm": float(own.max()) if len(by) > 1 and not fixed.any() else float(move.max()),
             "nodes": P, "shares": share, "s": s, "skip": skip, "move": U.reshape(-1, 3)[: b.mesh.corners], "h": b.h, "volume_error": b.volume_error,
         }
@@ -224,18 +235,31 @@ def turns(r, part):
     return {"best_up": D[f.argmax()], "best": f.max(), "worst_up": D[f.argmin()], "worst": f.min(), "now": now}
 
 
-def default_loads(v, rep):
+def default_loads(v, rep, full=False, left=None):
     """Without declared loads: a firm hand. The size of each load is an assumption and is reported."""
-    joints = [j for j in v.assembly.get("joints", []) if j["type"] in MOVES and not apart(j)]  # a part that comes off by hand carries no pull
+    left = [] if left is None else left
+    spoiled = {n for n, *_ in v.faults}
+    joints = [j for j in v.assembly.get("joints", []) if j.get("type") in MOVES and not apart(j) and j["id"] not in spoiled and all(v.parts[j[k]].good and j[k] in v.printed for k in ("parent", "child"))]  # a part that comes off by hand carries no pull
     out = []
     if joints:
-        for j in joints[:: max(1, len(joints) // 3)][:3]:
-            c = v.parts[j["child"]].mesh
-            d = c.bounds.mean(0) - np.asarray(j["origin"], float)
-            d /= np.linalg.norm(d)
+        some = joints if full else joints[:: max(1, len(joints) // 3)][:3]
+        left[:] = [f"no pull on {j['id']} in the quick set, use --full" for j in joints if j not in some]
+        for j in some:
+            c, o = v.parts[j["child"]].mesh, np.asarray(j.get("origin") or [0, 0, 0], float)
+            ax = np.asarray(j.get("axis") or [0, 0, 1], float)
+            ax /= np.linalg.norm(ax)
+            # The hand pulls along the chain, square to the axis, and also half up and half down along it. The height of the
+            # origin or of the middle of the part must not choose the direction.
+            d = c.center_mass - o
+            flat = d - (d @ ax) * ax if j["type"] == "revolute" else d
+            if np.linalg.norm(flat) < 0.05 * np.linalg.norm(c.extents):
+                flat = np.cross(ax, [1, 0, 0] if abs(ax[0]) < 0.9 else [0, 1, 0])
+            d = flat / np.linalg.norm(flat)
             far = c.triangles_center[(c.triangles_center @ d).argmax()]
-            out.append({"id": j["id"], "part": j["child"], "at": far, "force_n": 30 * d, "why": f"30 N pull on {j['id']}", "only": [j["parent"], j["child"]], "grip": (j["parent"], np.asarray(j["origin"], float), d)})
-        rep.assume("No loads are declared: up to three joints are pulled apart with 30 N each. A hand holds the outer half of both parts.")
+            for way, e in (("straight", d), ("half along the axis", d + ax), ("half against the axis", d - ax)):
+                e = e / np.linalg.norm(e)
+                out.append({"id": f"{j['id']}, {way}", "group": j["id"], "part": j["child"], "at": far, "force_n": 30 * e, "why": f"30 N pull on {j['id']}, {way}", "only": [j["parent"], j["child"]], "grip": (j["parent"], o, d)})
+        rep.assume(f"No loads are declared: {', '.join(j['id'] for j in some)} pulled apart with 30 N, straight and at 45 degrees to both sides along the axis. A hand holds the outer half of both parts.")
     else:
         parts = [p for p in v.printed.values() if p.good]
         if parts:
@@ -247,10 +271,11 @@ def default_loads(v, rep):
 
 
 def run(v, rep, full=False):
-    loads = [dict(x, id=x.get("id", str(i))) for i, x in enumerate(v.assembly.get("loads", []))] or default_loads(v, rep)
+    left = []
+    loads = [dict(x, id=str(x.get("id", i)), number=i) for i, x in enumerate(v.assembly.get("loads", []))] or default_loads(v, rep, full, left)
     if all(p.infill == 0.15 for p in v.printed.values()):
         rep.assume("Infill is taken as 15% gyroid with 3 walls and 4 layers of roof and floor, unless a part gives `infill`.")
-    statics(v, rep, loads, full)
+    statics(v, rep, loads, full, left)
     snaps(v, rep, full)
     if full:
         drop(v, rep)
@@ -262,8 +287,9 @@ def run(v, rep, full=False):
 def prepare(v, rep, load, full):
     """The parts that carry a load and what holds them. Or the reason why the load cannot be tested."""
     name = load.get("why") or load["id"]
-    if load["part"] not in v.parts:
-        return None, f"part {load['part']} is not in the assembly"
+    wrong = None if "grip" in load else misses(v, load)
+    if wrong:
+        return None, wrong
     part = v.parts[load["part"]]
     if part.context or not part.material or part.material.rigid:
         # A device passes its load on to the printed part that carries it.
@@ -279,11 +305,16 @@ def prepare(v, rep, load, full):
     if not ids:
         return None, "no material values or no closed mesh"
     held = [("grip", *load["grip"])] if "grip" in load else holds(v, load, ids, rep)
+    if isinstance(held, str):
+        return None, held
     ids = carrying(v, ids, load, held)
     most = 8 if full else 3
     if len(ids) > most:
         rep.assume(f"{name}: only the {most} parts nearest to the load bend: {', '.join(ids[:most])}. The rest is left out.")
+        lost = sorted({h[1] for h in held} - set(ids[:most]))
         ids = ids[:most]
+        if not any(h[1] in ids for h in held):
+            return None, f"the supports are on {', '.join(lost)}, too many parts away from the load: use --full or declare a nearer support"
     return (load, ids, [h for h in held if h[1] in ids]), None
 
 
@@ -318,51 +349,80 @@ def least(run):
     return min(x["factor"][1] for x in run[1].values())
 
 
-def statics(v, rep, loads, full):
+def statics(v, rep, loads, full, left=()):
     rows, worst, shown, todo = [], None, {}, []
+    fly = lambda run, ids: max(x["move_mm"] for x in run[1].values()) > 0.3 * min(np.linalg.norm(v.parts[k].mesh.extents) for k in ids)
     for load in loads:
         ready, why = prepare(v, rep, load, full)
         first = ready and solved(v, ready[1], ready[0], ready[2], NODES[full], 1.45)
+        into = first[0][3]["patch"]["share_into_support"] if first else 0
+        if into > 0.1:
+            first, why = None, f"{into:.0%} of the force goes straight into the support, so it says nothing about the part. Move the load or the support"
         if first:
             todo.append((load.get("why") or load["id"], *ready, [first]))
         else:
-            rows.append({"load": load.get("why") or load["id"], "status": "unknown", "why": why or "nothing holds these parts: declare supports"})
+            rows.append({"load": load.get("why") or load["id"], "status": "unknown", "reason": "missing", "why": why or "nothing holds these parts: declare supports"})
+    # Of the pulls in several directions on one joint only the worst goes on. The others stay in its row.
+    ways = {}
+    for job in todo:
+        ways.setdefault(job[1].get("group", job[0]), []).append(job)
+    todo, others = [], {}
+    for jobs in ways.values():
+        jobs.sort(key=lambda j: (fly(j[4][0], j[2]), least(j[4][0])))
+        todo.append(jobs[0])
+        others[jobs[0][0]] = [{"load": j[0], "force_n": j[1]["force_n"], "factor_low_mid_high": None if fly(j[4][0], j[2]) else min((x["factor"] for x in j[4][0][1].values()), key=lambda x: x[1])} for j in jobs] if len(jobs) > 1 else None
     # Two element sizes: the change between them belongs to the result. The quick set does it for the worst load only.
-    for job in todo if full else sorted(todo, key=lambda j: least(j[4][0]))[:1]:
+    # A part that slides away has no stress to refine.
+    for job in [j for j in todo if max(x["share"] for x in j[4][0][1].values()) < 1e-6]:
+        todo.remove(job)
+        rows.append({"load": job[0], "status": "unknown", "reason": "missing", "why": "no stress reaches the part between the load and the support: check both places"})
+    fixed = [j for j in todo if not fly(j[4][0], j[2])]
+    for job in fixed if full else sorted(fixed, key=lambda j: least(j[4][0]))[:1]:
         (_, by, *_), r = job[4][0]
         lost = smoothed(by, r)
         job[4].append(solved(v, job[2], job[1], job[3], NODES[full], 1.0, lost))
     for name, load, ids, held, runs in todo:
-        parts = [v.parts[k] for k in ids]
         (S, by, u, info, loaded), r = runs[-1]
         k = min(r, key=lambda k: r[k]["factor"][1])
         w, coarse = r[k], runs[0][1][k]
         bend = max(x["bend_mm"] for x in r.values())
         bend0 = max(x["bend_mm"] for x in runs[0][1].values())
-        fly = max(x["move_mm"] for x in r.values()) > 0.3 * min(np.linalg.norm(p.mesh.extents) for p in parts)
-        two = len(runs) > 1
-        lost = smoothed(by, r)
+        two, loose = len(runs) > 1, fly(runs[-1], ids)
+        lost = {} if loose else smoothed(by, r)
         change = w["share"] / max(coarse["share"], 1e-9) - 1 if two else None
-        row = {"load": name, "force_n": load["force_n"], "part": k, "factor_low_mid_high": w["factor"], "at": w["at"], "kind": w["kind"], "stress_mpa": w["stress_mpa"], "strain_pct": w["strain_pct"], "bend_mm": bend,
+        kind = w["kind"] + (", which slide over each other" if w["slides"] else ", which pull apart" if w["kind"] == "across layers" else "")
+        row = {"load": name, "force_n": load["force_n"], "part": k, "factor_low_mid_high": w["factor"], "at": w["at"], "kind": kind, "stress_mpa": w["stress_mpa"], "strain_pct": w["strain_pct"], "bend_mm": bend, "acts_on": info["patch"], "directions": others.get(name),
                "mesh": {"sizes_mm": [coarse["h"], w["h"]] if two else [w["h"]], "stress_change": change, "bend_change": bend / max(bend0, 1e-9) - 1 if two else None, "volume_error": w["volume_error"], "sharp_corner": bool(change > 0.15) if two else None, "filled_notches": lost or None},
                "parts": {a: {"factor": x["factor"][1], "bend_mm": x["bend_mm"], "move_mm": x["move_mm"], "at": x["at"]} for a, x in r.items()}, "contact": info["contacts"], "contact_settled": info["settled"], "print_direction": turns(w, v.parts[k])}
-        if fly:
-            row["status"], row["why"] = "unknown", "a part is not held: it slides or swings free. Declare supports or a mate."
+        if loose:
+            for x in ("factor_low_mid_high", "bend_mm", "stress_mpa", "strain_pct", "kind", "print_direction"):  # numbers of a part that flies away mean nothing
+                row.pop(x)
+            row["status"], row["reason"], row["why"] = "unknown", "missing", "a part is not held: it slides or swings free. Declare supports or a mate."
         else:
             row["status"] = "fail" if w["factor"][0] < 1 else "warn" if w["factor"][0] < ENOUGH or w["strain_pct"] > 10 else "pass"
         if (not info["settled"] or lost) and row["status"] == "pass":
             row["status"] = "warn"
-        row["_"] = None if fly else (ids, load, held, k, w)
+            row["why"] = "the elements fill a small notch in a loaded place, so the stress there may be up to 3 times higher" if lost else "the contact between the parts did not settle"
+        row["_"] = None if loose else (ids, load, held, k, w)
         rows.append(row)
+        if loose:
+            continue
         for a, x in r.items():
             if a not in shown or shown[a][0] < x["share"]:
                 shown[a] = (x["share"], x, name)
-        if not fly and (worst is None or w["factor"][0] < worst["factor_low_mid_high"][0]):
+        if worst is None or w["factor"][0] < worst["factor_low_mid_high"][0]:
             worst = row
-        if row["status"] in ("fail", "warn") and not fly:
+        if row["status"] in ("fail", "warn"):
             d = row["print_direction"]
-            tip = f"Print it with {np.round(d['best_up'], 2).tolist()} up: factor {d['best']:.1f} in place of {d['now']:.1f}." if d["best"] > 1.25 * d["now"] else f"Make the section {max(1.1, (ENOUGH / w['factor'][0]) ** 0.5):.1f} times thicker here" + (" and round the corner by 1 mm or more." if row["mesh"]["sharp_corner"] else ".")
-            rep.problem(70 if row["status"] == "fail" else 45, "strength.load", k, f"safety factor {w['factor'][0]:.1f} to {w['factor'][2]:.1f} under '{name}', {w['kind']}", tip, w["at"], ENOUGH - w["factor"][0])
+            what, at = f"safety factor {w['factor'][0]:.1f} to {w['factor'][2]:.1f} under '{name}', {kind}", w["at"]
+            if "why" in row:
+                what, at = f"{row['why']} ({what})", next(iter(lost.values()))["at"] if lost else at
+                tip = "Run --full, or round the notch at this place, and check it again."
+            elif d["best"] > 1.25 * d["now"]:
+                tip = f"Print it with {np.round(d['best_up'], 2).tolist()} up: factor {d['best']:.1f} in place of {d['now']:.1f}. See first if it can be printed that way."
+            else:
+                tip = f"Make the section {max(1.1, (ENOUGH / w['factor'][0]) ** 0.5):.1f} times thicker here" + (" and round the corner by 1 mm or more." if row["mesh"]["sharp_corner"] else ".")
+            rep.problem(70 if row["status"] == "fail" else 45, "strength.load", k, what, tip, at, ENOUGH - w["factor"][0])
     more = {id(r): r.pop("_", None) for r in rows}
     if full and worst is not None:  # these answers cost many solutions, so only for the load that comes closest to the limit
         ids, load, held, k, w = more[id(worst)]
@@ -372,10 +432,14 @@ def statics(v, rep, loads, full):
         rep.points("strength.use", "Share of the strength in use", x["nodes"][q], x["shares"][q], f"of 1, {name}", 0, max(0.2, float(x["shares"].max())), a, 2500)
         top = np.argsort(-np.linalg.norm(x["move"], axis=1))[:: max(1, len(x["move"]) // 500)]
         rep.layers.append({"id": "strength.bend", "kind": "vectors", "title": "Bend", "part": a, "unit": "mm", "points": np.round(x["nodes"][top], 2).ravel().tolist(), "vectors": np.round(x["move"][top], 4).ravel().tolist()})
-    done = [r for r in rows if r.get("status") != "unknown"]
-    rep.check("strength.load", "unknown" if not done else max((r["status"] for r in rows), key=["pass", "unknown", "warn", "fail"].index), worst and worst["factor_low_mid_high"][0], ENOUGH, "safety factor",
+    state = max((r["status"] for r in rows), key=["pass", "unknown", "warn", "fail"].index, default="unknown")
+    assumed = not v.assembly.get("loads")
+    if state == "pass" and assumed:
+        state = "unknown"  # it holds a load that nobody asked for
+    reason = None if state != "unknown" else next((r["reason"] for r in rows if r.get("reason")), "missing" if v.printed else "does_not_apply")
+    rep.check("strength.load", state, worst and worst["factor_low_mid_high"][0], ENOUGH, "safety factor",
               "Finite elements (quadratic tetrahedra), one-sided contact between parts, walls solid and infill as a softer solid. Strength along and across the layers from printed test bars. The value uses the lowest source.",
-              "Printed bars with 15% infill bent 1.6 to 2 times more than this model says. Short load, small bends, no friction between parts. Places under the push and at the holds are left out. A sharp inner corner has no final stress: see `sharp_corner`.", loads=rows)
+              "Printed bars with 15% infill bent 1.6 to 2 times more than this model says. Short load, small bends, no friction between parts. Places under the push and at the holds are left out. A sharp inner corner has no final stress: see `sharp_corner`. No test of this filament for layers that slide over each other was found: their strength is taken as the pull strength across layers over the root of 3." + (" The loads are assumed, so a good factor is no pass." if assumed else ""), reason=reason, assumed_loads=assumed, not_tested=list(left), loads=rows)
 
 
 def extras(v, ids, h, load, held, k, w):
@@ -410,9 +474,9 @@ def escape_gap(v, a, b):
 def snaps(v, rep, full):
     """Press fits and snaps: the declared mates, and the parts that only come off with some press."""
     todo = []
-    mates = v.assembly.get("mates", [])
+    mates = [m for m in v.assembly.get("mates", []) if m.get("a") in v.parts and m.get("b") in v.parts]
     for m in mates:
-        if (m.get("allowed_overlap_mm") or 0) > 0 and m["a"] in v.parts and m["b"] in v.parts:
+        if (m.get("allowed_overlap_mm") or 0) > 0:
             todo.append((m["a"], m["b"], m.get("insert"), m.get("travel_mm")))
     if not mates:
         order = next((c["detail"].get("take_apart", []) for c in rep.checks if c["name"] == "fit.assembly"), [])
@@ -426,39 +490,73 @@ def snaps(v, rep, full):
         if todo:
             rep.assume("Snaps are not declared. Parts that need a press to come off are tested as snaps: " + ", ".join(f"{a} on {b}" for a, b, _, _ in todo) + ".")
     if not todo:
-        return rep.check("strength.snap", "unknown", method="No press fit is declared and none was found.")
-    rows = []
-    for a, b, d, travel in todo[: None if full else 2]:
+        return rep.check("strength.snap", "unknown", method="No press fit is declared and none was found.", reason="does_not_apply")
+    rows, few = [], None if full else 2
+    left = [f"{a} / {b}: only {few} pairs are tested in the quick set, use --full" for a, b, *_ in todo[few:]] if few else []
+    for a, b, d, travel in todo[:few]:
         A, B = v.parts[a], v.parts[b]
         if not (A.good and B.good and A.material and B.material):
+            left.append(f"{a} / {b}: a mesh is open or a material is not known")
             continue
-        press, path = escape(v, frozenset([a]), frozenset([b]), 0)
-        if d is None:
-            d = path[-1] / np.linalg.norm(path[-1])
-        d = np.asarray(d, float) / np.linalg.norm(d)
-        length = travel or min(12.0, float(np.linalg.norm(path[-1])))
+        if A.material.rigid and B.material.rigid:
+            left.append(f"{a} / {b}: neither part bends, so a press needs a force that this check cannot give")
+            continue
+        pieces = [A.solid.decompose(), B.solid.decompose()]
+        if len(pieces[0]) == 1 < len(pieces[1]):  # the part that comes in pieces is the one that you push in
+            a, b, A, B, d, pieces = b, a, B, A, None if d is None else -np.asarray(d, float), pieces[::-1]
         A, B = (replace(p, material=p.material.stretched()) for p in (A, B))
-        soft = [p for p in (A, B) if not p.material.rigid]
-        h = sizes(soft, 16000 if full else 8000)
-        got, _, _ = sn.snap(A, B, d, length, h, steps=int(np.clip(length / 0.12, 20, 100 if full else 50)))
-        if not got["pull_out"]:
-            rows.append({"a": a, "b": b, "press_mm": got["press_mm"], "note": "nothing holds this pair along the way out"})
-            continue
-        use = [x["share_low_mid_high_strength"] for w in ("push_in", "pull_out") for x in got[w].get("stress", {}).values()]
-        share = max((x[1] for x in use), default=0)
-        keep = {w: {k: got[w][k] for k in ("low", "nominal", "high", "curve", "stress") if k in got[w]} for w in ("push_in", "pull_out")}
-        locks = [w for w in keep if keep[w]["high"] > 5 * keep[w]["nominal"]]
-        for w in locks:  # steep contact and high friction: the force grows without end, so the number means nothing
-            keep[w]["high"] = None
-        rows.append({"a": a, "b": b, "locks_with_high_friction": locks, "way_out": d, "pieces": len(A.solid.decompose()), "note": "Soft part: stiffness at 20% stretch, from moulded rubber of close hardness." if any(p.material.secant for p in (A, B)) else None, "press_mm": got["press_mm"], "cell_mm": [x[0] for x in h.values()], "friction": got["friction"], "travel_mm": got["travel_mm"], **keep, "strength_used": share})
-        if share > 1:
-            rep.problem(65, "strength.snap", f"{a} / {b}", f"the snap uses up to {share:.0%} of the strength", "Make the springy arm longer or thinner, or lower the ridge.", A.mesh.bounds.mean(0), share - 1)
-        if got["push_in"]["nominal"] > 60 * len(A.solid.decompose()):
-            rep.problem(50, "strength.snap", f"{a} / {b}", f"it takes about {got['push_in']['nominal'] / len(A.solid.decompose()):.0f} N to push in" + (f" each of the {len(A.solid.decompose())} pieces" if len(A.solid.decompose()) > 1 else ""), "Lower the ridge or give it a flatter ramp. A thumb gives about 60 N.", A.mesh.bounds.mean(0))
+        n = len(pieces[0])
+        if not full and n > 4:
+            left.append(f"{a} / {b}: {n - 4} of {n} pieces, use --full")
+        for i, piece in enumerate(pieces[0][: None if full else 4]):
+            row = {"a": a, "b": b, "piece": f"{i + 1} of {n}"} if n > 1 else {"a": a, "b": b}
+            rows.append(row | press(v, replace(A, mesh=closed(piece)) if n > 1 else A, B, d, travel, full))
     ok = [r for r in rows if "pull_out" in r]
+    for r in ok:
+        who, at = f"{r['a']} / {r['b']}" + (f", piece {r['piece']}" if "piece" in r else ""), r["at"]
+        if r["strength_used"] > 1:
+            rep.problem(65, "strength.snap", who, f"the snap may use {r['strength_used']:.0%} of the strength", "Make the springy arm longer or thinner, or lower the ridge.", at, r["strength_used"] - 1)
+        p = r["push_in"]
+        if p["high"] is None or p["high"] > THUMB:
+            top = "a value without limit if the friction is high" if p["high"] is None else f"{p['high']:.0f} N"
+            rep.problem(50 if p["nominal"] > THUMB else 30, "strength.snap", who, f"risk of a hard push: {p['low']:.0f} N to {top}, middle {p['nominal']:.0f} N. A thumb gives about {THUMB} N", "Lower the ridge or give it a flatter ramp, or plan for a clamp. Only a printed sample gives the force.", at)
     top = max(ok, key=lambda r: r["strength_used"], default=None)
-    rep.check("strength.snap", "unknown" if not top else "warn" if top["strength_used"] > 1 or any(r["push_in"]["nominal"] > 60 * r["pieces"] for r in ok) else "pass", top and 100 * top["strength_used"], 100, "% of what it can bear",
-              "Both parts bend. Contact with friction, step by step along the way out and in. low to high spans friction and stiffness.", "Linear material, held far from the snap. Against 16 printed hooks the push-in force was 0.5 to 1.1 times the measured one, the pull-out force 0.5 to 2.6 times. Use pull-out only to rank designs. The peak stress beside a contact grows with a finer mesh, so this check warns and never fails.", snaps=rows)
+    risk = [r for r in ok if r["strength_used"] > 1 or r["push_in"]["high"] is None or r["push_in"]["high"] > THUMB]
+    rep.check("strength.snap", "warn" if risk else "unknown" if not top or left else "pass", top and 100 * top["strength_used"], 100, "% of what it can bear",
+              "Both parts bend. Contact with friction, step by step along the way out and in. Pieces of one part go in one at a time. low to high spans friction and stiffness.", "Linear material, held far from the snap. Against 16 printed hooks the push-in force was 0.5 to 1.1 times the measured one, the pull-out force 0.5 to 2.6 times. Those hooks were ABS, so for TPU the force is a risk, not a measurement. Use pull-out only to rank designs. The peak stress beside a contact grows with a finer mesh, so this check warns and never fails.", reason=None if risk or top and not left else "missing" if left else "unsure", not_tested=left, snaps=rows)
+
+
+def closed(solid):
+    m = solid.to_mesh()
+    return trimesh.Trimesh(m.vert_properties[:, :3], m.tri_verts, process=False)
+
+
+class Two:
+    """Only these two parts, for the search of the way out."""
+
+    def __init__(self, a, b):
+        self.parts = {a.id: a, b.id: b}
+
+
+def press(v, A, B, d, travel, full):
+    """One piece on its way out and in."""
+    _, path = escape(Two(A, B), frozenset([A.id]), frozenset([B.id]), 0)
+    if not np.linalg.norm(path[-1]) > 0:
+        return {"press_mm": 0.0, "note": "the two parts do not meet"}
+    d = path[-1] if d is None else np.asarray(d, float)
+    d = d / np.linalg.norm(d)
+    length = travel or min(12.0, float(np.linalg.norm(path[-1])))
+    h = sizes([p for p in (A, B) if not p.material.rigid], 16000 if full else 8000)
+    got, _, _ = sn.snap(A, B, d, length, h, steps=int(np.clip(length / 0.12, 20, 100 if full else 50)))
+    if not got["pull_out"]:
+        return {"press_mm": got["press_mm"], "note": "nothing holds this pair along the way out"}
+    keep = {w: {k: got[w][k] for k in ("low", "nominal", "high", "curve", "stress") if k in got[w]} for w in ("push_in", "pull_out")}
+    share = max((x["share_low_mid_high_strength"][1] for w in keep.values() for x in w.get("stress", {}).values()), default=0)
+    locks = [w for w in keep if not keep[w]["high"] <= 5 * keep[w]["nominal"]]
+    for w in locks:  # steep contact and high friction: the force grows without end, so the number means nothing
+        keep[w]["high"] = None
+    note = "Soft part: stiffness at 20% stretch, from moulded rubber of close hardness." if any(p.material.secant for p in (A, B)) else None
+    return {"way_out": d, "note": note, "at": A.mesh.bounds.mean(0), "press_mm": got["press_mm"], "cell_mm": [x[0] for x in h.values()], "friction": got["friction"], "locks_with_high_friction": locks, "travel_mm": got["travel_mm"], **keep, "strength_used": share}
 
 
 def drop(v, rep, height=1000.0):
@@ -501,7 +599,7 @@ def drop(v, rep, height=1000.0):
         rows.append(worst)
     rows.sort(key=lambda r: -r["strength_used"])
     if rows:
-        rep.check("strength.drop", "unknown", rows[0]["strength_used"], None, "x strength", "Fall of 1 m on the farthest corner, pointed and flat. The part flies free and all the energy goes into elastic bending.", "Only the order of the parts means something. Real parts dent and bounce. The dent at the hit is left out. Loose parts of an assembly are dropped one by one.", rank=rows)
+        rep.check("strength.drop", "unknown", rows[0]["strength_used"], None, "x strength", "Fall of 1 m on the farthest corner, pointed and flat. The part flies free and all the energy goes into elastic bending.", "Only the order of the parts means something. Real parts dent and bounce. The dent at the hit is left out. Loose parts of an assembly are dropped one by one.", reason="unsure", rank=rows)
 
 
 __all__ = ["run", "BOOK", "LAYER", "LINE"]
