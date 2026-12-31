@@ -2,6 +2,7 @@
 // LAB_HOME/live/camera.jpg. This page only reads them. An old report is never shown as the present.
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { problem } from './caution.mjs';
 
 export const FRESH_S = 45;
 export function readLive(home, now = Date.now()) {
@@ -16,7 +17,7 @@ export function judge(s, now, cameraAt = () => null) {
   if (!Number.isFinite(at)) return { link: 'never', reason: 'The last report has no time, so nobody can say how old it is.' };
   const age = Math.round((now - at) / 1000);
   const link = age < -30 ? 'stale' : s.connected === false ? 'disconnected' : age > FRESH_S ? 'stale' : 'live';
-  return { ...s, link, age_s: age, reason: age < -30 ? 'The clock of the report runs ahead of this PC.' : (s.error ?? null), camera_at: cameraAt() ?? s.camera_at ?? null };
+  return { ...s, problems: Array.isArray(s.problems) ? s.problems.map(problem) : [], link, age_s: age, reason: age < -30 ? 'The clock of the report runs ahead of this PC.' : (s.error ?? null), camera_at: cameraAt() ?? s.camera_at ?? null };
 }
 
 // A made-up printer for work on the page. Only `--simulate <scene>` starts it, and nothing of it enters the store.
@@ -33,7 +34,7 @@ export function simulate(scene) {
       printer: 'Carl', state: scene === 'paused' ? 'paused' : 'printing', title: 'Axolotl G · Poppy', job: 'job-2026-12-31-poppy', layer, layers: 186, percent: Math.floor(percent), remaining_s: Math.max(60, 3360 - run),
       started_at: new Date(born - 82 * 60e3).toISOString(), stage: scene === 'paused' ? 'Paused by the camera check' : 'Inner wall',
       temps: { nozzle: [scene === 'paused' ? 170 : 254 + Math.round(Math.sin(now / 9e3)), 255], bed: [75, 75], chamber: [38, null] }, trays: TRAYS,
-      problems: scene === 'paused' ? [{ severity: 'warning', code: '0300-8003', message: 'The camera suspects loose plastic on the plate.', action: 'Look at the print first. If the part is firm and clean, resume on the printer. If strands hang in the air, stop.', at: new Date(born - 4 * 60e3).toISOString() }] : [],
+      problems: scene === 'paused' ? [{ severity: 'warning', code: '0300-8003', message: 'The camera suspects loose plastic on the plate.', action: 'If strands hang in the air or a part is loose, stop the print on the printer.', at: new Date(born - 4 * 60e3).toISOString() }] : [],
     };
     return { ...judge(s, now), simulated: true };
   };
@@ -55,6 +56,6 @@ export function fromPrinter(s, { problems = [], startedAt = null, cameraAt = nul
     remaining_s: s.remainingMinutes == null ? null : s.remainingMinutes * 60, started_at: startedAt, stage: null, paused_since: s.pausedSince ?? null, nozzle: s.nozzleDiameter ?? null, recording: s.camera ?? null,
     temps: { nozzle: [t.nozzle ?? null, t.nozzleTarget ?? null], bed: [t.bed ?? null, t.bedTarget ?? null], chamber: [t.chamber ?? null, null] },
     trays: units.flatMap(u => (u.trays ?? []).map(x => ({ slot: x.slot, material: x.material, color: null, hex: x.hex, remaining: x.remainingPercent ?? null, active: s.ams.current === x.index }))),
-    units: units.map(u => ({ id: u.id, humidity: u.humidityPercent ?? null, humidity_index: u.humidityIndex ?? null, temperature: u.temperature ?? null, drying_min: u.dryingMinutes ?? null })), problems,
+    units: units.map(u => ({ id: u.id, humidity: u.humidityPercent ?? null, humidity_index: u.humidityIndex ?? null, temperature: u.temperature ?? null, drying_min: u.dryingMinutes ?? null })), problems: problems.map(problem),
   };
 }

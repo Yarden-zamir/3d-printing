@@ -1,5 +1,6 @@
 // Reports that other tools attach to a version or a slice, read by their own format name. A missing or damaged report is an answer, never an error.
 import { existsSync, readFileSync } from 'node:fs';
+import { event } from './caution.mjs';
 
 const cache = new Map();
 function read(store, f) {
@@ -9,11 +10,12 @@ function read(store, f) {
   if (cache.size > 60) cache.clear();
   cache.set(f.sha, value); return value;
 }
-const newest = (store, subject, fits) => {
-  for (const f of store.all("SELECT * FROM files WHERE subject=? AND role='report' AND name LIKE '%.json' ORDER BY at DESC,id DESC", subject)) { const value = read(store, f); if (value && typeof value === 'object' && fits(value, f)) return { value, at: f.at, file: f.id }; }
-  return null;
-};
-const list = v => (Array.isArray(v) ? v : []), num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+// Every readable JSON report of one subject that fits, newest first.
+export function* readings(store, subject, fits) {
+  for (const f of store.all("SELECT * FROM files WHERE subject=? AND role='report' AND name LIKE '%.json' ORDER BY at DESC,id DESC", subject)) { const value = read(store, f); if (value && typeof value === 'object' && fits(value, f)) yield { value, at: f.at, file: f.id, meta: f.meta }; }
+}
+export const newest = (store, subject, fits) => readings(store, subject, fits).next().value ?? null;
+export const list = v => (Array.isArray(v) ? v : []), num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 // lab/plan attaches one comparison per run. Every field may be missing.
 export function plans(store, id) {
@@ -34,29 +36,6 @@ export function verified(store, id) {
   return v || o ? { at: r?.at ?? null, set: v?.set ?? null, problems: [...list(v?.problems), ...list(v?.more_problems)], assumptions: list(v?.assumptions), only_print: list(v?.only_a_print_can_tell), layers: list(o?.layers).filter(l => l.kind === 'points' && Array.isArray(l.points) && Array.isArray(l.values)).map(l => ({ id: l.id, title: l.title, part: l.part ?? null, unit: l.unit, range: l.range, points: l.points, values: l.values })) } : null;
 }
 
-// lab/twin: a prediction for exactly these bytes. A report about another file is ignored.
-export function twin(store, slice) {
-  const s = store.get('SELECT * FROM slices WHERE id=?', slice);
-  if (!s) return null;
-  const r = newest(store, slice, v => v.schema === 'virtual-carl/1' && v.sha === s.file), o = newest(store, slice, v => v.schema === 'virtual-carl-overlay/1' && v.sha === s.file)?.value, v = r?.value;
-  if (!v) return { slice, prediction: null, record: record(store) };
-  return {
-    slice, record: record(store),
-    prediction: { at: r.at, by: v.predictor ?? null, verdict: v.verdict ?? null, p: num(v.p_fail), range: list(v.p_range).map(num), cannot_tell: list(v.cannot_tell).map(String), layers: o ? list(o.layers).map(l => num(l.risk) ?? 0) : null,
-      risks: list(v.risks).map(a => ({ what: a.mechanism, on: a.on, p: num(a.p), low: num(a.p_low), high: num(a.p_high), risk: num(a.risk), effect: a.effect ?? null, first: num(a.first), last: num(a.last), z: a.z ?? null, evidence: a.evidence ?? null, lower: list(a.lower).map(String), count: num(a.count) ?? 1, places: list(a.places).filter(q => num(q.x) !== null && num(q.y) !== null).map(q => ({ x: q.x, y: q.y, z: q.z, layers: q.layers, p: q.p, area: q.area ?? null })) })) },
-  };
-}
-// How often the predictor was right. Only a prediction stored before the start counts; later ones know the result.
-export function record(store) {
-  const rows = [];
-  for (const j of store.all("SELECT id,title,slice,status,started_at,ended_at FROM jobs WHERE slice IS NOT NULL AND status IN ('finished','failed') ORDER BY coalesce(started_at,created_at) DESC")) {
-    const s = store.get('SELECT file FROM slices WHERE id=?', j.slice), r = s && newest(store, j.slice, v => v.schema === 'virtual-carl/1' && v.sha === s.file);
-    if (r) rows.push({ job: j.id, title: j.title, p: num(r.value.p_fail), failed: j.status === 'failed', before: Boolean(j.started_at) && Date.parse(r.at) < Date.parse(j.started_at), at: j.started_at });
-  }
-  const fair = rows.filter(r => r.before && r.p !== null);
-  return { rows, fair: fair.length, failed: fair.filter(r => r.failed).length, expected: fair.reduce((n, r) => n + r.p, 0), brier: fair.length ? fair.reduce((n, r) => n + (r.p - Number(r.failed)) ** 2, 0) / fair.length : null };
-}
-
 // Proven parts: ordinary designs with meta.library {kind, use}. The word "proven" needs a real print that Yarden or an agent judged.
 export function library(store, row) {
   return store.all('SELECT * FROM designs ORDER BY title').filter(d => d.meta.library).map(d => {
@@ -75,5 +54,5 @@ export function carl(store, live) {
   const jobs = store.all("SELECT * FROM jobs WHERE status IN ('finished','failed','cancelled') ORDER BY coalesce(ended_at,started_at,created_at) DESC LIMIT 40"), last = jobs[0] ?? null;
   const results = jobs.map(j => { const s = j.slice && store.get('SELECT seconds,grams FROM slices WHERE id=?', j.slice); return { id: j.id, title: j.title, status: j.status, at: j.ended_at ?? j.started_at, plan_s: s?.seconds ?? j.estimated_s ?? null, real_s: j.actual_s, paused_s: j.paused_s, outcome: j.outcome, materials: [...new Set(j.filaments.map(f => f.material).filter(Boolean))], problems: store.get("SELECT count(*) AS n FROM events WHERE job=? AND severity<>'info'", j.id).n }; });
   const nozzle = store.all('SELECT settings,created_at FROM slices ORDER BY created_at DESC LIMIT 1')[0]?.settings.nozzle_diameter;
-  return { live, last: last && { id: last.id, title: last.title, status: last.status, at: last.ended_at }, results, spools: store.all('SELECT * FROM spools ORDER BY slot,id'), planned_nozzle: nozzle ? String([nozzle].flat()[0]) : null, record: record(store), problems: store.all("SELECT e.*,j.title FROM events e LEFT JOIN jobs j ON j.id=e.job WHERE e.severity<>'info' ORDER BY julianday(e.at) DESC,e.id DESC LIMIT 12") };
+  return { live, last: last && { id: last.id, title: last.title, status: last.status, at: last.ended_at }, results, spools: store.all('SELECT * FROM spools ORDER BY slot,id'), planned_nozzle: nozzle ? String([nozzle].flat()[0]) : null, problems: store.all("SELECT e.*,j.title FROM events e LEFT JOIN jobs j ON j.id=e.job WHERE e.severity<>'info' ORDER BY julianday(e.at) DESC,e.id DESC LIMIT 12").map(event) };
 }

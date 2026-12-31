@@ -81,6 +81,9 @@ export function seed(store, { large = 0 } = {}) {
   store.event({ job: 'job-bad', at: '2026-01-03T08:19:00.000Z', kind: 'problem', severity: 'error', code: '0300-8003', message: 'Loose plastic', source: 'printer', key: 'k1' });
   store.attach('arm/one', 'report', Buffer.from(JSON.stringify({ recommended: 'plan-a', explanation: 'Choose plan-a.', plans: [{ id: 'plan-a', mode: 'one_plate', predicted_s: 2400, predicted_g: 12, waste_g: 0.4, changes: 1, strength: 60, finish: 80, actions: 2, risk: 4, pareto: true, plates: [{ slice, seconds: 2400, grams: 12 }], warnings: ['Unknown rest on the spool'] }, { id: 'plan-b', mode: 'per_color', predicted_s: 3000, plates: [] }], rejected: [{ mode: 'by_layer', reason: 'Different bed temperatures.' }] })), { name: 'print-plan-1.json' });
 
+  store.put('jobs', { id: 'job-plan', title: 'Tower, planned', printer: 'Carl', slice, status: 'planned' });
+  store.attach('printer/carl', 'report', Buffer.from(JSON.stringify(BENCH)), { name: 'failure-benchmark.json' });
+
   // One round with three contestants, one of them without a model.
   const e = (id, object, order) => store.put('designs', { id, title: object, brief: 'A gauge.', meta: { evaluation: { id: 'round-1', title: 'Which tool models best?', object, order, brief: 'Three tools, the same gauge.', stages: [{ label: 'First', request: 'Make the gauge.' }, { label: 'Edit 1', request: 'Make it taller.' }] } } });
   e('gauge-a', 'Gauge', 0); e('gauge-b', 'Post', 1);
@@ -98,6 +101,17 @@ export function seed(store, { large = 0 } = {}) {
   store.attach('clip/one', 'source', Buffer.from(CLIP), { name: 'clip.mjs' });
   if (large) { store.put('designs', { id: 'large', title: 'Large model' }); version('large/one', { assembly: { joints: [], parts: [part('ball', '#4a6fa5')] } }, { 'ball.stl': big(large) }); }
 }
+// A test with four methods and values that are missing on purpose. `extra` has results but no description.
+export const BENCH = {
+  format: 'print-benchmark/1', title: 'Can a made-up tool foresee it?', at: '2026-02-01T10:00:00.000Z', not_proven: ['Four towers prove little.'],
+  methods: { 'twin-test': { title: 'Test twin', kind: 'blind test on past prints', limits: ['Knows no wet filament.'] }, known: { title: 'Hindsight', kind: 'test with known outcome', summary: ['It saw the photos.'] }, odd: { title: 'Odd one', kind: 'a try' } },
+  cases: [
+    { job: 'job-bad', slice: 'slice-tower', title: 'Tower, failed', outcome: 'failed', truth: { first_seen_layer: 15, layers: 20, what: 'It fell over.', cause: 'Not known.' }, results: { 'twin-test': { alarm: true, p: 0.8, range: [0.6, 0.9], layers: [9, 18], first: 'sways' }, known: { overall: 81, flagged_place: 'layer 17, over air' }, odd: null, extra: { alarm: false } } },
+    { job: 'job-done', slice: 'slice-tower', title: 'Tower, finished', outcome: 'finished', truth: { defects: 'None.' }, results: { 'twin-test': { alarm: true, p: 0.7, layers: [9, 18] }, known: null, odd: { alarm: 'perhaps', p: null }, extra: { alarm: false, test: 'before the print' } } },
+    { job: 'job-gone', title: 'A print that left the store', outcome: 'incident', truth: { layer: 4 }, results: { 'twin-test': { alarm: false, p: 0.1 } } },
+    { title: 'Nothing known' },
+  ],
+};
 // The contract of a source that can be built again: read parameters.json, write meshes and assembly.json into the current folder.
 const CLIP = `import { readFileSync, writeFileSync } from 'node:fs';
 const p = JSON.parse(readFileSync('parameters.json', 'utf8')), h = p.height, X = 8, Y = 2;

@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { event } from './caution.mjs';
 
 const VIEWABLE = ['photo', 'render', 'video', 'timelapse', 'recording'];
 const slim = f => ({ id: f.id, role: f.role, name: f.name, bytes: f.bytes, sha: f.sha, ext: f.meta.ext ?? '', caption: f.meta.caption ?? null });
@@ -21,7 +22,7 @@ export function job(store, id) {
   const j = store.job(id);
   if (!j) return null;
   const version = j.version && store.get('SELECT id,label,status,design FROM versions WHERE id=?', j.version);
-  return { ...jobRow(store, j), files: j.files.map(slim), events: j.events, checks: j.checks, marks: store.marksOf(id), version_facts: version ?? null, slice_full: j.slice ? slice(store, j.slice) : null, renders: j.version ? store.filesOf(j.version).filter(f => f.role === 'render').map(slim) : [] };
+  return { ...jobRow(store, j), files: j.files.map(slim), events: j.events.map(event), checks: j.checks, marks: store.marksOf(id), version_facts: version ?? null, slice_full: j.slice ? slice(store, j.slice) : null, renders: j.version ? store.filesOf(j.version).filter(f => f.role === 'render').map(slim) : [] };
 }
 export function slice(store, id) {
   const s = store.get('SELECT * FROM slices WHERE id=?', id);
