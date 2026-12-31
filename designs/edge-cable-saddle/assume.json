@@ -1,0 +1,11 @@
+{
+ "_why": "The saddle rests on a desk, not on its lowest face. Contact points: four buttons under the deck and two in the lip.",
+ "supports": [
+  {"part": "body", "at": [-30, -43, 1.2], "radius": 5},
+  {"part": "body", "at": [30, -43, 1.2], "radius": 5},
+  {"part": "body", "at": [-30, -5.2, 1.2], "radius": 5},
+  {"part": "body", "at": [30, -5.2, 1.2], "radius": 5},
+  {"part": "body", "at": [-30, 1.2, -7], "radius": 5},
+  {"part": "body", "at": [30, 1.2, -7], "radius": 5}
+ ]
+}
