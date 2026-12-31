@@ -9,7 +9,7 @@ import trimesh
 import fe
 import snap as sn
 from common import BOOK, LAYER, LINE, misses, supports
-from fit import MOVES, apart, escape, near_pairs
+from fit import MOVES, Mover, apart, escape, near_pairs
 from solid import Body, Scene, index, large, tensor
 
 ENOUGH = 2.0  # safety factor
@@ -568,16 +568,28 @@ def alike(v, todo, overlaps):
     return left, twins
 
 
+def aims(A, B, d, angle=5):
+    """Ways within some degrees of d with about the same press. A hand never pushes along one exact line."""
+    m, s = Mover(Two(A, B), [A.id], [B.id], 30000), np.arange(0.2, 6, 0.4)[:, None]
+    a = np.cross(d, [1, 0, 0] if abs(d[0]) < 0.9 else [0, 1, 0])
+    a /= np.linalg.norm(a)
+    ways = [d + np.tan(np.radians(angle)) * (x * a + y * np.cross(d, a)) for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+    ways = [w / np.linalg.norm(w) for w in ways]
+    most = m.depth(s * d).max() + 0.03
+    return [w for w in ways if m.depth(s * w, most).max() <= most]
+
+
 def press(A, B, d, travel, full, real=None):
     """One piece on its way out and in. `real` is the press of real prints, from the fit check."""
     _, path = escape(Two(A, B), frozenset([A.id]), frozenset([B.id]), 0)
     if not np.linalg.norm(path[-1]) > 0:
         return {"press_mm": 0.0, "note": "the two parts do not meet"}
-    d = path[-1] if d is None else np.asarray(d, float)
+    given = d is not None
+    d = np.asarray(d, float) if given else path[-1]
     d = d / np.linalg.norm(d)
     length = travel or min(12.0, float(np.linalg.norm(path[-1])))
     h = sizes([p for p in (A, B) if not p.material.rigid], 16000 if full else 8000)
-    got, _, _ = sn.snap(A, B, d, length, h, steps=int(np.clip(length / 0.12, 20, 100 if full else 50)))
+    got, _, _ = sn.snap(A, B, d, length, h, steps=int(np.clip(length / 0.12, 20, 100 if full else 50)), ways=() if given else aims(A, B, d), most=900 if full else 400)
     if not got["pull_out"]:
         return {"press_mm": got["press_mm"], "note": "nothing holds this pair along the way out"}
     keep = {w: {k: got[w][k] for k in ("low", "nominal", "high", "curve", "stress", "still_changes") if k in got[w]} for w in ("push_in", "pull_out")}
@@ -591,7 +603,8 @@ def press(A, B, d, travel, full, real=None):
         keep[w]["nominal"] = keep[w]["nominal"] if np.isfinite(keep[w]["nominal"]) else None
         keep[w]["low"] = keep[w]["low"] if np.isfinite(keep[w]["low"]) else None
     note = "Soft part: stiffness at 20% stretch, from moulded rubber of close hardness." if any(p.material.secant for p in (A, B)) else None
-    return {"way_out": d, "note": note, "at": A.mesh.bounds.mean(0), "press_mm": got["press_mm"], "cell_mm": [x[0] for x in h.values()], "friction": got["friction"], "locks_with_high_friction": locks, "travel_mm": got["travel_mm"], **keep, "strength_used": share, "real_press_mm": real, "strength_used_tightest": share * more}
+    d, aim = got["way"], got["by_way"]
+    return {"way_out": d, "push_by_aim_n": [float(aim[0]), float(aim[-1]) if np.isfinite(aim[-1]) else None] if aim else None, "note": note, "at": A.mesh.bounds.mean(0), "press_mm": got["press_mm"], "cell_mm": [x[0] for x in h.values()], "friction": got["friction"], "locks_with_high_friction": locks, "travel_mm": got["travel_mm"], **keep, "strength_used": share, "real_press_mm": real, "strength_used_tightest": share * more}
 
 
 def drop(v, rep, height=1000.0):

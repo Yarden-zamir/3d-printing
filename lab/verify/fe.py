@@ -402,6 +402,28 @@ class Solver:
         self.p.free_memory(everything=True)
 
 
+def answers(K, rows):
+    """How each of these rows moves for a unit push on each of them. One factorisation gives the stiffness that the rest of
+    the part leaves between them (Schur complement), and its inverse is the answer. Solving push by push takes gigabytes."""
+    A = sp.triu(K, format="csr")
+    A.sort_indices()
+    n, m = A.shape[0], len(rows)
+    p = pypardiso.PyPardisoSolver(mtype=2)
+    for i, x in ((1, 1), (2, 3), (36, 1)):
+        p.set_iparm(i, x)
+    p.perm = np.zeros(n, np.int32)
+    p.perm[rows] = 1
+    p.set_phase(12)
+    out = p._call_pardiso(A, np.zeros((n, -(-m * m // n)), order="F")).ravel(order="F")[: m * m].reshape(m, m)
+    p.free_memory(everything=True)
+    S = np.triu(out) if np.abs(np.triu(out, 1)).sum() >= np.abs(np.tril(out, -1)).sum() else np.tril(out).T
+    S = S + np.triu(S, 1).T
+    order = np.argsort(rows)  # Pardiso keeps the order of the matrix
+    C = np.empty((m, m))
+    C[np.ix_(order, order)] = np.linalg.inv(S)
+    return C
+
+
 def stress(mesh, C, u):
     """Stress of the solid material at the integration points: xx yy zz xy yz xz."""
     U = u.reshape(-1, 3)[mesh.T].reshape(len(mesh.T), -1)
