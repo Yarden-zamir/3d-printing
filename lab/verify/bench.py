@@ -33,9 +33,12 @@ def main():
     for name, what, change in v.faults:
         rep.problem(99, "input", name, what, change)
     rep.check("input", "fail" if v.stop or v.faults else "pass", len(v.stop) + len(v.faults), 0, "faults", "Units, part ids, references, joints, loads, supports and mates of the assembly." + (" No other check ran, because the parts cannot be read in one clear way." if v.stop else ""))
+    rep.talk = True
+    rep.say(forecast(v, rep.kind, o.only))
     names = [] if v.stop else o.only.split(",") if o.only else ["mesh", "fit", "motion", "strength"]
     for n in names:
         t = time.perf_counter()
+        rep.say(n)
         try:
             __import__(n).run(v, rep, o.full)
         except Exception as e:
@@ -47,8 +50,33 @@ def main():
             rep.assume(f"The loads and mates known for this version were not used. Add: --assume lab/verify/assume/{f.name}")
     out = common.save(rep, o.out or common.HERE.parent.parent / ".local" / "verify" / o.version.replace("/", "_").replace(":", "")[-60:])
     r = rep.result()
+    if names and not o.only:
+        TIMES.parent.mkdir(parents=True, exist_ok=True)
+        TIMES.write_text(json.dumps({**seen(), f"{v.id} {rep.kind}": r["seconds"]}), encoding="utf8")
     print(json.dumps({**{k: r[k] for k in ("format", "version", "set", "status", "seconds", "timing", "problems")}, "more_problems": len(r["more_problems"]), **brief(r), "assumptions": r["assumptions"], "files": [str(out / "verify.json"), str(out / "verify-overlay.json")]}, indent=1))
     return 1 if r["status"] == "fail" else 0
+
+
+TIMES = common.HERE.parent.parent / ".local" / "verify" / "times.json"
+
+
+def seen():
+    try:
+        return json.loads(TIMES.read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def forecast(v, kind, only):
+    if only:
+        return f"{kind} set, only {only}"
+    last = seen().get(f"{v.id} {kind}")
+    if last:
+        return f"{kind} set: the last run of this version took {last:.0f} s"
+    loads = len(v.assembly.get("loads", [])) or 3 * min(3 if kind == "quick" else 99, len(v.assembly.get("joints", [])) or 1)
+    n = len(v.printed)
+    guess = 10 + 3 * n + 6 * loads if kind == "quick" else 60 + 15 * n + 30 * loads
+    return f"{kind} set: about {guess:.0f} s, a rough guess from {n} printed parts and {loads} loads. Thin parts take longer the first time"
 
 
 def brief(r):

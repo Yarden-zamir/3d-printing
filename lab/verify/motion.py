@@ -1,6 +1,7 @@
 """Motion checks: the range that a joint really has, what it hits, whether it can come out, and whether the thing falls over."""
 
 import numpy as np
+from scipy.optimize import linprog
 from scipy.spatial import ConvexHull
 from trimesh.transformations import rotation_matrix
 
@@ -245,19 +246,45 @@ def chain(v, rep, joints, group, good, rows, full):
     rep.check("motion.poses", "fail" if d > 2 * HIT else "pass", d, 2 * HIT, "mm", f"{len(poses)} poses of all joints together: both ends, zigzag, random", "Joints are taken in the listed order, from the root outwards.", worst=who, pose=q)
 
 
+def rests(v, places, weight, com, force, at, mu):
+    """Supports that only push, like the edge of a desk. Returns how many times the load they can take before the thing slides or tips.
+    Exact balance of forces and moments: each support may push along its face normal and hold with friction."""
+    rows = []
+    for s in places:
+        f = v.parts[s["part"]].field
+        q = f.closest(np.asarray(s["at"], float)[None])[0][0]
+        n = f.normal(q[None])[0]
+        a = np.cross(n, [1, 0, 0] if abs(n[0]) < 0.9 else [0, 1, 0])
+        a /= np.linalg.norm(a)
+        b, r = np.cross(n, a), float(s.get("radius", 5))
+        for t in np.linspace(0, 2 * np.pi, 8, endpoint=False):
+            p = q + r * (np.cos(t) * a + np.sin(t) * b)
+            if abs(f(p[None])[0]) > 0.3:  # beyond the edge of the part there is nothing to push on
+                p = q
+            rows += [np.concatenate([x, np.cross(p, x)]) for x in (-n + mu * (np.cos(u) * a + np.sin(u) * b) for u in np.linspace(0, 2 * np.pi, 8, endpoint=False))]
+    G = np.array([0, 0, -weight])
+    own, push = np.concatenate([G, np.cross(com, G)]), np.concatenate([force, np.cross(at, force)])
+    s = linprog([0] * len(rows) + [-1], A_eq=np.c_[np.array(rows).T, push], b_eq=-own, bounds=[(0, None)] * len(rows) + [(0, 1000)], method="highs")
+    return None if s.status == 2 else float(s.x[-1])
+
+
 def stand(v, rep):
     """Does it stay up on a table, at rest and under the declared loads?"""
     solid = {k: p for k, p in v.parts.items() if p.good}
     if not solid:
         return
     z0 = min(p.mesh.bounds[0, 2] for p in solid.values())
+    hangs = [s for s in v.assembly.get("supports", []) if s.get("rest")]
     foot = np.vstack([p.mesh.vertices[p.mesh.vertices[:, 2] < z0 + 0.15] for p in solid.values()])
-    if len(foot) < 3 or np.linalg.matrix_rank(foot[:, :2] - foot[:, :2].mean(0), tol=0.5) < 2:
+    if not hangs and (len(foot) < 3 or np.linalg.matrix_rank(foot[:, :2] - foot[:, :2].mean(0), tol=0.5) < 2):
         return rep.check("motion.tip", "unknown", method="Fewer than three separate points touch the table in the stored position.", reason="unsure")
     m = masses(v)
     mass = sum(a for a, _ in m.values())
     com = sum(a * c for a, c in m.values()) / mass
-    _, _, lean, hull = tipping(foot, mass, com)
+    if hangs:  # it does not stand on the table
+        lean, hull = 90.0, None
+    else:
+        _, _, lean, hull = tipping(foot, mass, com)
     rows, held, lost = [], [], []
     for i, w in enumerate(v.assembly.get("loads", [])):
         name = w.get("why") or w.get("id") or w.get("part")
@@ -266,10 +293,25 @@ def stand(v, rep):
             lost.append({"load": name, "why": why})
             continue
         f = np.asarray(w["force_n"], float)
+        places = supports(v, w, i)
+        if places and all(s.get("rest") for s in places):
+            why = next(filter(None, (misses(v, s, "support") for s in places)), None)
+            if why:
+                lost.append({"load": name, "why": why})
+                continue
+            times = rests(v, places, mass * 9.81 / 1000, com, f, np.asarray(w["at"], float), BOOK["friction"]["low"])
+            row = {"load": name, "force_n": f, "tips_at_times_load": times or 0.0, "rests_on": len(places), "friction": BOOK["friction"]["low"]}
+            rows.append(row)
+            if (times or 0) < 1.5:
+                rep.problem(75 if (times or 0) < 1 else 45, "motion.tip", w["part"], "it does not stay on its supports even without the load" if times is None else f"it slides or tips off its supports at {times:.1f} times the load '{name}'", "Move the supports apart, add a lip on the side where it leaves, or add weight.", w["at"], times or 0.0)
+            continue
+        if hull is None:
+            lost.append({"load": name, "why": "it hangs on supports that are declared for other loads only"})
+            continue
         k, edge, _, _ = tipping(foot, mass, com, f, np.asarray(w["at"], float))
         slide = np.linalg.norm(f[:2]) / max(mass * 9.81 / 1000 - f[2], 1e-9)
         row = {"load": name, "force_n": f, "tips_at_times_load": k if np.isfinite(k) else None, "friction_needed": slide, "edge": edge}
-        if supports(v, w, i):  # it is clamped or screwed down, so it does not stand on its own weight
+        if places:  # it is clamped or screwed down, so it does not stand on its own weight
             held.append(row)
             continue
         rows.append(row)
@@ -282,5 +324,6 @@ def stand(v, rep):
     status = "fail" if lean <= 0 and not held or pushed < 1 else "warn" if lean < 5 and not held or pushed < 1.5 else "unknown" if lost or held and not rows else "pass"
     if lean <= 0 and not held:
         rep.problem(75, "motion.tip", "assembly", "it falls over without any load", "Move the weight over the base or widen the base.", com)
-    rep.points("motion.base", "Base on the table", np.c_[hull, np.full(len(hull), z0)], np.ones(len(hull)), "")
-    rep.check("motion.tip", status, least if rows else lean, 1.5 if rows else 5, "x load" if rows else "° of tilt", "Balance of moments around each edge of the base (exact for rigid parts).", f"Loose parts count as one body. {'' if rows else 'No loads are declared. '}Infill weight is an estimate.", reason=None if status != "unknown" else "missing" if lost else "does_not_apply", tilt_deg=lean, mass_g=mass, centre=com, loads=rows, held_loads=held, not_tested=lost, friction_seen=BOOK["friction"]["nominal"])
+    if hull is not None:
+        rep.points("motion.base", "Base on the table", np.c_[hull, np.full(len(hull), z0)], np.ones(len(hull)), "")
+    rep.check("motion.tip", status, least if rows else lean, 1.5 if rows else 5, "x load" if rows else "° of tilt", "Balance of moments around each edge of the base, or around the declared supports that only push (exact for rigid parts).", f"Loose parts count as one body. {'' if rows else 'No loads are declared. '}Infill weight is an estimate.", reason=None if status != "unknown" else "missing" if lost else "does_not_apply", tilt_deg=None if hangs else lean, mass_g=mass, centre=com, loads=rows, held_loads=held, not_tested=lost, friction_seen=BOOK["friction"]["nominal"])

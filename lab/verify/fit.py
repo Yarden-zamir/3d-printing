@@ -367,7 +367,7 @@ def run(v, rep, full=False):
         key = frozenset((a, b))
         mate = mates.get(key, {})
         asked, designed = mate.get("clearance_mm"), mate.get("gap_mm")
-        room = max([0.5, *(2 * x + 0.3 for x in (*(asked or ()), designed) if x)])
+        room = max([0.5, *(2 * x + 1.0 for x in (*(asked or ()), designed) if x)])
         allowed = float(mate.get("allowed_overlap_mm") or 0)
         vol, depth, deepest, skin, deep = shared(A, B)
         z = Zone(A, B, max(0.8, 2 * room), n=20000 if full else 8000)
@@ -395,6 +395,8 @@ def run(v, rep, full=False):
         if designed and designed > 0 and abs(min(m0, room) - designed) > 0.1:
             row["designed_gap_mm"] = designed
             other.append(row)
+        soft = any(p.material and p.material.soft for p in (A, B))
+        pressed = vol > 0.01 and depth > 0.02 and (allowed > 0 or soft and depth <= PRESS)
         if asked or m0 < 0.45 and not rigid:  # a declared range is always judged
             fits = asked or ([-allowed, 0.0 if depth > 0.02 else None] if allowed else [0.0, None])  # a snap sits free after its ridge
             tight, loose = fits[0] or 0.0, fits[1]
@@ -410,10 +412,13 @@ def run(v, rep, full=False):
             row["chance_too_tight"] = float((m < tight - 0.02).mean())
             if loose is not None:
                 row["chance_too_loose"] = float((m > loose).mean())
-            row["kind_of_fit"] = "moving joint" if key in joints else "press" if allowed else "loose fit"
+            row["kind_of_fit"] = "moving joint" if key in joints else "press" if allowed or pressed else "loose fit"
             presses.append(row)
             near = z.gap < 0.5
             rep.points("fit.gap", "Gap between parts", z.p[near], z.gap[near], "mm", 0, 0.5, f"{a}/{b}", 500)
+            if pressed and not asked:  # its tightness is a question of force and strain, which strength.snap answers
+                row["press_low_high_mm"] = [max(0.0, -x) for x in np.percentile(m, [95, 5])]
+                row["chance_too_tight"], row["chance_too_loose"] = 0.0, float((m > 0).mean())
         rows.append(row)
     clash = [r for r in over if r["kind"] == "clash"]
     maybe = [r for r in over if r["kind"] == "press fit?"]

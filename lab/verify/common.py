@@ -5,7 +5,9 @@ import os
 import random
 import re
 import subprocess
+import sys
 import tempfile
+import time
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
@@ -310,6 +312,9 @@ def load(source, assume=None):
         path = lambda n: LAB / "files" / sha[n][:2] / sha[n]
     if assume:
         a = merge(a, json.loads(Path(assume).read_text(encoding="utf8")))
+    scenery = [x.get("id") for x in a.get("parts", []) if x.get("scenery")]  # a desk or a cable for the picture only
+    a["parts"] = [x for x in a.get("parts", []) if not x.get("scenery")]
+    a["mates"] = [x for x in a.get("mates", []) if x.get("a") not in scenery and x.get("b") not in scenery]
     stop, faults = inspect(a)
     if stop:
         return Version(vid, a, {}, stored, stop, faults)
@@ -357,6 +362,12 @@ class Report:
         self.version, self.kind = version, kind
         self.checks, self.problems, self.assumptions, self.layers, self.motions, self.timing = [], [], [], [], [], {}
         self.print_only = []
+        self.talk, self.began = False, time.perf_counter()
+
+    def say(self, text):
+        """Progress for the person who waits. The result itself goes to stdout."""
+        if self.talk:
+            print(f"[{time.perf_counter() - self.began:5.0f} s] {text}", file=sys.stderr, flush=True)
 
     def check(self, name, status, value=None, limit=None, unit=None, method="", limits=None, reason=None, **detail):
         """`reason` belongs to `unknown`: missing = declare something, does_not_apply = nothing to test here, stopped = the check broke,

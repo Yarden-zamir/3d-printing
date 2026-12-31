@@ -150,6 +150,72 @@ def details(part, step):
     return lost, total, np.array(where).reshape(-1, 4)
 
 
+ROOF = 10.0  # mm between two anchors. A usual limit for a clean bridge, assumed, not measured on Carl
+LEDGE = 1.5  # mm that a near-flat layer may stick out with nothing at its end, assumed
+STEP = 0.2
+
+
+def roofs(part, most):
+    """Places where a layer has nothing under it: how far it must span between two anchors, or stick out from one.
+    The model stands in its print direction. Only layers with a downward face that is near to flat are cut."""
+    T = np.asarray(trimesh.geometry.align_vectors(part.up, [0, 0, 1]))[:3]
+    M = part.solid.transform(T)
+    z0, z1 = M.bounding_box()[2], M.bounding_box()[5]
+    m = part.mesh
+    down = (m.face_normals @ part.up < -0.8) & (m.area_faces > 1e-6)
+    z = (m.triangles[down] @ part.up).reshape(-1, 3)
+    if not len(z):
+        return []
+    first, last = np.floor((z.min(1) - z0) / STEP - 0.5).astype(int), np.ceil((z.max(1) - z0) / STEP + 0.5).astype(int)
+    weight = np.zeros(int((z1 - z0) / STEP) + 4)
+    for a, b, w in zip(first, last, m.area_faces[down] / (last - first + 1), strict=True):
+        weight[max(a, 0) : b + 1] += w
+    layers = np.flatnonzero(weight > 0.05)
+    layers = layers[(layers > 0) & (z0 + (layers + 0.5) * STEP < z1)]
+    layers = np.sort(layers[np.argsort(-weight[layers])][:most])
+    kept = {}
+
+    def layer(i):
+        if i not in kept:
+            polys = [np.vstack([q, q[:1]]) for q in M.slice(float(z0 + (i + 0.5) * STEP)).to_polygons() if len(q) > 2]
+            kept[i] = shapely.build_area(shapely.MultiLineString(polys)) if polys else shapely.Polygon()
+        return kept[i]
+
+    out = []
+    for i in layers:
+        now, under = layer(i), layer(i - 1)
+        kept.pop(i - 2, None)
+        free = shapely.get_parts(now.difference(under.buffer(0.45)))  # a wall that leans up to 66 degrees goes on
+        for g in free:
+            if g.area < 0.5:
+                continue
+            c = shapely.maximum_inscribed_circle(g, tolerance=0.1).coords[0]
+            home = next((q for q in shapely.get_parts(now) if q.intersects(shapely.Point(c))), g)
+            foot = under.intersection(home)
+            spot = T[:, :3].T @ [c[0], c[1], z0 + (i + 0.5) * STEP]
+            if foot.area < 0.1:
+                out.append(("island", 0.0, g.area, spot))
+                continue
+            reach = []
+            for a in np.linspace(0, 2 * np.pi, 32, endpoint=False):  # a strand runs in the direction with the shortest way between anchors
+                ray = shapely.LineString([c, (c[0] + 400 * np.cos(a), c[1] + 400 * np.sin(a))])
+                hit, edge = ray.intersection(foot), ray.intersection(home.boundary)
+                far = shapely.distance(shapely.Point(c), hit) if not hit.is_empty else np.inf
+                reach.append(far if edge.is_empty or far <= shapely.distance(shapely.Point(c), edge) + 0.01 else np.inf)
+            reach = np.array(reach)
+            span = (reach[:16] + reach[16:]).min()
+            box = shapely.oriented_envelope(g)
+            x, y = box.exterior.coords.xy if box.geom_type == "Polygon" else ([0, 0, 0], [0, 0, 0])
+            long = max(np.hypot(x[1] - x[0], y[1] - y[0]), np.hypot(x[2] - x[1], y[2] - y[1]))
+            if np.isfinite(span):
+                out.append(("bridge", float(span), float(long), spot))
+            else:
+                b = shapely.boundary(g)
+                p = shapely.points(shapely.get_coordinates(b.segmentize(0.5)))
+                out.append(("ledge", float(shapely.distance(p, foot).max()), float(long), spot))
+    return out
+
+
 def run(v, rep, full=False):
     rows, closed, seams, worst_wall, worst_gap, det = {}, {}, {}, [], [], []
     for k, p in v.parts.items():
@@ -226,3 +292,24 @@ def run(v, rep, full=False):
                 at = w[w[:, 3].argmax(), :3]
                 rep.problem(35, "mesh.detail", part, f"{share:.1%} of the layers is narrower than one {LINE} mm line", "Thicken the detail to 0.45 mm or use Arachne walls and check the preview.", at)
         rep.check("mesh.detail", "warn" if s > 0.01 else "pass", 100 * s, 1.0, "%", "Each layer minus its opening with a 0.42 mm circle", "Uses the stored position as the print position when `print_up` is not given.", part=k)
+
+    names = {"bridge": ("a roof spans {0:.1f} mm between its anchors", ROOF), "ledge": ("a near-flat roof sticks out {0:.1f} mm with nothing under its end, {1:.0f} mm long", LEDGE), "island": ("a layer starts in the air, {1:.1f} mm2", 0.0)}
+    hung, tested = [], []
+    for k, p in v.printed.items():
+        if not p.good:
+            continue
+        tested.append(k)
+        found = [r for r in roofs(p, 400 if full else 120) if r[0] == "island" or r[1] > names[r[0]][1]]
+        rep.points("mesh.roof", "Nothing under this layer", [r[3] for r in found], [r[1] for r in found], "mm", part=k)
+        for kind in names:
+            rows_ = [r for r in found if r[0] == kind]
+            if rows_:
+                r = max(rows_, key=lambda r: (r[1], r[2]))
+                hung.append({"part": k, "kind": kind, "span_mm": r[1], "long_mm" if kind != "island" else "area_mm2": r[2], "at": r[3], "places": len(rows_)})
+    never = (v.assembly.get("plan") or {}).get("support") == "never"
+    known = [r for r in hung if v.parts[r["part"]].up_known]  # in a guessed direction these places mean little
+    unknown = [k for k in tested if not v.parts[k].up_known]
+    for r in known:
+        what = names[r["kind"]][0].format(r["span_mm"], r.get("long_mm", r.get("area_mm2")))
+        rep.problem(58 if never else 42, "mesh.roof", r["part"], what + (", and the plan allows no supports" if never else ""), "Slope the roof at 45 degrees, shorten it, or turn the part with `print_up`. Otherwise it needs supports: look at this layer in the slicer.", r["at"], r["span_mm"])
+    rep.check("mesh.roof", "warn" if known else "unknown" if unknown or not tested else "pass", max((r["span_mm"] for r in known), default=0), ROOF, "mm", f"Each layer of {STEP} mm minus the layer under it, in the declared print direction. A bridge may span {ROOF:g} mm, a ledge may stick out {LEDGE} mm.", "Both limits are assumed. The slicer may choose another direction for a strand." + (f" Declare `print_up` for {', '.join(unknown)}: the roofs listed for them only hold if they are printed as they are stored." if unknown else ""), reason=None if known or tested and not unknown else "missing" if tested else "stopped" if v.printed else "does_not_apply", roofs=hung)
