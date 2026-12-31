@@ -64,6 +64,25 @@ An independent review and a first real design found these. The first version cal
 | Ceiling of a groove, 78 mm long, that hangs in the air | `mesh.roof` | groove with a sloped roof |
 | Part that hangs on a desk edge | `rest` supports in `motion.tip` | |
 
+### Faults that got past the second version
+
+A second independent review found these. `tests/test_review_two.py` repeats them. On commit `23a27d2`, the end of the first repair, 35 of its first 44 tests fail and 9 pass. Those 9 are good cases that must stay clean. Some of the 35 fail because the result has a new field.
+
+| Fault | Now | Nearest other case |
+| --- | --- | --- |
+| Support for load "1" also held the second load of the list, factor 2.7 in place of 0.36 | a support goes by the id of its load only | the support does hold load "1" |
+| Two loads with the same words became one row, and 180 N was lost | every declared load has its own row, worst first | two small loads pass, in two rows |
+| Two joints with one id: only the last was tested | a repeated id or mate stops the run, in one place for all kinds | the same two joints with their own ids are both tested |
+| Block that only the load keeps on its support | balance without the load, with it, and up to 1.5 times it | support under the centre of mass |
+| Two parts at the same place, 960 mm³ in common, depth 0 | a volume that the skin depth does not explain counts with its thickness | faces that touch, a press of 0.10 mm still reads 0.10 |
+| Pin with 0.5 mm of play across a slot and 3 mm along it | play per side in each direction with a stop on both sides | the same slot as the way of a slide, a square pin turned by 45° |
+| Tab of 10 mm at the side of a good bridge | every place of a roof is judged, not only its middle | a tab of 1 mm |
+| Stop that is 0.14 mm early at a radius of 205 mm | the end of a range has a tolerance of 0.03 mm, at most 0.05° | a stop that is just touched |
+| Load on a device that floats 2.9 mm above the part | refused, with the nearest part and its distance | the device lies on it, or on a pad |
+| Strength without `print_up` | never a pass | the same part with it |
+| Part that stands on one edge crashed the strength check | `unknown`: declare supports | |
+| Part that bends below the table | the table carries it from there | a small push that stays above |
+
 ## Tools, tried on our own parts
 
 | Job | Chosen | Why | Others |
@@ -78,13 +97,33 @@ scikit-fem was not tried.
 
 ## Results on real designs
 
-**Keyboard stand `simple-25`**, printed. The bench agrees with the report that it holds, does not wobble and its pegs fit.
+**Keyboard stand `simple-25`**, printed and in daily use. The bench agrees with the report that it holds, does not wobble and its pegs fit.
 
-- Quick set in 59 s, full set in 584 s (first version: 90 and 559 s). Weakest is the shelf: factor 3.7 to 8.0 for a 10 N click, bend 0.80 mm, or up to twice that because of the infill error above. This is the same answer as in the first version.
-- 30 N on the palm edge: factor 9.4 to 20. 20 N sideways on the highest rear corner: 3.6 to 7.6. Both from the full set. It tips at 4.4 times the declared loads.
-- 🧪 In the first version the palm and side loads of `assume/defy-stand.json` lay 10 and 18 mm beside the part, and the bench moved them without a word. Both now lie on the surface, so these two factors replace the old 12 to 26 and 4.2 to 9.1.
-- Pegs have the designed 0.15 mm. The chance of a tight board is 7%, so a good print is the likely one.
-- The loads are assumed. Without `--assume assume/defy-stand.json` the strength is never a pass.
+🧪 Two inputs were wrong until 31 December 2026. All parts counted as printed with Z of the desk pose up, and the click pushed at a slant, so only 6 of its 10 N met the glass. `assume/defy-stand.json` now has the direction of every part, fitted from the plate files that were printed: shape and stored part agree to less than 0.01 mm³. The shelf stood on its end, `[-0.893, -0.157, 0.423]`. The stands and the right board lay upside down.
+
+| Load, full set | Before | Now, low / middle / high | Weakest place |
+| --- | --- | --- | --- |
+| 10 N click in the middle of the glass, square to it | 3.7 / 6.2 / 8.0, bends 0.80 mm | 2.9 / 4.8 / 6.2, bends 1.25 mm | shelf, layers pull apart |
+| 10 N click on the far inner corner | not tested | 17 / 27 / 28, bends 0.25 mm | shelf |
+| 30 N on the palm edge | 9.4 / 15.6 / 20.1 | 5.5 / 9.1 / 11.7 | right stand, layers slide |
+| 20 N sideways on the highest rear corner | 3.6 / 5.9 / 7.6 | 3.6 / 6.0 / 7.7 | right board |
+
+- The mesh of the shelf moves the click by about 12% to each side. Five of our meshes, from 4.5 to 9.5 mm, gave a low factor of 2.5 to 2.9 and 1.1 to 1.3 mm of bend. The review got 2.3 with its own. So take 2.3 as the low end. It is still above the limit of 2.
+- It tips at 3.1 times the click on the corner and at 4.4 times the side push. A hard click can bend the shelf by up to 2.5 mm, because of the infill error above.
+- Studs have the designed 0.15 mm. Their chance to be tight is now up to 35%, because the true direction puts a sharp edge on the plate. In the real print they fit.
+- **What the stored version covers:** the desk pose with a separate monitor, keyboard and trackpad. It has no loads, no `print_up` and no laptop in it. Without the `--assume` file the strength is never a pass. Loads that last for months are not covered: creep needs a print.
+
+**The same stand with a laptop between the halves**, as the sources draw it for the coffee shop. It is a private assembly made by `assume/stand_laptop.py` from the same printed parts, 438 mm apart in place of 330. The laptop weighs 2.14 kg, the number in `extras.py`. The leaning hand of 100 N is assumed. Each load stands on one spot in the middle of the free span of the right board, the worst place.
+
+| Load, full set | Low / middle / high | What happens |
+| --- | --- | --- |
+| Laptop at rest, 21 N | 2.2 / 3.7 / 4.8 | the board bends 2.1 mm. It holds, but it has only 2 mm of air under it and may touch the desk |
+| Laptop and 100 N of a hand, middle of the board | 1.3 / 2.1 / 2.7 | the board lies on the desk, which carries 76 N |
+| Laptop and 100 N of a hand, front edge | 1.2 / 2.0 / 2.6 | the board lies on the desk, which carries 81 N |
+
+- So a hand does not break it by these numbers, but with weak layers little is left. Do not lean on the laptop when the boards bridge a gap between two tables: then nothing carries them.
+- Not known: the rubber between laptop and boards. The sources leave 2 mm for it and do not draw it, and the left board is 5 mm lower for most of its length. So nobody can say yet on which spots the laptop rests, or if it rocks. By hand: its front edge reaches 42 mm past the boards, so about 40 N on that edge lifts the back.
+- The laptop riser is not tested. It was never on the printed plates.
 
 **Axolotl `poppy-g`**, quick set in 134 s, full set in 452 s (first version: 114 and 376 s, with a third of the pulls).
 
@@ -95,7 +134,12 @@ scikit-fem was not tried.
 - The veins slide in with under 1 N per piece. The first version said 3 N for both.
 - The gills need about 8 to 9 N, with a range of 2 to 24 N. The first version said 1.5 N. That number depended on which mesh nodes it had picked at random: other picks gave 31 to 57 N. The nodes now come from the places that really touch.
 - The head has 2 to 3 mm² of wall thinner than one line.
-- One print setting was assumed: 10% infill, see `assume/poppy-g.json`.
+- One print setting was assumed: 10% infill, see `assume/poppy-g.json`. The body shells have no `print_up` there, so a pass is not possible for them.
+- 🔴 **Known miss, the first measurement from use.** Yarden finds the four paws "a little too loose": they turn on their pegs and come off. The bench had said 57 to 65 N to push one on, with a range of 15 to 164 N, and nothing about looseness. Face, gills and black lines went in and hold.
+  - Supported by the drawn shapes: once a paw is over its ridge nothing presses on it. It has 0.14 mm of space all round and 0.40 mm up and down to each side, and it turns freely by about 3°. A turn of 6 to 8° presses no more than the way in did. The key is a round bulb of 5.9 mm with a stem of 3.2 mm in a soft TPU hole. The bench treated a snap as fine once it was past its ridge.
+  - Likely, not measured: the stiffness of this TPU is probably 2 to 4 times too high in the one published sheet, so the true forces are lower. The printed hole and peg may differ from the drawing by as much as the ridge presses. Nobody measured them.
+  - Unlikely: creep. In its place the paw is not under load. Only the ridge stretched it once.
+  - `fit.seat` now reports the free play and turn, and says `unknown`. One case is no reason to change the model, so no number was tuned. What resolves it: the diameter of a paw's hole and of its peg, and the pull that takes a paw off.
 
 **Axolotl `face-e`**, a known fault in a real design. The bench finds the hand overlap of 10.8 mm³ in both bodies, 0.94 mm deep, and says that the hands cannot go in without 0.75 mm of press.
 
@@ -114,7 +158,11 @@ scikit-fem was not tried.
 - Stress at a sharp inner corner has no end. `sharp_corner: true` marks it. At the axolotl joints a finer mesh changed the stress by up to 49%.
 - TPU for AMS has one published sheet, 1190 MPa, and it is probably 2 to 4 times too high. eSUN gives no tensile modulus for PETG+HS, only two bending values.
 - A bond between PETG and TPU counts as zero. The full set also shows the answer for a perfect bond, so you see how much depends on it.
-- The spread of the first layer, 0 to 0.2 mm, is an assumption. Without `print_up`, Z is taken as up.
+- The spread of the first layer, 0 to 0.2 mm, is an assumption. Without `print_up`, Z is taken as up, and then the strength cannot pass.
+- `fit.seat` cannot say if a hand finds a part loose or pulls it off.
+- The table is flat, hard and without friction where a part bends down to it.
+- Side play is tested along faces that look at each other and along the model axes. A long slanted slot with a stop only at its far ends, more than 40 mm away, counts as free.
+- A device passes its load to the nearest printed part that it touches, at one place. Real devices spread it.
 - A joint without `print_in_place: false` counts as printed in place.
 - A finer mesh can halve a factor at a joint, and it raised the one of Pip's head from 1.2 to 2.3. Contact on a small peg is the least certain place.
 - The force of a press falls by about 10 to 20% when fewer mesh nodes carry it. The quick set uses 400 per part, the full set 900. That is small next to the range from friction.

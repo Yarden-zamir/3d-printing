@@ -2,43 +2,88 @@
  "_for": [
   "defy-stand/simple-25"
  ],
- "_why": "Assumed use at the desk. Nothing of this is stored with the version. Loads from stiff.py, plus a side push.",
+ "_why": "Assumed use at the desk. Nothing of this is stored with the version. Loads from stiff.py, plus a side push. print_up was read from the plate files that were printed (plate_one.py, plate_two.py, plate_three.py), by fitting each printed part to the stored one. The laptop is in stand_laptop.py.",
  "parts": [
   {
    "id": "board-L",
-   "infill": 0.15
+   "infill": 0.15,
+   "print_up": [
+    0,
+    0,
+    1
+   ]
   },
   {
    "id": "board-R",
-   "infill": 0.15
+   "infill": 0.15,
+   "print_up": [
+    0,
+    0,
+    -1
+   ]
   },
   {
    "id": "shelf",
-   "infill": 0.15
+   "infill": 0.15,
+   "print_up": [
+    -0.892539,
+    -0.157379,
+    0.422618
+   ]
   },
   {
    "id": "stand-L",
-   "infill": 0.15
+   "infill": 0.15,
+   "print_up": [
+    0.416198,
+    -0.073387,
+    -0.906308
+   ]
   },
   {
    "id": "stand-R",
-   "infill": 0.15
+   "infill": 0.15,
+   "print_up": [
+    -0.416198,
+    -0.073387,
+    -0.906308
+   ]
   },
   {
    "id": "stud-0-L",
-   "infill": 0.15
+   "infill": 0.15,
+   "print_up": [
+    -0.416198,
+    0.073387,
+    0.906308
+   ]
   },
   {
    "id": "stud-0-R",
-   "infill": 0.15
+   "infill": 0.15,
+   "print_up": [
+    0.416198,
+    0.073387,
+    0.906308
+   ]
   },
   {
    "id": "stud-1-L",
-   "infill": 0.15
+   "infill": 0.15,
+   "print_up": [
+    -0.416198,
+    0.073387,
+    0.906308
+   ]
   },
   {
    "id": "stud-1-R",
-   "infill": 0.15
+   "infill": 0.15,
+   "print_up": [
+    0.416198,
+    0.073387,
+    0.906308
+   ]
   }
  ],
  "loads": [
@@ -46,17 +91,33 @@
    "id": "click",
    "part": "shelf",
    "at": [
-    215,
-    107,
-    96
+    213.61,
+    107.89,
+    91.85
    ],
    "force_n": [
-    0,
-    -4.2,
-    -9.1
+    -4.5059,
+    3.4969,
+    -8.2139
    ],
    "radius": 8,
-   "why": "10 N click in the middle of the trackpad"
+   "why": "10 N click in the middle of the trackpad, square to the glass"
+  },
+  {
+   "id": "click-corner",
+   "part": "shelf",
+   "at": [
+    163.39,
+    144.28,
+    131.85
+   ],
+   "force_n": [
+    -4.5059,
+    3.4969,
+    -8.2139
+   ],
+   "radius": 8,
+   "why": "10 N click on the far inner corner of the trackpad"
   },
   {
    "id": "palm",

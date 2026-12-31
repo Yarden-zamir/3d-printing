@@ -1,15 +1,17 @@
 """Fit checks: overlap at rest, clearance, the chance that a real print is too tight or too loose, and a way to put the parts together."""
 
 import heapq
+from dataclasses import replace
 from itertools import combinations
 
 import numpy as np
 import trimesh
 from scipy.optimize import linprog
 
-from common import BOOK
+from common import BOOK, Field
 
 TOL = BOOK["tolerance"]
+FAR = 40.0  # mm. A part that can move this far before it meets the other is not held in that direction
 PRESS = 0.35  # mm. The largest squeeze that our printed snaps used so far is 0.27
 MOVES = ("revolute", "prismatic", "ball")
 
@@ -35,7 +37,8 @@ def press_depth(X, p):
 
 def shared(A, B):
     """What two parts have in common: volume, greatest depth, its place, and points on its skin with their depth.
-    It comes from the solids alone, so no choice of contact faces can hide it."""
+    It comes from the solids alone, so no choice of contact faces can hide it. Where that skin does not explain the volume, the depth is the thickness
+    of what they share: two parts at the same place have all their skin on each other, and no point of it lies inside."""
     both = A.solid ^ B.solid
     vol = both.volume()
     if vol < 1e-4:
@@ -45,7 +48,70 @@ def shared(A, B):
     p = np.vstack([m.vertices, m.triangles_center, trimesh.sample.sample_surface(m, 4000, seed=1)[0]])
     d = np.maximum(press_depth(A, p), press_depth(B, p))  # each point lies on the skin of one part and inside the other
     i = int(d.argmax())
-    return vol, float(d[i]), p[i], p, d
+    deep, at = float(d[i]), p[i]
+    if vol > 0.01:
+        thick, middle = ball(m)
+        if thick > 2 * deep + 0.02:  # a skin that really lies inside is at least half as deep
+            deep, at = thick, middle
+    return vol, deep, at, p, d
+
+
+def ball(m, n=3000):
+    """Diameter and middle of about the largest ball inside a solid, from the middles of straight ways through it."""
+    f = Field(m)
+    p, k = trimesh.sample.sample_surface(m, n, seed=2)
+    way = -m.face_normals[k]
+    t, _, _ = f.rays(p + 1e-4 * way, way)
+    ok = np.isfinite(t)
+    if not ok.any():
+        return 0.0, None
+    q = p[ok] + way[ok] * t[ok, None] / 2
+    r = f.depth(q)
+    i = int(r.argmax())
+    return 2 * float(r[i]), q[i]
+
+
+def play(v, a, b, skip=()):
+    """How far part a can really move in each direction in which b stops it on both sides: half of the whole way, so per side.
+    The even gap of `centred` is the least one. A square pin in a long slot has a small one and still rattles along the slot.
+    `skip`: directions in which it is meant to move."""
+    skip = [np.asarray(s, float) / np.linalg.norm(s) for s in skip]
+    A, B = v.parts[a], v.parts[b]
+    lo, hi = np.maximum(A.mesh.bounds[0], B.mesh.bounds[0]) - FAR / 2, np.minimum(A.mesh.bounds[1], B.mesh.bounds[1]) + FAR / 2
+    flat = []  # directions of the faces of each part near the other, with their area
+    for p in (A, B):
+        m = p.mesh
+        k = ((m.triangles.min(1) < hi) & (m.triangles.max(1) > lo)).all(1)
+        n, which = np.unique(np.round(m.face_normals[k], 1) + 0.0, axis=0, return_inverse=True)
+        flat.append((n / np.linalg.norm(n, axis=1)[:, None], np.bincount(which.ravel(), m.area_faces[k], len(n))))
+    (na, wa), (nb, wb) = flat
+    pair = na @ nb.T < -0.98  # only faces that look at each other stop a part. The corner of a square hole has none
+    weight = np.minimum(wa, np.where(pair, wb, 0).max(1))
+    faces = []
+    for k in np.argsort(-weight):
+        if weight[k] > 0.1 * weight.max() and all(abs(na[k] @ e) < 0.9 for e in faces):
+            faces.append(na[k])
+        if len(faces) == 6:
+            break
+    # A far wall has no close points. The model axes stand in for it, but not where they would run into a corner between two walls.
+    ways = faces + [e for e in np.eye(3) if all(abs(e @ d) < 0.05 for d in faces)]
+    m, out = Mover(v, [a], [b], 8000), []
+    s = np.concatenate([np.arange(0.05, 3, 0.05), np.arange(3, FAR, 0.25)])[:, None]
+    for d in ways:
+        if any(abs(d @ e) > 0.9 for e in skip):
+            continue
+        ends = []
+        for e in (d, -d):
+            q = m.depth(s * e, 0.02)
+            hit = np.flatnonzero(q > 0.02)
+            if not len(hit):
+                break
+            i = int(hit[0])  # between the last free step and this one
+            near = np.linspace(float(s[i - 1, 0]) if i else 0.0, float(s[i, 0]), 9)[1:, None]
+            ends.append(max(float(near[np.flatnonzero(m.depth(near * e) > 0.02)[0], 0]) - 0.02, 0.0))
+        if len(ends) == 2:
+            out.append((sum(ends) / 2, d))
+    return max(out, key=lambda x: x[0], default=(0.0, None))
 
 
 def near_pairs(v, reach=1.0):
@@ -377,9 +443,84 @@ def take_apart(v, full):
     return order
 
 
+class Two:
+    """Only these two parts, for the search of the way out."""
+
+    def __init__(self, a, b):
+        self.parts = {a.id: a, b.id: b}
+
+
+def closed(solid):
+    m = solid.to_mesh()
+    return trimesh.Trimesh(m.vert_properties[:, :3], m.tri_verts, process=False)
+
+
+TURNS = (0.5, 1, 2, 3, 4, 6, 8, 12, 20, 30, 45, 60, 90)  # degrees
+
+
+def seat(v, a, b, mate, full):
+    """A pressed part in its place, piece by piece: how far it moves and turns before anything stops it, and how far a turn goes that
+    presses no more than the way in did. A hand that pushed it in can also make that turn."""
+    A, B = v.parts[a], v.parts[b]
+    cut = [A.solid.decompose(), B.solid.decompose()]
+    if len(cut[0]) == 1 < len(cut[1]):
+        A, B, cut = B, A, cut[::-1]
+    out = []
+    for i, piece in enumerate(cut[0][: None if full else 4]):
+        P = replace(A, mesh=closed(piece)) if len(cut[0]) > 1 else A
+        two = Two(P, B)
+        z = Zone(P, B, 0.6, 8000)
+        if not len(z):
+            continue
+        d = mate.get("insert")
+        d = np.asarray(d, float) * (1 if P.id == mate["a"] else -1) if d is not None else escape(two, frozenset([P.id]), frozenset([B.id]))[1][-1]
+        if not np.linalg.norm(d) > 0:
+            continue
+        d, m = d / np.linalg.norm(d), Mover(two, [P.id], [B.id], 12000)
+        own, other = np.vstack(m.own), np.vstack(m.other)
+        o = z.p.mean(0)
+
+        def turned(x, d=d, o=o, own=own, other=other, P=P):
+            T = trimesh.transformations.rotation_matrix(np.radians(x), d, o)
+            back = np.linalg.inv(T)
+            return max(B.field.depth(own @ T[:3, :3].T + T[:3, 3]).max(), P.field.depth(other @ back[:3, :3].T + back[:3, 3]).max())
+
+        rest, way = turned(0), float(m.depth(np.arange(0, 4, 0.1)[:, None] * d).max())
+        press = [max(turned(x), turned(-x)) for x in TURNS]
+        until = lambda most, press=press: next((float(x) for x, q in zip(TURNS, press, strict=True) if q > most), None)
+        most, along = play(two, P.id, B.id)
+        out.append({"a": P.id, "b": B.id, "piece": f"{i + 1} of {len(cut[0])}", "press_in_place_mm": float(rest), "press_on_the_way_mm": way, "play_mm": most, "play_along": along, "free_turn_deg": until(rest + 0.03), "turn_by_hand_deg": until(max(way, rest) + 0.03), "at": o})
+    return out
+
+
+def seats(v, rep, pairs, mates, full):
+    """Does a pressed part sit still? The bench knows the drawn shapes. It does not know how loose a hand finds them."""
+    rows = [r for a, b in pairs for r in seat(v, a, b, mates.get(frozenset((a, b)), {}), full)]
+    if not rows:
+        return rep.check("fit.seat", "unknown", method="No press fit is declared and none was found.", reason="does_not_apply")
+    pivots = {frozenset((j["parent"], j["child"])) for j in v.assembly.get("joints", []) if j.get("type") in ("revolute", "ball")}
+    for r in rows:
+        key = frozenset((r["a"], r["b"]))
+        mate, why = mates.get(key, {}), []
+        most = (mate.get("clearance_mm") or [None, None])[1]
+        if r["press_in_place_mm"] <= 0.02 and r["play_mm"] > (0.1 if most is None else most + 0.02):  # less than 0.1 mm is within the error of a print
+            why.append(f"nothing presses on it in its place, it can move {r['play_mm']:.2f} mm to each side")
+        if not (mate.get("may_turn") or key in pivots):
+            if r["turn_by_hand_deg"] is None:
+                why.append("no edge stops it from turning, only friction does")
+            elif r["free_turn_deg"] >= 2:
+                why.append(f"it turns freely by almost {r['free_turn_deg']:g}°, and by {r['turn_by_hand_deg']:g}° with no more press than its way in")
+        r["why"] = "; ".join(why) or None
+    open_ = [r for r in rows if r["why"]]
+    for r in open_:
+        rep.problem(38, "fit.seat", f"{r['a']} / {r['b']}, piece {r['piece']}", f"it may sit loose: {r['why']}", "Let it press a little in its place, or give it an edge that stops the turn. If this play is wanted, declare `clearance_mm` and `may_turn` on the mate.", r["at"], r["play_mm"])
+    rep.check("fit.seat", "unknown" if open_ else "pass", max(r["play_mm"] for r in rows), None, "mm", "The pressed part in its place: shifts and turns until the drawn shapes touch.", "It cannot say if a hand finds a part loose or pulls it off: printed size, friction and the stretch of a soft hole decide that. Four paws of the axolotl came off in use although their push-in force looked high.", reason="unsure" if open_ else None, seats=rows)
+
+
 def run(v, rep, full=False):
     mates = {frozenset((m["a"], m["b"])): m for m in v.assembly.get("mates", []) if m.get("a") in v.parts and m.get("b") in v.parts}
-    joints = {frozenset((j["parent"], j["child"])): j for j in v.assembly.get("joints", []) if j.get("type") in MOVES}
+    moving = [j for j in v.assembly.get("joints", []) if j.get("type") in MOVES]
+    joints = {frozenset((j["parent"], j["child"])) for j in moving}  # two parts may have more than one joint
     skipped = [k for k, p in v.parts.items() if not p.good]
     if skipped:
         rep.assume(f"Not tested for fit because the mesh is not a closed solid: {', '.join(skipped)}.")
@@ -439,6 +580,15 @@ def run(v, rep, full=False):
             row["chance_too_tight"] = float((m < tight - 0.02).mean())
             if loose is not None:
                 row["chance_too_loose"] = float((m > loose).mean())
+                if asked:
+                    slides = [j["axis"] for j in moving if {j["parent"], j["child"]} == {a, b} and j["type"] == "prismatic" and j.get("axis") is not None]
+                    most, way = play(v, a, b, [*slides, *([mate["insert"]] if mate.get("insert") is not None else [])])
+                    if way is not None and most > m0 + 0.05:
+                        row["play_mm"], row["play_along"] = most, way
+                        chance = float((most + m - m0 > loose).mean())
+                        if chance > max(row["chance_too_loose"], 0.05):
+                            row["why"] = f"It can move {most:.2f} mm to each side along {np.round(way, 2).tolist()}, and {loose:g} mm is allowed"
+                        row["chance_too_loose"] = max(chance, row["chance_too_loose"])
             row["kind_of_fit"] = "moving joint" if key in joints else "press" if allowed or pressed else "loose fit"
             presses.append(row)
             near = z.gap < 0.5
@@ -472,7 +622,8 @@ def run(v, rep, full=False):
     top = max(presses, key=lambda r: max(r["chance_too_tight"], r.get("chance_too_loose", 0)), default=None)
     chance = max(top["chance_too_tight"], top.get("chance_too_loose", 0)) if top else None
     rep.check("fit.variation", ("warn" if other else "unknown") if top is None else "fail" if chance > 0.5 else "warn" if chance > 0.05 or other else "pass", None if top is None else 100 * chance, 5, "%", f"{draws} random prints of both parts: face error, shrinkage and elephant's foot. In each, the part may shift and turn to its best place (linear program).", "The spread is from published test prints and assumptions, not from Carl. A chance is a rank, not a promise.", reason="does_not_apply" if top is None and not other else None, worst=top and f"{top['a']} / {top['b']}", tolerance=TOL)
-    if any("print_in_place" not in j for j in joints.values()):
+    seats(v, rep, [(r["a"], r["b"]) for r in rows if r["allowed_mm"] > 0 or r.get("kind") == "press fit?"], mates, full)
+    if any("print_in_place" not in j for j in moving):
         rep.assume("Joints without `print_in_place` count as printed in place: nobody puts them together.")
     if len(groups(v)) < 2:
         return rep.check("fit.assembly", "unknown", method="Needs two or more printed parts that are put together after the print.", reason="does_not_apply")

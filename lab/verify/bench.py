@@ -34,7 +34,7 @@ def main():
         rep.problem(99, "input", name, what, change)
     rep.check("input", "fail" if v.stop or v.faults else "pass", len(v.stop) + len(v.faults), 0, "faults", "Units, part ids, references, joints, loads, supports and mates of the assembly." + (" No other check ran, because the parts cannot be read in one clear way." if v.stop else ""))
     rep.talk = True
-    rep.say(forecast(v, rep.kind, o.only))
+    rep.say(forecast(v, o.version, rep.kind, o.only))
     names = [] if v.stop else o.only.split(",") if o.only else ["mesh", "fit", "motion", "strength"]
     for n in names:
         t = time.perf_counter()
@@ -52,8 +52,8 @@ def main():
     r = rep.result()
     if names and not o.only:
         TIMES.parent.mkdir(parents=True, exist_ok=True)
-        TIMES.write_text(json.dumps({**seen(), f"{v.id} {rep.kind}": r["seconds"]}), encoding="utf8")
-    print(json.dumps({**{k: r[k] for k in ("format", "version", "set", "status", "seconds", "timing", "problems")}, "more_problems": len(r["more_problems"]), **brief(r), "assumptions": r["assumptions"], "files": [str(out / "verify.json"), str(out / "verify-overlay.json")]}, indent=1))
+        TIMES.write_text(json.dumps({**seen(), f"{o.version} {rep.kind}": r["seconds"]}), encoding="utf8")
+    print(json.dumps({**{k: r[k] for k in ("format", "version", "set", "status", "seconds", "timing", "problems")}, "more_problems": len(r["more_problems"]), **brief(r, [x["id"] for x in v.assembly.get("loads", [])]), "assumptions": r["assumptions"], "files": [str(out / "verify.json"), str(out / "verify-overlay.json")]}, indent=1))
     return 1 if r["status"] == "fail" else 0
 
 
@@ -67,10 +67,10 @@ def seen():
         return {}
 
 
-def forecast(v, kind, only):
+def forecast(v, name, kind, only):
     if only:
         return f"{kind} set, only {only}"
-    last = seen().get(f"{v.id} {kind}")
+    last = seen().get(f"{name} {kind}")
     if last:
         return f"{kind} set: the last run of this version took {last:.0f} s"
     given = len(v.assembly.get("loads", []))
@@ -80,7 +80,20 @@ def forecast(v, kind, only):
     return f"{kind} set: about {guess:.0f} s, a rough guess from {n} printed parts and {loads} loads. Thin parts take longer the first time"
 
 
-def brief(r):
+def told(x):
+    """One load: what came out, where the push really acts, which way up each part was taken, and how far to trust the number."""
+    row = {k: x[k] for k in ("id", "load", "status", "reason", "why", "note", "force_n", "part", "factor_low_mid_high", "kind", "bend_mm", "on_table_n", "at") if k in x}
+    if "acts_on" in x:
+        p = x["acts_on"]
+        row["acts_on"] = {"middle": [round(c, 1) for c in p["middle"]], "radius_mm": round(p["radius_mm"], 1), "area_mm2": round(p["area_mm2"])}
+        row["print_up"] = {k: [round(c, 3) for c in u["up"]] if u["declared"] else "not declared, Z assumed" for k, u in x["print_up"].items()}
+        corner = x["mesh"].get("sharp_corner")
+        row["sharp_corner"] = "not tested, use --full" if corner is None else corner
+        row["contact_settled"] = x["contact_settled"]
+    return row
+
+
+def brief(r, declared=()):
     """The checks for a reader without the file: every load and snap with its own result, and what was not tested and why."""
     rows, loads, snaps, gone = [], [], [], []
     for c in r["checks"]:
@@ -88,10 +101,12 @@ def brief(r):
         rows.append({k: x for k, x in {**{k: c[k] for k in ("name", "status", "value", "limit_value", "unit")}, "reason": d.get("reason"), "why": c["limitations"] if c["name"].endswith(".error") else c["method"] if c["status"] == "unknown" else None}.items() if x is not None})
         gone += [f"{c['name']}: {x if isinstance(x, str) else ', '.join(str(y) for y in x.values())}" for x in d.get("not_tested", [])]
         if c["name"] == "strength.load":
-            loads = [{k: x[k] for k in ("load", "status", "why", "note", "part", "factor_low_mid_high", "kind", "bend_mm", "at") if k in x} for x in d.get("loads", [])]
+            loads = [told(x) for x in d.get("loads", [])]
         if c["name"] == "strength.snap":
             snaps = [{**{k: x[k] for k in ("a", "b", "piece", "note") if k in x}, **{w: [round(x[w][q], 1) if q in x[w] else None for q in ("low", "nominal", "high")] for w in ("push_in", "pull_out") if w in x}} for x in d.get("snaps", [])]
-    return {"checks": rows, "loads": loads, "snap_force_n_low_mid_high": snaps, "not_tested": gone}
+    ran = any(c["name"].startswith("strength") for c in r["checks"])
+    lost = [k for k in declared if k not in {x["id"] for x in loads}] if ran else []
+    return {"checks": rows, "loads": loads, "loads_without_a_result": lost, "snap_force_n_low_mid_high": snaps, "not_tested": gone}
 
 
 if __name__ == "__main__":

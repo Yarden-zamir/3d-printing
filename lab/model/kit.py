@@ -58,8 +58,8 @@ class Assembly:
         infill=None,
         keep_pose=False,
     ):
-        """`print_up`: direction that points up on the plate, in assembly coordinates. `infill`: 0 to 1 for the test bench.
-        `keep_pose`: the planner must not turn the part. `context`: a real device, with its weight. `scenery`: only for pictures."""
+        """`print_up`: direction that points up on the plate, in assembly coordinates. It decides the strength across the layers.
+        `keep_pose`: the planner must not turn the part, so Z is up on the plate. `infill`: 0 to 1 for the test bench. `context`: a real device, with its weight. `scenery`: only for pictures."""
         if (
             key in self.parts
             or not re.fullmatch("[a-z][a-z0-9_-]{0,50}", key)
@@ -80,6 +80,9 @@ class Assembly:
             extra["infill"] = float(infill)
         if keep_pose:
             extra["keep_pose"] = True
+            up = extra.setdefault("print_up", [0.0, 0.0, 1.0])
+            if up[2] < 0.999 * math.hypot(*up):
+                raise ValueError("keep_pose prints the part as it stands, so print_up is Z")
         if scenery:
             extra["scenery"] = True
         self.parts[key] = (
@@ -137,10 +140,12 @@ class Assembly:
             )
         )
 
-    def mate(self, a, b, gap=0, *, clearance=None, insert=None, travel=None):
+    def mate(self, a, b, gap=0, *, clearance=None, insert=None, travel=None, may_turn=False):
         """`gap` per side as drawn, negative for a press. `clearance`: (least, most) that a real print may have.
-        `insert`: direction in which `a` comes out, `travel`: how far, in mm."""
+        `insert`: direction in which `a` comes out, `travel`: how far, in mm. `may_turn`: a pressed part may turn in its seat."""
         self._pair(a, b)
+        if any({m["a"], m["b"]} == {a, b} for m in self.mates):
+            raise ValueError(f"One mate for each pair of parts: {a}, {b}")
         if not math.isfinite(gap):
             raise ValueError("Non-finite intended gap")
         row = dict(a=a, b=b, gap_mm=gap, allowed_overlap_mm=max(0, -gap))
@@ -153,14 +158,17 @@ class Assembly:
             row["insert"] = vector(insert)
         if travel is not None:
             row["travel_mm"] = float(travel)
+        if may_turn:
+            row["may_turn"] = True
         self.mates.append(row)
 
     def load(self, part, at, force, why, *, id=None, radius=None):
         if part not in self.parts or not why:
             raise ValueError("Load requires a known part and its purpose")
-        row = dict(part=part, at=vector(at), force_n=vector(force), why=why)
-        if id is not None:
-            row["id"] = str(id)
+        key = str(id) if id is not None else f"load-{len(self.loads) + 1}"
+        if any(x["id"] == key for x in self.loads):
+            raise ValueError(f"Repeated load id: {key}")
+        row = dict(id=key, part=part, at=vector(at), force_n=vector(force), why=why)
         if radius is not None:
             row["radius"] = float(radius)
         self.loads.append(row)
@@ -177,7 +185,25 @@ class Assembly:
             row["rest"] = True
         self.supports.append(row)
 
+    def _plate(self):
+        """Parts of one print-in-place joint lie on the plate together, so they share one direction."""
+        links = [(j["parent"], j["child"]) for j in self.joints if j["print_in_place"]]
+        for _ in links:
+            for a, b in (*links, *(q[::-1] for q in links)):
+                have, other = self.parts[a][1].get("print_up"), self.parts[b][1]
+                if have and "print_up" not in other:
+                    other["print_up"] = have
+        for a, b in links:
+            u, w = (self.parts[k][1].get("print_up") for k in (a, b))
+            if u and math.dist([x / math.hypot(*u) for x in u], [x / math.hypot(*w) for x in w]) > 0.02:
+                raise ValueError(f"{a} and {b} are printed as one piece, but their print_up differs")
+
     def description(self):
+        known = {x["id"] for x in self.loads}
+        lost = [s["load"] for s in self.supports if s.get("load") not in (None, *known)]
+        if lost:
+            raise ValueError(f"A support names a load that does not exist: {lost[0]}")
+        self._plate()
         return dict(
             units="mm",
             parts=[p for _, p in self.parts.values()],
