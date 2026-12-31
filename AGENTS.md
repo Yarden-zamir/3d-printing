@@ -8,6 +8,18 @@ Keep the user's 1080p print recording on the printer's USB drive enabled. The us
 
 Run the raised Pixel 9a cases as separate jobs. Confirm the plate was cleared before the next case. A request for preparation, research or a slice alone does not authorize printing.
 
+## Save what you learn
+
+When Yarden corrects you or decides something, or a step fails in a way that can come back, write the rule down in the same turn, in the file where the next agent meets it:
+
+- a fact about a print, spool or part: the store (`node lab/cli.mjs`)
+- a way to design, plan or print: `.agents/skills/print` or `model-for-print`
+- the public site: `.agents/skills/archive-print` and `docs/archive.md`
+- what holds for the whole project, such as what may be public: this file
+- something a program can check: code or a test, and no prose
+
+Remove or correct the rule it replaces, in every file that repeats it. Agent memory is private to one machine, so it is never the only place. Tell Yarden in one line what you saved and where.
+
 ## Workshop and archive
 
-Treat a site request as an idea for review. Never turn it into an automatic queue entry or printer command. Keep original media and model files in private storage. The facts of a print are public by themselves, through the field list in `lab/web/public.mjs`. Photos and drawings of our own prints are public by default, after a look for private things such as people, location data, papers or screens. Yarden decided this on 31 December 2026. Words, films, recordings and models are public only after Yarden chooses them. Hide a gift or another private print before the sync runs. The public site has no control of the printer. See `docs/one-site.md`. Keep source licenses, print outcomes and fit checks separate.
+Treat a site request as an idea for review. Never turn it into an automatic queue entry or printer command. Keep original media and model files in private storage. The facts of a print are public by themselves, through the field list in `lab/web/public.mjs`. Photos and drawings of our own prints are public by default, after a look for private things such as people, location data, papers or screens. Yarden decided this on 31 December 2026. Every design we printed gets a 3D view, also one by another maker, with the designer and the license beside it. Yarden decided this on 1 January 2027. The original files of another maker are never offered for download. Words, films and recordings are public only after Yarden chooses them. Hide a gift or another private print before the sync runs. The public site has no control of the printer. See `docs/one-site.md`. Keep source licenses, print outcomes and fit checks separate.

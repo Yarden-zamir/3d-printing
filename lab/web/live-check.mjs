@@ -2,6 +2,7 @@
 // What only the live site can prove, in this order. Run it after a release, with `watch` stopped:
 //   node lab/web/live-check.mjs            all steps
 //   node lab/web/live-check.mjs 3 4        only these
+//   node lab/web/live-check.mjs 6 --wait 90   minutes to wait for the phone in step 6
 //   node lab/web/live-check.mjs cleanup    remove made-up data that a crash left behind
 // It writes made-up rows and one made-up print named "check-…", and removes them at the end, also after a failure.
 import { spawnSync } from 'node:child_process';
@@ -15,6 +16,8 @@ import { liveOf } from './live.mjs';
 import { tagOf } from './public.mjs';
 import { archive, kitshn, lock, passed, preview, settings, sync } from './sync.mjs';
 
+// Letters only: the privacy filter takes a mix of letters and digits for a serial number and renames the row.
+export const letters = n => [...String(n)].map(d => 'abcdefghij'[d]).join('');
 const ALL = ['prints', 'pictures', 'desk', 'previews', 'orders'];
 const must = (ok, text) => { if (!ok) throw Error(text); };
 const every = async (site, c, limit = 10) => { const rows = []; let cursor = null; do { const p = await site.list(c, { limit, ...(cursor && { cursor }) }); rows.push(...p.rows); cursor = p.cursor; } while (cursor); return rows; };
@@ -90,7 +93,7 @@ export async function check(c, wanted = Object.keys(STEPS)) {
 }
 
 async function main() {
-  const { values: v, positionals } = parseArgs({ allowPositionals: true, options: { preview: { type: 'string' } } }), wanted = positionals.length ? positionals : Object.keys(STEPS);
+  const { values: v, positionals } = parseArgs({ allowPositionals: true, options: { wait: { type: 'string' }, preview: { type: 'string' } } }), wanted = positionals.length ? positionals : Object.keys(STEPS);
   if (wanted.some(n => n !== 'cleanup' && !Object.hasOwn(STEPS, n))) throw Error('Name steps 1 to 8, or cleanup.');
   if (v.preview && !process.env.LAB_HOME) throw Error('A preview needs its own LAB_HOME with a copy of the store.');
   const home = HOME(), set = settings(home); if (!v.preview && (!set.card || !set.owner)) throw Error('Run setup with --card and --owner first.');
@@ -98,7 +101,7 @@ async function main() {
   try {
     const site = v.preview ? preview(v.preview) : kitshn(set.card), make = async () => sync({ store, site, owner: set.owner, ...archive(), live: await liveOf(store), log: s => console.log(`   ${s}`) });
     const c = {
-      site, store, owner: set.owner, stamp: Date.now().toString(36), origin: v.preview ?? 'https://prints.yarden-zamir.com', comments: 'https://print-comments.yarden-zamir.com', get: (url, o) => fetch(url, { ...o, signal: AbortSignal.timeout(20e3) }), say: s => console.log(s), waitMs: 10 * 60e3, stepMs: 5e3,
+      site, store, owner: set.owner, stamp: letters(Date.now()), origin: v.preview ?? 'https://prints.yarden-zamir.com', comments: 'https://print-comments.yarden-zamir.com', get: (url, o) => fetch(url, { ...o, signal: AbortSignal.timeout(20e3) }), say: s => console.log(s), waitMs: Number(v.wait ?? 10) * 60e3, stepMs: 5e3,
       prints: JSON.parse(readFileSync(join(resolve(import.meta.dirname, '../..'), 'data/prints.json'), 'utf8')),
       pass: async () => { const r = await (await make()).pass(); if (!v.preview) passed(store, set.card, r); must(!r.blocked, `${r.blocked} public rows are not in this store. Look at it first.`); }, withdraw: async () => (await make()).withdraw(),
       access: async () => { const r = spawnSync('kitshn', ['access', set.card], { encoding: 'utf8' }); must(r.status === 0, `kitshn access failed: ${(r.stderr || '').trim().split('\n')[0]}`); return r.stdout; },

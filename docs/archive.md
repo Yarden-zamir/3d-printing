@@ -20,15 +20,26 @@ For a design printed directly from another maker, add a credit to `data/sources.
 
 Set `photo` on the model to a still from one of its print records to lead with a photo on the card. The card shows the 3D model once a visitor picks a filament or turns it. Original colors brings the photo back. Prefer our own photo of the print. Use the designer’s listing photo when we have none.
 
-For published geometry, orient the mesh with X right, Y up and Z toward the viewer, and store it as `private/published/<id>.stl`. Record its SHA-256 in `data/published-geometry.json`. A design whose geometry is unavailable can go without a model entry. Its card then opens the print record. Set `device` on the source for the object filter.
+For published geometry, orient the mesh with X right, Y up and Z toward the viewer, and store it as `private/published/<id>.stl`. Record its SHA-256 in `data/published-geometry.json`. Until the geometry is here, a design can go without a model entry. Its card then opens the print record. Set `device` on the source for the object filter.
 
 Use Bambu Studio → Print History to check the result of each plate. Record its local start date, elapsed time between the displayed times and Studio’s filament estimate. Exclude account and job identifiers. A canceled plate counts as a failed attempt for each unfinished model. Leave out the duration and weight when Print History was not checked. All entries match the history visible on 27 December 2026, which shows the Flexi Pangolin with a rounded duration only. One finished job is missing here: a black Drax figurine of 23 December, because its designer and listing are not confirmed. MakerWorld may ask for a bot check. Do not work around it. Search engines often show the designer and license of a listing. The first three have original illustrations in `art/`. Label illustrations in the caption, use the media ID `illustration` or `illustration-<view>` and list them last. Start each caption with “Drawing” or “Illustration”. A gallery can consist entirely of drawings. A drawing never leads a record that has a photo. When we have no photo of our print, the designer’s listing photo can lead. Set `by` to the designer and say in the caption that it is not our print. State its license position in `NOTICE.md`. Keep private Studio screenshots off the site.
 
 New jobs follow [the runbook for new prints](new-prints.md), which does all of this with one tool.
 
-## 3D views of our own designs
+## 3D views of printed designs
 
-A design made of several parts needs one mesh in the pose people should see first. Add it to `tools/own-models.py` with the parts we printed and leave out hardware and the things it holds. Run the tool with the folders that hold the assembled parts. It writes `private/published/<id>.stl` and prints the digest and size for `data/published-geometry.json` and `data/published-models.json`. Then follow [Interactive previews](views.md#regenerate-after-a-geometry-change). The viewer shows one color at a time, so say in the description when the print has more. Visitors can extract this display geometry, so use it only for a design that Yarden chose to show.
+Every printed design gets a 3D view, our own and those of other makers. A visitor can extract this simplified geometry. Yarden knows this and decided on 1 January 2027 to show other makers’ designs too, with their license.
+
+**Our own design.** Add it to `tools/own-models.py` with the parts we printed, in the pose people should see first. Leave out hardware and the things it holds. The tool writes `private/published/<id>.stl` and prints the digest and size.
+
+**Another maker’s design.**
+
+1. Get the model from its own listing, through Yarden’s account in Bambu Studio or the browser. MakerWorld answers automated reads with 403; do not work around it. Name the file, its source and size and ask Yarden once before the download. Never take a copy from another site.
+2. Keep the original private. Publish only the simplified view.
+3. Show the designer, the exact license name and the link to the listing on the card and the model page. State the license position in `NOTICE.md`. Never write that we have permission when we do not.
+4. If the maker objects, remove the model entry and its files and make a release at once. The print record stays.
+
+Record digest and size in `data/published-geometry.json` and `data/published-models.json`, then follow [Interactive previews](views.md#regenerate-after-a-geometry-change). A tilted pose shows flat things better: the stand and Poppy lean 38° toward the viewer. A design printed in several colors opens in those colors. A drawing never covers the 3D view; a photo of our print does.
 
 ## Add the timelapse of a print
 
