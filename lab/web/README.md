@@ -29,11 +29,26 @@ It reads the store. It writes three things: marks (favourite, verdict, comment, 
 | Checks | rows of `checks`; places from `detail.at` + `detail.part`, or `detail.places [{part, at}]`, in assembly coordinates | reports `print-verify/1` and `print-overlay/1` on the version |
 | Ways to print | the newest report with `plans` on the version | `lab/plan`; every field may be missing |
 | Toolpath risks | reports `virtual-carl/1` and `virtual-carl-overlay/1` on the slice, with the `sha` of exactly that file | `lab/twin` |
+| Advice, track record | rows of `predictions` for exactly these bytes; an attached `virtual-carl/1` report is shown, but its time never proves that it came first | `foresight.mjs`. Advice stands beside its false alarms and decides nothing |
+| Failure tests | the newest report `print-benchmark/1` on `printer/carl` | see below |
 | Library | `designs.meta.library = {"kind":"joint\|snap\|hole\|surface","use":"…"}` | A part is "proven" only with a passed check that has `detail.physical: true` |
 | Evaluations | `designs.meta.evaluation = {"id","title","object","order","brief","stages":[{"label","request"}]}`, one design per object | `versions.provenance.entry = {"contestant","stage":0,"run":1,"numbers":{"seconds","cost_usd","builds",…},"missing"}`, one version per entry, an edit with its parent |
 | Sizes | `versions.provenance.parameters = {"entry":"model.py","items":[{"name","label","value","min","max","step","unit","why"}]}` | see below |
 
 While a round is blind the server itself leaves out contestant, engine, label, method, part names and ids. The numbers stay visible.
+
+## Failure tests
+
+`#benchmark` shows any number of methods and prints from one report. `methods.<id> = {title, kind, limits, summary, evidence, commit}`, `cases[] = {job, slice, title, file_sha, outcome, truth, results}`, `not_proven`, and `notes[] = {about: <method id>, text}`. A note stands beside each hit of its method, in the words of the report.
+
+- `outcome`: `failed` and `finished` are counted. Anything else, such as `incident`, is shown and not counted.
+- `results.<method>`: `null` is "not tested". Without a true or false `alarm` it is "no yes or no"; a score is never read as an alarm. `layers: [from, to]`, `p` with `range`, and `basis: {failed, prints}` for the count behind a chance. Unknown fields are listed by name.
+- `truth.first_seen_layer` is the damage, `truth.layer` only an incident.
+- `kind` in free words: "before the print", "blind", "known" or "retrospective", "baseline". Other words are shown as they are. `results.<method>.test` may differ for one print; each kind keeps its own count.
+
+## After a fault
+
+No text of the app may suggest a resume. `caution.mjs` removes such sentences from the printer's official texts and puts what to look at first in front.
 
 ## Sizes
 

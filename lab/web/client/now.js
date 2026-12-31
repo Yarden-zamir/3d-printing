@@ -20,7 +20,7 @@ export async function open(main, _, { live }) {
         <div>
           <p class="kicker"><span class="dot"></span>${s.printer ?? 'Carl'} · ${s.simulated ? 'simulated' : s.link === 'live' ? 'live' : s.link === 'never' ? 'no report' : `last heard ${ago(s.age_s)}`}</p>
           <h1>${title}</h1>${text ? html`<p class="lead">${text}</p>` : ''}${s.reason && !s.gone ? html`<p class="reason">${s.reason}</p>` : ''}
-          ${(s.problems ?? []).map(p => html`<div class="trouble ${p.severity}" role="alert">${icon('warn', 22)}<div><b>${p.message}</b>${p.action ? html`<p><strong>What to do:</strong> ${p.action}</p>` : html`<p>No advice is recorded for this problem.</p>`}<small>${[p.code, when(p.at)].filter(Boolean).join(' · ')}</small></div></div>`)}
+          ${(s.problems ?? []).map(p => html`<div class="trouble ${p.severity}" role="alert">${icon('warn', 22)}<div><b>${p.message}</b>${p.look ? html`<p><strong>${p.look.split(': ')[0]}:</strong> ${p.look.split(': ').slice(1).join(': ')}</p>` : ''}${p.action ? html`<p>${p.action}</p>` : ''}<small>${[p.code, when(p.at)].filter(Boolean).join(' · ')}</small></div></div>`)}
         </div>
         ${s.link !== 'never' && (running || s.state === 'finished') ? html`<div class="${old ? 'past' : ''}">
           ${old ? html`<p class="past-note">Last heard ${when(s.at)}</p>` : ''}

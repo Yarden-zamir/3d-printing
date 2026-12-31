@@ -1,4 +1,5 @@
 import { $, $$, api, badge, file, fill, grams, html, icon, link, mark, picture, swatch, time, toast, value, when } from './ui.js';
+import { ofJob } from './foresight.js';
 
 const filaments = list => (list?.length ? list.map(f => html`<span class="fil">${swatch(f.hex)}${f.material ?? 'unknown'}${f.grams != null ? html` <small>${grams(f.grams)}</small>` : ''}</span>`) : value(null, null, { unknown: 'unknown' }));
 const plan = j => j.slice_facts?.seconds ?? j.estimated_s;
@@ -72,6 +73,7 @@ export async function one(main, [id]) {
     <section class="block two"><div><h2>What was printed</h2>${j.version_facts ? html`<div class="card"><p class="sub">Model version</p><h3>${j.version_facts.label} ${badge(j.version_facts.status)}</h3><p class="mono">${j.version}</p><p class="acts"><a class="btn" href="${link('bench', j.version)}">${icon('cube')} Open in 3D</a><a class="link" href="${link('design', j.version_facts.design)}">All versions</a></p></div>` : html`<p class="unknown">The model version was not recorded.</p>`}
       ${s ? html`<div class="card"><p class="sub">Sliced file</p><h3>${s.label}</h3><p class="mono">sha256 ${s.file.slice(0, 16)}…</p><p class="sub">${[s.settings.slicer && `Bambu Studio ${s.settings.slicer}`, s.settings.layer_height && `${s.settings.layer_height} mm layers`, s.settings.wall_loops && `${s.settings.wall_loops} walls`, s.settings.sparse_infill_density && `${s.settings.sparse_infill_density} ${s.settings.sparse_infill_pattern ?? 'infill'}`, s.settings.curr_bed_type].filter(Boolean).join(' · ')}</p><p class="acts"><a class="btn" href="${link('paths', s.id)}">See the toolpath</a>${s.files.filter(f => f.role === 'gcode').map(f => html`<a class="link" href="${file(f, '&download')}">Download the file</a>`)}</p></div>` : html`<p class="unknown">The sliced file was not recorded.</p>`}</div>
     <div><h2>What happened</h2>${events.length ? html`<ol class="line">${events.map(e => html`<li class="${e.severity}"><time>${when(e.at)}</time><div><b>${{ start: 'Start', finish: 'End', pause: 'Pause', resume: 'Resume', defect: 'Defect', fit: 'Fit check', filament: 'Filament' }[e.kind] ?? e.kind}</b><p>${e.message}</p><small>${e.code ? `${e.code} · ` : ''}${e.source ? `Source: ${e.source}` : 'source unknown'}</small></div></li>`)}</ol>` : html`<p class="unknown">No event was recorded.</p>`}</div></section>
+    ${ofJob(j.foresight)}
     <section class="block" id="pub"></section></div>`);
   const showCap = f => fill($('#cap'), f ? html`${ROLE[f.role]}${f.caption ? ` · ${f.caption}` : ''}` : '');
   showCap(media[0]);

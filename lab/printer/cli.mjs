@@ -17,14 +17,14 @@ const help = {
   live: ['watch [--once] [--frames seconds] [--budget-mb 512]', 'snapshot [--job id]',
     'storage list', 'storage get --path <listed path> [--job id]'],
   connection: '--host <private IPv4> --code-file <private JSON path> [--pin <SHA256>]',
-  control: ['pause', 'stop --words "owner quote"', 'approve resume|ams --job id --words "owner quote" (offline)',
-    'resume --job id --approval id', 'light on|off', 'speed 1..4 --job id', 'ams retry --job id --approval id',
-    'send --slice id --approval id --map A1,A2'],
-  safeguards: 'Control also requires --pin, and --confirm-ready except for stop and pause. Never retries. Optional --route studio.',
+  control: ['pause', 'stop --words "owner quote"', 'approve resume --job id --words "owner quote" (offline)',
+    'resume --job id --approval id', 'light on|off', 'speed 1..4 --job id',
+    'send --slice id --approval id --map A1,A2', 'release-start --claim id --words "owner quote" (status read, no resend)'],
+  safeguards: 'Live control requires --pin, and --confirm-ready except for stop, pause and release-start. Never retries. AMS retry is panel-only.',
 };
 const output = obj => console.log(JSON.stringify(obj));
 async function main() {
-  const flags = ['host','code-file','pin','job','slice','layer','shift-mm','symptom','path','frames','budget-mb','route','map','approval','words'];
+  const flags = ['host','code-file','pin','job','slice','layer','shift-mm','symptom','path','frames','budget-mb','route','map','approval','words','claim'];
   const { positionals: [verb, arg, ...extra], values } = parseArgs({
     allowPositionals: true, options: Object.fromEntries([...flags.map(k => [k, { type: 'string' }]),
       ...['once','confirm-ready','help'].map(k => [k, { type: 'boolean' }])]),
@@ -52,7 +52,7 @@ async function main() {
       }
       case 'snapshot': return await (await import('./media.mjs')).snapshot(store, opts);
       case 'storage': return await (await import('./media.mjs')).storage(store, arg, opts);
-      case 'pause': case 'stop': case 'resume': case 'light': case 'speed': case 'ams': case 'send': case 'start':
+      case 'pause': case 'stop': case 'resume': case 'light': case 'speed': case 'ams': case 'send': case 'start': case 'release-start':
         return await control(store, verb, opts);
       default: throw Error('Unknown operation. Use --help.');
     }

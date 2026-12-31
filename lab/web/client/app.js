@@ -7,15 +7,16 @@ import * as evals from './evals.js';
 import * as plans from './plans.js';
 import * as library from './library.js';
 import * as carl from './carl.js';
+import * as benchmark from './foresight.js';
 
 const lazy = name => ({ open: async (...a) => (await import('./bench/index.js'))[name](...a) });
 const PAGES = {
   now: now, prints: { open: prints.list }, job: { open: prints.one }, compare: { open: prints.compare },
-  designs: { open: designs.list }, design: { open: designs.one }, evaluations: { open: evals.list }, evaluation: { open: evals.one }, public: { open: pub.open }, plans, library, carl,
+  designs: { open: designs.list }, design: { open: designs.one }, evaluations: { open: evals.list }, evaluation: { open: evals.one }, public: { open: pub.open }, plans, library, carl, benchmark,
   bench: lazy('bench'), paths: lazy('paths'),
 };
 const NAV = [['now', 'Now'], ['carl', 'Carl'], ['prints', 'Prints'], ['designs', 'Designs'], ['library', 'Library'], ['evaluations', 'Evaluations'], ['public', 'Public']];
-const UNDER = { job: 'prints', compare: 'prints', design: 'designs', bench: 'designs', paths: 'designs', plans: 'designs', evaluation: 'evaluations' };
+const UNDER = { job: 'prints', compare: 'prints', design: 'designs', bench: 'designs', paths: 'designs', plans: 'designs', evaluation: 'evaluations', benchmark: 'carl' };
 let current = null, turn = 0;
 export const live = { state: null, listeners: new Set() };
 

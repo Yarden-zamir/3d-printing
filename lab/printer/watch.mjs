@@ -71,7 +71,7 @@ export async function watch(store, opts, { connect = session, capture, output = 
         await delay(retrySeconds * 1000, null, { signal: opts.signal }).catch(() => {});
       }
     }
-    disconnected(store, new Date().toISOString(), 'Recorder stopped');
+    disconnected(store, undefined, 'Recorder stopped');
     return { stopped: true };
   } finally { await camera.drain(); }
 }

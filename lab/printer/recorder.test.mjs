@@ -93,6 +93,22 @@ test('first terminal observation 25 hours after disconnect is an upper bound, no
   assert.match(job.provenance.ended_at, /upper bound/);
 });
 
+test('equal layer count and no filename cannot tie anonymous prints together across a gap', t => {
+  for (const before of ['0','42']) for (const after of ['RUNNING','FINISH']) {
+    const s = fresh(t);
+    record(s, frame({ ...baseline, gcode_state: 'RUNNING', subtask_id: before, subtask_name: 'Stand',
+      total_layer_num: 100, layer_num: 64 }), instant(0));
+    const original = status(s).job;
+    disconnected(s, instant(1));
+    record(s, frame({ gcode_state: after, subtask_id: '0', subtask_name: 'Benchy',
+      total_layer_num: 100, layer_num: 80 }), instant(20));
+    record(s, frame({ gcode_state: 'FINISH' }), instant(25));
+    assert.equal(s.job(original).status, 'unknown');
+    assert.equal(s.job(original).ended_at, null);
+    assert.equal(s.job(original).title, 'Stand');
+  }
+});
+
 test('a re-slice under the same name with the same layer count is only a candidate', t => {
   const s = fresh(t);
   const bytes = Buffer.from('example');
