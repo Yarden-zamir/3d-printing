@@ -1,0 +1,1 @@
+Revise that last version. Change tray holes to Ø5.4. Widen case by 15 in X, carrying the pockets and lid clips outward with the ends; keep wall thickness, latch dimensions, pad and peg centers unchanged. Preserve everything else. Report any fit problem and export all parts again.

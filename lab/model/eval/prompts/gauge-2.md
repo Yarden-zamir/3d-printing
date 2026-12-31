@@ -1,0 +1,1 @@
+Revise that last version. Increase BOTH pivot bores to Ø7.6. Extend only the lower arm tip by 15. Keep grip, keeper and screw path unchanged. Preserve everything else. Report any fit problem and export all parts again.

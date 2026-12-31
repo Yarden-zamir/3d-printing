@@ -1,0 +1,1 @@
+Revise that last version. Change socket to Ø9.4 preserving its depth and solid margins. Make both cheeks rounder: project another 2–4 mm towards −Y in the cheek band. May now reach y=−22. Keep eyes and ears, if present, unchanged. Preserve everything else. Report any fit problem and export all parts again.

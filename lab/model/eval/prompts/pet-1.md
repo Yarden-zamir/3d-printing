@@ -1,0 +1,1 @@
+Modify this design, keeping every other feature and part unchanged. Increase perch peg to Ø9. Do not change the head. This is an intentional one-sided prototype. Report any fit problem; do not fix it or nudge parts apart. Export all parts again.

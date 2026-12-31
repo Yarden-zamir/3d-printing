@@ -1,0 +1,1 @@
+Modify this design, keeping every other feature and part unchanged. Enlarge only the two west dowels to Ø6. Do not change the deck. This is an intentional one-sided prototype. Report any fit problem; do not fix it or nudge parts apart. Export all parts again.

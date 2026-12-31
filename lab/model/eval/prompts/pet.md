@@ -1,0 +1,3 @@
+Articulated tabletop mascot. Make a cute, original organic creature with expressive eyes, prominent soft-looking cheeks, distinctive silhouette and flowing contours. Face towards −Y. One material for each solid, no floating details.
+- head: rigid, width ≥28, height ≥22, within x=±21 y=±18 z=3..39. Cheeks should bulge forward on both sides in the band 6≤|x|≤13, z=10..17. Flat bottom around origin with centered Ø8.4 blind socket opening underneath, depth 6. Keep ≥2 mm solid around and above socket. No other through holes.
+- perch: rigid Ø22 flat disk z=0..3 with integral Ø8 peg up to z=8.7. Head swivels ±60° about +Z, then lifts off.

@@ -1,0 +1,1 @@
+Revise that last version. Change only the west pair of holes to Ø6.4. Widen deck by 15 in X symmetrically without moving piers, dowels, holes or pad. Preserve everything else. Report any fit problem and export all parts again.
