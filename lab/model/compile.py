@@ -7,9 +7,11 @@ import sys
 from pathlib import Path
 
 from kit import emit
+from changes import compare
 
 if __name__ == "__main__":
     dest = Path(sys.argv[1])
+    previous = json.load(sys.stdin)
     source = runpy.run_path(str(dest / "model.py"))
     items = source.get("PARAMETERS", [])
     model = source["build"](**{i["name"]: i["value"] for i in items})
@@ -24,5 +26,10 @@ if __name__ == "__main__":
         )
         for name in ("rebuild.py", "kit.py", "parts.py"):
             shutil.copyfile(Path(__file__).with_name(name), dest / name)
-    emit(model, dest)
+    assembly = emit(model, dest)
+    if previous is not None:
+        report = compare(previous, assembly["parts"], dest)
+        (dest / "part-changes.json").write_text(
+            json.dumps(report, allow_nan=False, indent=2), encoding="utf8"
+        )
     (dest / "engine.txt").write_text(model.engine, encoding="utf8")

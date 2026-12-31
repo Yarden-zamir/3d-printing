@@ -12,8 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from views import picture
 
 
-def blind(files, root):
-    rng = random.Random(5317)
+def blind(files, root, *, seed=5317, prefix="P"):
+    rng = random.Random(seed)
     keys = sorted(files)
     rng.shuffle(keys)
     folder = root / "cards"
@@ -21,7 +21,7 @@ def blind(files, root):
     mapping = {}
     for i, key in enumerate(keys):
         m = trimesh.load_mesh(files[key], process=False)
-        code = f"P{i + 1:02}"
+        code = f"{prefix}{i + 1:02}"
         sheet = Image.new("RGB", (720, 392), "white")
         for j, view in enumerate(["front", "angle"]):
             sheet.paste(picture([(m, "#9DAAC2")], view, 360), (j * 360, 32))

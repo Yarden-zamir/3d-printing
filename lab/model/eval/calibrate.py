@@ -1,5 +1,6 @@
 """Regression checks for the spring solver. These compare calculations, not real parts."""
 
+import json
 import shapely as sh
 from flex import E, measure, response
 from fixtures import box, rod
@@ -28,6 +29,7 @@ def run():
         parts, d = controls("gauge", 0, cad)
         m = {k: solid(v) for k, v in parts.items()}
         result = score("gauge", 0, parts, d)
+        json.dumps(result, allow_nan=False)
         assert result["checks"]["flex"] and result["flex_at_260"]
         compare("arch" if cad else "leaf", m["arm"], m["base"], m["spring"])
     # Ring on keyed stem. Increase wall at unchanged travel to overpower the hand.
