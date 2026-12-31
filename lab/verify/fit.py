@@ -14,6 +14,25 @@ PRESS = 0.35  # mm. The largest squeeze that our printed snaps used so far is 0.
 MOVES = ("revolute", "prismatic", "ball")
 
 
+def press_depth(X, p):
+    """How far points lie inside X, square to its faces. Beside a sharp inner edge the distance to that edge is longer than
+    the press on either face: 0.1 mm on both sides of a dovetail reads as 0.28 mm at its tip."""
+    d = X.field.depth(p)
+    k = np.flatnonzero(d > 0.01)
+    if not len(k):
+        return d
+    q, f = X.field.closest(p[k])
+    way = (p[k] - q) / np.maximum(np.linalg.norm(p[k] - q, axis=1), 1e-9)[:, None]
+    edge = np.flatnonzero(np.abs((way * X.mesh.face_normals[f]).sum(1)) < 0.99)
+    if len(edge):
+        k, q, best = k[edge], q[edge], np.zeros(len(edge))
+        for j in np.random.default_rng(0).normal(0, 1, (24, 3)):  # the faces that meet at this edge
+            _, f = X.field.closest(q + 0.02 * j / np.linalg.norm(j))
+            best = np.maximum(best, np.abs(((p[k] - q) * X.mesh.face_normals[f]).sum(1)))
+        d[k] = np.minimum(d[k], best)
+    return d
+
+
 def shared(A, B):
     """What two parts have in common: volume, greatest depth, its place, and points on its skin with their depth.
     It comes from the solids alone, so no choice of contact faces can hide it."""
@@ -24,7 +43,7 @@ def shared(A, B):
     m = both.to_mesh()
     m = trimesh.Trimesh(m.vert_properties[:, :3], m.tri_verts, process=False)
     p = np.vstack([m.vertices, m.triangles_center, trimesh.sample.sample_surface(m, 4000, seed=1)[0]])
-    d = np.maximum(A.field.depth(p), B.field.depth(p))  # each point lies on the skin of one part and inside the other
+    d = np.maximum(press_depth(A, p), press_depth(B, p))  # each point lies on the skin of one part and inside the other
     i = int(d.argmax())
     return vol, float(d[i]), p[i], p, d
 

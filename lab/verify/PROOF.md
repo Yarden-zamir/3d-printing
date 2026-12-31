@@ -14,6 +14,7 @@ Each check first had to catch a part that was broken on purpose, and had to leav
 | Plate with a hole | published stress concentration | | within 8% |
 | Large stretch of rubber | exact neo-Hookean answer | | 1% |
 | Snap arm | beam formula | | within 30% |
+| Three pulls on one joint, one factorisation for all | the full equations, solved per pull | factors equal to 0.4%, contact force to 0.02% | under 1% |
 | Shelf of the keyboard stand, 4 loads | `stiff.py`, separate voxel program | bend 0.075, 0.767, 0.085, 0.017 mm against 0.083, 0.768, 0.134, 0.020 | 0 to 37% |
 
 ## Error against printed plastic
@@ -21,8 +22,10 @@ Each check first had to catch a part that was broken on purpose, and had to leav
 | Print test | Measured | Bench | Verdict |
 | --- | --- | --- | --- |
 | Bending stiffness at 15% infill, PETG and PLA bars 84 × 10 × 4 mm (Stanciu 2025) | 858 and 1269 MPa | 1350 to 1739, 1968 to 2535 MPa | 🔴 1.6 to 2 times too stiff. The paper does not give its walls, so this covers thin and thick skins |
-| Push 16 ABS snap hooks in (Manan and Zahid 2025) | 3.2 to 32 N | 0.5 to 1.1 times measured | 12 of 16 inside the stated range. One undercut of 1.0 mm was fitted, because the paper does not give it |
-| Pull the same 16 hooks out | 1.7 to 41 N | 0.5 to 2.6 times measured | Only good to rank designs |
+| Push 16 ABS snap hooks in (Manan and Zahid 2025) | 3.2 to 32 N | 0.5 to 1.1 times measured | 12 of 16 inside the stated range, hooks 3, 4, 7 and 8 are not. One undercut of 1.0 mm was fitted, because the paper does not give it |
+| Pull the same 16 hooks out | 1.7 to 41 N | 0.5 to 2.8 times measured | Only good to rank designs |
+
+Replay the hooks with [trial/hooks.py](trial/hooks.py). It holds the size and both measured forces of all 16. They were ABS and thin arms, so they say little about a TPU press.
 
 So read a bend in millimetres as "up to twice this" for thin parts with little infill. No published test of our exact filaments was found, and nothing here was measured on Carl.
 
@@ -42,6 +45,24 @@ So read a bend in millimetres as "up to twice this" for thin parts with little i
 | Mesh too coarse | volume error is reported | yes |
 | Thin neck in a bar | `strength.drop` ranks it first | plain bar is second |
 | Pad of PETG on TPU, pulled up | lifts off, unless a bond is asked for | yes |
+
+### Faults that got past the first version
+
+An independent review and a first real design found these. The first version called them good, or broke. `tests/test_review_fit.py` and `tests/test_review_strength.py` repeat them. On the first version, commit `12645e9`, 55 of these 70 tests fail. The other 15 are mostly the good cases that must stay clean. Some of the 55 fail because the result has a new field, not because of the fault itself.
+
+| Fault | Now caught by | Nearest other case |
+| --- | --- | --- |
+| Two bars that cross, a part inside another | `fit.overlap`, from the common solid | bars that pass each other |
+| Declared gap far too wide, or parts of a mate that do not meet | `fit.variation` | a gap inside its range |
+| Stop at 72 mm along a slide, small stop at a large radius | `motion.range` | the same without the stop |
+| Load or support beside the part, unknown part, load on the held place | `unknown` with the reason and the nearest place | the same load on the part |
+| Inches, repeated part id, zero axis, missing limits | `input`, `motion.range` | a clear assembly |
+| Thin fin at any angle, parts that touch only on an edge | `mesh.wall`, `mesh.gap` | thicker fin, one-layer label lying flat |
+| Slanted pull that is worse than a straight one | `strength.load` tries three directions per joint | |
+| Two plugs of one part counted as one push | each piece goes in alone | |
+| Ribs that press on purpose, called too tight | `strength.snap` judges force and strain | the same ribs in PETG, where no one declared a press, still fail |
+| Ceiling of a groove, 78 mm long, that hangs in the air | `mesh.roof` | groove with a sloped roof |
+| Part that hangs on a desk edge | `rest` supports in `motion.tip` | |
 
 ## Tools, tried on our own parts
 

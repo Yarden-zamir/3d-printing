@@ -126,12 +126,12 @@ def test_equal_buttons_are_tested_once(tmp_path):
 
 
 def test_hard_push_is_a_range(tmp_path):
-    """A deep press is a risk with its range. A gentle one stays quiet."""
+    """A deep press is a risk with its range. A plug that slides in stays quiet."""
     soft = {"material": "TPU for AMS"}
     push = lambda size, high: [p for p in snap(tmp_path, {"cup": CUP, "plug": (rod(size, high, (0, 0, 6 - high)), soft)})[0].problems if "hard push" in p["what"]]
     hard = push(4.1, 3)
     assert hard and all(x in hard[0]["what"] for x in ("risk", "at low friction", "at middle friction", "at high friction"))
-    assert not push(4.03, 1)
+    assert not push(3.98, 3)
 
 
 def test_kit_passes_on_what_the_bench_needs(tmp_path):

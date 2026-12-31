@@ -5,11 +5,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-import common
+import common  # noqa: F401  first: it limits the threads
+import manifold3d as md
 import numpy as np
 import pytest
 import trimesh
-from parts import box, mesh, rod, run, status, version
+from parts import box, rod, run, status, version
 
 HERE = Path(__file__).resolve().parents[1]
 
@@ -257,3 +258,14 @@ def test_fast_depth_is_the_exact_depth(tmp_path):
     plain = np.zeros(300)
     np.maximum.at(plain, row, f.depth(p))
     assert np.allclose(f.deepest(p, row, 300), plain, atol=1e-6)
+
+
+@pytest.mark.parametrize("grow, want", [(0.1, "pass"), (0.3, "fail")])
+def test_press_in_a_dovetail_is_measured_on_its_faces(tmp_path, grow, want):
+    """0.1 mm on both faces of a sharp corner is a press of 0.1 mm, although the corner itself lies deeper."""
+    tail = lambda g: md.Manifold.extrude(md.CrossSection([np.array([[-4 - g * 2.414, -g], [4 + g * 2.414, -g], [1, 3 + g], [-1, 3 + g]], float)]), 20)
+    block = box(20, 12, 20, (0, 2, 0)) - tail(0.0)
+    v = version(tmp_path, {"block": block, "tail": tail(grow) ^ box(30, 6, 18, (0, 0, 1))}, mates=[{"a": "tail", "b": "block", "allowed_overlap_mm": 0.12}])
+    c = status(run("fit", v), "fit.overlap")
+    deep = c["detail"]["pairs"][0]["overlap_depth_mm"]
+    assert c["status"] == want and abs(deep - grow) < 0.03, deep

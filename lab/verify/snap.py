@@ -360,7 +360,7 @@ def snap(a, b, d, length, h, hold_a=None, hold_b=None, steps=40, sides=None, way
         A, B = sides or (Side(a, h, hold_a or far(a, b), touch(a, b, 0, 1), most), Side(b, h, hold_b or far(b, a), touch(b, a, 1, -1), most))
     except Apart:
         return nothing
-    push = [float(ride(A, B, e, s, mus[1], c[0], back=True)[0].max()) for e, c in zip(ways, course)] if len(ways) > 1 else [0]
+    push = [float(ride(A, B, e, s[::2], mus[1], c[0], back=True)[0].max()) for e, c in zip(ways, course)] if len(ways) > 1 else [0]
     i = int(np.argmin(push))
     d, (points, deep) = ways[i], course[i]
     es = [m.material.e_xy for m in (a, b) if m.material and not m.material.rigid]
