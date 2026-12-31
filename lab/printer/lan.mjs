@@ -29,6 +29,13 @@ export function fingerprint(socket, pin) {
   return id;
 }
 
+// A delta which happens to contain gcode_state is not a safe control snapshot.
+export function fullStatus(p) {
+  return (p?.msg == null || p.msg === 0) && typeof p?.gcode_state === 'string' && Array.isArray(p.hms) &&
+    p.hms.every(h => Number.isInteger(h?.attr) && Number.isInteger(h?.code)) &&
+    Number.isInteger(p.print_error) && (typeof p.fun === 'string' || Number.isInteger(p.flag3));
+}
+
 // MQTT 3.1.1, clean session, no command queue, QoS 0. Only the read-only watcher reconnects.
 // The packet codec handles fragmentation, variable lengths and coalesced frames.
 export async function session(opts, use, dial = connect) {
@@ -37,8 +44,9 @@ export async function session(opts, use, dial = connect) {
   const topic = 'device/' + serial;
   const socket = dial({ ...tlsOptions, host: opts.host, port: 8883 });
   const decoder = parser();
+  const opened = Date.now();
   const done = Promise.withResolvers();
-  let finished = false, started = false, id, report, last = Date.now(), waiting;
+  let finished = false, started = false, id, report, last = Date.now(), waiting, snapshot, snapshotAt;
   const close = err => {
     if (finished) return;
     finished = true;
@@ -50,11 +58,17 @@ export async function session(opts, use, dial = connect) {
     socket.write(generate(packet));
   };
   const publish = request => write({ cmd: 'publish', qos: 0, topic: topic + '/request', payload: JSON.stringify(request) });
+  const pushAll = () => publish({ pushing: { sequence_id: '0', command: 'pushall', version: 1, push_target: 1 } });
   const channel = {
     get report() { return report; },
+    get snapshot() { return snapshot; },
+    get snapshotAge() { return Date.now() - snapshotAt; },
+    async refresh() {
+      pushAll();
+      await channel.waitFor((_, delta) => fullStatus(delta));
+    },
     get fingerprint() { return id; },
-    get age() { return Date.now() - last; },
-    publish,
+    publish, pushAll,
     closed: done.promise,
     waitFor(predicate, timeout = 30000, sequence = null) {
       if (finished || waiting) throw Error('Status stream is not available.');
@@ -65,8 +79,8 @@ export async function session(opts, use, dial = connect) {
   };
   const abort = () => close();
   const ping = setInterval(() => {
-    if (Date.now() - last > (started ? 90000 : 20000)) close(Error('No usable status from Carl.'));
-    else if (started) write({ cmd: 'pingreq' });
+    if (Date.now() - (started ? last : opened) >= (started ? 90000 : 20000)) close(Error('No usable status from Carl.'));
+    else if (started && !socket.destroyed && !finished) write({ cmd: 'pingreq' });
   }, 10000);
   opts.signal?.addEventListener('abort', abort);
   socket.on('error', () => close(Error('Printer TLS connection failed.')));
@@ -89,12 +103,12 @@ export async function session(opts, use, dial = connect) {
       write({ cmd: 'subscribe', messageId: 1, subscriptions: [{ topic: topic + '/report', qos: 0 }] });
     } else if (packet.cmd === 'suback') {
       if (packet.granted[0] !== 0) return close(Error('MQTT subscription refused.'));
-      publish({ pushing: { sequence_id: '0', command: 'pushall', version: 1, push_target: 1 } });
+      pushAll();
     } else if (packet.cmd === 'publish' && !packet.retain && packet.topic === topic + '/report') {
       let frame;
       try {
-        const raw = packet.payload.toString().replaceAll(accessCode, '[private]').replaceAll(serial, '[private]');
-        frame = JSON.parse(raw);
+        frame = JSON.parse(packet.payload.toString(), (_, v) => typeof v === 'string'
+          ? v.replaceAll(accessCode, '[private]').replaceAll(serial, '[private]') : v);
       } catch { return; }
       const p = frame?.print;
       if (p?.command !== 'push_status') {
@@ -106,9 +120,14 @@ export async function session(opts, use, dial = connect) {
       }
       last = Date.now();
       report = mergeReport(report, p);
+      if (fullStatus(p)) {
+        snapshot = mergeReport({}, p);
+        if (opts.requireFull) report = snapshot;
+        snapshotAt = last;
+      }
       try {
         opts.onReport?.({ print: p });
-        if (!started && report.gcode_state && (p.msg === 0 || report.fun || report.flag3 != null || p.ams)) {
+        if (!started && report.gcode_state && (opts.requireFull ? fullStatus(p) : p.msg === 0 || report.fun || report.flag3 != null || p.ams)) {
           started = true;
           Promise.resolve().then(() => use(channel)).then(done.resolve, done.reject);
         }

@@ -86,7 +86,8 @@ function temperatureSamples(log, nearby) {
 function picture({ id, name, meta }) {
   const annotations = [meta.caption, meta.annotation, meta.annotations, meta.note].flat()
     .map(a => typeof a === 'string' ? a : a?.text).filter(a => typeof a === 'string' && a.trim());
-  return { id, name, layer: layerOf(meta.layer), annotations };
+  return { id, name, layer: layerOf(meta.layer), annotations,
+    ...(meta.receivedAt && { receivedAt: meta.receivedAt, observedAt: meta.observedAt ?? null, age: meta.age ?? null }) };
 }
 
 function rank({ layer, shiftMm, shiftLayer, symptom, evidence }, requested) {

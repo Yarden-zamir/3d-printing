@@ -14,7 +14,7 @@ test('two same-title jobs, deltas, gap during a pause, restart and a complete re
   assert.equal(jobs.length, 2);
   assert.equal(jobs[0].title, jobs[1].title);
   assert.deepEqual([jobs[0].actual_s, jobs[0].paused_s, jobs[1].paused_s], [10, 0, null]);
-  assert.equal(jobs[1].meta.observedPausedSeconds, 40);
+  assert.equal(jobs[1].meta.observedPausedSeconds, 28); // 20–23 plus 35–60; never the gap.
   assert.equal(jobs[1].actual_s, null);
   const { events } = store.job(jobs[1].id);
   const of = kind => events.filter(e => e.kind === kind);

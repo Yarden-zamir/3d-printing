@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Readable, Writable } from 'node:stream';
 import { readZip, readSliceFile } from '../slice-file.mjs';
 import { credentials, fingerprint, session, tlsOptions } from './lan.mjs';
-import { stateOf, compare } from './report.mjs';
+import { stateOf, compare, mergeReport } from './report.mjs';
 import { atomic, record, status } from './recorder.mjs';
 
 const nextId = () => String(randomInt(10000, 2_147_483_647));
@@ -30,11 +30,24 @@ async function upload(opts, file, bytes) {
   finally { ftp.close(); }
 }
 
+function unsigned(r) {
+  // An empty fun and zero flag3 are *not* evidence of Developer Mode.
+  return stateOf(r).signaturesRequired === false && !(Number(r.flag3) & 0x10) &&
+    (Boolean(r.fun && /^[0-9a-f]+$/i.test(r.fun) && /[1-9a-f]/i.test(r.fun)) || Boolean(Number(r.flag3) & 0x10000));
+}
+
+function fresh(channel) {
+  requireThat(channel.snapshot && channel.snapshotAge < 30000 &&
+    channel.snapshot.gcode_state === channel.report.gcode_state &&
+    channel.snapshot.subtask_id === channel.report.subtask_id, 'Need a fresh, complete report for this operation.');
+}
+
 function readyToStart(channel) {
+  fresh(channel);
   const state = stateOf(channel.report);
-  requireThat(channel.age < 30000 && state.signaturesRequired === false, blocked);
+  requireThat(unsigned(channel.report) && unsigned(channel.snapshot), blocked);
   requireThat(['IDLE', 'FINISH'].includes(state.state) && !state.codes.length, 'Require fresh idle/finished status with no reported problems.');
-  requireThat(state.camera.usbPresent && !state.camera.usbAbnormal, 'This transfer route requires healthy USB storage.');
+  requireThat(state.camera.usbPresent && state.camera.usbAbnormal === false, 'This transfer route requires healthy USB storage.');
   return state;
 }
 
@@ -79,15 +92,21 @@ async function start(store, opts, channel, log, transfer) {
   const state = readyToStart(channel);
   const { plate, bytes, dispatch } = sliceForStart(store, opts, state);
   const map = mapping(state, plate, opts.map);
-  atomic(store, () => {
+  const fence = atomic(store, () => {
     const go = store.consumeApproval(opts.approval ?? null, dispatch.sha);
     requireThat(go.slice === dispatch.slice, 'Approval belongs to a different slice.');
+    requireThat(!store.get("SELECT id FROM events WHERE kind IN ('dispatch','start') AND at>=? LIMIT 1", go.at),
+      'Another dispatch or print invalidated this plate confirmation.');
     log('dispatch', 'Go consumed before transfer; not proof of printing.', dispatch);
+    return store.get('SELECT max(id) AS id FROM events').id;
   });
   const sha = await transfer(opts, dispatch.file, bytes);
   requireThat(sha === dispatch.sha, 'USB readback does not match approved bytes. No start requested.');
   log('uploaded', 'USB readback matched the approved file.', dispatch);
+  await channel.refresh();
   const current = readyToStart(channel);
+  requireThat(!store.get("SELECT id FROM events WHERE kind IN ('start','dispatch','disconnect','reconnect') AND id>? LIMIT 1", fence),
+    'Intervening activity or gap invalidated plate clearance. No start requested.');
   requireThat(current.nozzleDiameter === state.nozzleDiameter &&
     mapping(current, plate, opts.map).join() === map.join(), 'Printer changed during transfer.');
   const { title, file, subtask } = dispatch;
@@ -101,14 +120,17 @@ async function start(store, opts, channel, log, transfer) {
   } });
   log('start-request', 'Requested Traditional timelapse. Awaiting active status.', dispatch);
   // Neither an upload, a command echo, a previous job's flag nor a queued PREPARE counts.
-  const observed = await channel.waitFor((r, delta) =>
-    String(r.subtask_id) === subtask && (r.subtask_name === title || r.gcode_file === file) &&
-    r.gcode_state === 'RUNNING' && (delta.ipcam?.timelapse ?? delta.timelapse ?? delta.xcam?.timelapse) != null,
-  180000, sequence_id);
-  requireThat(observed.camera.timelapse === true, 'Print started but timelapse not verified. Check Studio immediately. Do not resend.');
-  return { started: true, slice: dispatch.slice, timelapse: 'Traditional', camera: observed.camera,
-    recordingVerified: observed.camera.recording === true && observed.camera.resolution === '1080p' &&
-      observed.camera.usbPresent === true && observed.camera.usbAbnormal === false,
+  let camera, requested = false;
+  await channel.waitFor((r, delta) => {
+    if (String(r.subtask_id) !== subtask || (r.subtask_name !== title && r.gcode_file !== file) || r.gcode_state !== 'RUNNING') return false;
+    camera = stateOf(mergeReport({}, delta)).camera;
+    if (camera.timelapse === null && !requested) { requested = true; channel.pushAll(); }
+    return camera.timelapse !== null;
+  }, 180000, sequence_id);
+  requireThat(camera?.timelapse === true, 'Print started but timelapse not verified. Check Studio immediately. Do not resend.');
+  return { started: true, slice: dispatch.slice, timelapse: 'Traditional', camera,
+    recordingVerified: camera.recording === true && camera.resolution === '1080p' &&
+      camera.usbPresent === true && camera.usbAbnormal === false,
     savedFileVerified: false };
 }
 
@@ -134,11 +156,14 @@ function allowAction(store, opts, r, action) {
   if (['pause', 'stop', 'light'].includes(action)) return;
   const current = store.get("SELECT meta FROM printer_state WHERE id='carl'")?.meta;
   requireThat(current?.job && current.job === opts.job && r.subtask_id && String(r.subtask_id) !== '0' &&
-    String(current.report.subtask_id) === String(r.subtask_id), 'Require --job matching the active observed subtask.');
+    current.boundTask === String(r.subtask_id) && String(current.report.subtask_id) === current.boundTask,
+    'Require --job matching the active observed subtask.');
   if (action === 'speed') return requireThat(r.gcode_state === 'RUNNING', 'Speed change requires a running job.');
   requireThat(['PAUSE', 'PAUSED'].includes(r.gcode_state), 'Require a paused job.');
-  const damage = store.job(opts.job).events.some(e => ['damage', 'defect', 'collision'].includes(e.kind) ||
-    e.data?.damage || /\b(damag\w*|broken|collision|struck|crashed|missing supports?|collapsed|cover (?:off|loss))\b/i.test(e.message));
+  const job = store.job(opts.job);
+  const damage = job.meta.damage || job.events.some(e => ['damage', 'defect', 'collision'].includes(e.kind) ||
+    e.data?.damage || (e.kind === 'problem' && e.source !== 'printer') ||
+    /\b(damag\w*|broken|collision|struck|crashed|missing supports?|collapsed|cover (?:off|loss)|snapped|detached|dislodged)\b/i.test(e.message));
   requireThat(!damage, 'Possible physical damage recorded. Do not resume. Stop and inspect safely.');
   requireThat(!stateOf(r).codes.length || action === 'ams' && stateOf(r).codes.every(c => c.startsWith('07')),
     'Unresolved printer fault. Check the printer before further action.');
@@ -154,7 +179,9 @@ export async function control(store, action, opts, { connect = session, transfer
     requireThat(['pause', 'stop'].includes(action) || opts.confirmReady === true,
       'Require explicit authorization and --confirm-ready after checking physical readiness.');
     requireThat(!opts.route || ['lan', 'studio'].includes(opts.route), 'Choose lan or studio.');
-    const result = await connect({ ...opts, onReport: frame => record(store, frame) }, async channel => {
+    const requireFull = !['pause', 'stop'].includes(action);
+    const result = await connect({ ...opts, requireFull, onReport: frame => record(store, frame) }, async channel => {
+      if (requireFull) fresh(channel);
       if (['send', 'start'].includes(action)) return start(store, opts, channel, log, transfer);
       const r = channel.report;
       const packet = request(action, opts.value);
@@ -164,7 +191,7 @@ export async function control(store, action, opts, { connect = session, transfer
         const invoke = studio ?? (await import('./studio.mjs')).studio;
         await invoke(action, { job: r.subtask_id, title: r.subtask_name, printer: 'Carl', value: opts.value });
       } else {
-        requireThat(stateOf(r).signaturesRequired === false, blocked);
+        requireThat(unsigned(r) && (!requireFull || unsigned(channel.snapshot)), blocked);
         (packet.print ?? packet.system).sequence_id = sequence;
         channel.publish(packet);
       }

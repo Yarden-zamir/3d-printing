@@ -29,7 +29,7 @@ export function status(store, now = Date.now()) {
   const stale = !m.connected || ageSeconds == null || ageSeconds > 90;
   return { printer: 'Carl', provenance: source, observedAt: m.at ?? null, ageSeconds, stale,
     connected: !stale, job: m.job ?? null, pausedSince: m.pausedSince ?? null,
-    observedPauseSeconds: m.pausedSince ? seconds(m.pausedSince, m.at) : null,
+    observedPauseSeconds: m.pausedSince ? m.interval : null,
     ...stateOf(m.report) };
 }
 export const history = store => store.all('SELECT * FROM jobs ORDER BY julianday(coalesce(started_at, ended_at, created_at)) DESC');
@@ -94,7 +94,8 @@ export function record(store, frame, at = new Date().toISOString()) {
     }
     const running = Object.hasOwn(active, report.gcode_state);
     const ended = Object.hasOwn(terminal, report.gcode_state);
-    const switched = task(m.report) && task(p) && task(m.report) !== task(p);
+    // A temporary zero subtask ID must not transfer an old job's permission to its successor.
+    const switched = m.boundTask && task(p) && m.boundTask !== task(p);
     const restarted = lost && running && number(p.layer_num) != null && previous.layer > +p.layer_num + 1 &&
       number(p.mc_percent) != null && previous.percent > +p.mc_percent;
     if (job && (switched || restarted || report.gcode_state === 'IDLE')) {
@@ -108,6 +109,7 @@ export function record(store, frame, at = new Date().toISOString()) {
       m.gap = false;
       m.pausedSince = null;
       m.paused = 0;
+      m.boundTask = null;
       m.lastSample = null;
       const id = 'job-carl-' + digest(at + ':' + task(report));
       // Never claim that a mid-print first observation was the start.
@@ -128,15 +130,17 @@ export function record(store, frame, at = new Date().toISOString()) {
       emit('problem', (c.length === 16 ? 'HMS ' : 'Print error ') + c, context, 'error', c);
     for (const c of previous.codes) if (!opening && !s.codes.includes(c)) emit('cleared', 'Code no longer reported', context, 'info', c);
     if (job && (running || ended)) {
-      const next = ended ? terminal[s.state] : active[s.state];
+      m.boundTask ??= task(report);
+      const next = ended ? (s.codes.includes('0300400C') ? 'cancelled' : terminal[s.state]) : active[s.state];
+      if (m.pausedSince && !lost) m.interval += seconds(m.at, at);
       if (next === 'paused' && !m.pausedSince) {
         m.pausedSince = at;
+        m.interval = 0;
         emit('pause', 'Printer paused', context, 'warning');
       } else if (m.pausedSince && next !== 'paused') {
-        const duration = seconds(m.pausedSince, at);
-        m.paused += duration;
+        m.paused += m.interval;
         emit(ended ? 'pause-end' : 'resume', ended ? 'Job ended while paused' : 'Printer resumed',
-          { ...context, observedSeconds: duration, uncertain: m.gap || m.partial });
+          { ...context, observedSeconds: m.interval, uncertain: m.gap || m.partial });
         m.pausedSince = null;
       }
       if (s.layer != null && (opening || s.layer !== previous.layer)) emit('layer', 'Layer ' + s.layer, context);
@@ -161,14 +165,14 @@ export function record(store, frame, at = new Date().toISOString()) {
       store.put('jobs', { id: job.id, status: next, title: s.title ?? job.title,
         slice: slice?.id, version: slice?.version, estimated_s: slice?.seconds, filaments: slice?.filaments,
         layer: s.layer, layers: s.layers, percent: s.percent,
-        paused_s: m.gap || m.partial ? null : m.paused + (m.pausedSince ? seconds(m.pausedSince, at) : 0),
+        paused_s: m.gap || m.partial ? null : m.paused + (m.pausedSince ? m.interval : 0),
         ended_at: ended ? at : null, actual_s: ended && job.started_at && !m.gap ? seconds(job.started_at, at) : null,
-        meta: { ...job.meta, observedPausedSeconds: m.paused, lastReport: at, camera: s.camera, gap: m.gap, partial: m.partial },
+        meta: { ...job.meta, observedPausedSeconds: m.paused + (m.pausedSince ? m.interval : 0), lastReport: at, camera: s.camera, gap: m.gap, partial: m.partial },
         provenance });
       if (ended) job = null;
     }
     save(store, { ...m, connected: true, at, lastEdge: at, report, job: job?.id ?? null,
-      pausedSince: job ? m.pausedSince : null });
+      boundTask: job ? m.boundTask : null, pausedSince: job ? m.pausedSince : null });
     return events;
   });
 }
