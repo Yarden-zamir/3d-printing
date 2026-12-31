@@ -25,6 +25,7 @@ async function route() {
   current?.close?.(); current = null;
   document.body.className = `on-${page}`;
   fill($('nav'), NAV.map(([id, text]) => html`<a href="#${id}" ${(UNDER[page] ?? page) === id ? html`aria-current="page"` : ''}>${text}</a>`));
+  $('nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   fill(main, html`<div class="wrap"><p class="loading">Opening…</p></div>`);
   try {
     const opened = await PAGES[page].open(main, rest, { live, still: () => mine === turn });

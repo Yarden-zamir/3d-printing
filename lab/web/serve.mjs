@@ -14,6 +14,7 @@ import * as data from './data.mjs';
 import { evaluation, evaluations, pick } from './evals.mjs';
 import { PACK } from './mesh.mjs';
 import { PATHS } from './gcode.mjs';
+import { Refused, rebuild } from './rebuild.mjs';
 import * as reports from './reports.mjs';
 import { SCENES, fromPrinter, readLive, simulate } from './live.mjs';
 
@@ -94,6 +95,12 @@ export async function start({ port = 4860, simulated = null, home, hosts = (proc
     job: q => data.job(store, q.get('id')), design: q => data.design(store, q.get('id')), version: q => data.version(store, q.get('id')), slice: q => data.slice(store, q.get('id')),
   };
   const writes = {
+    // Only on this PC, because it runs a program here.
+    async rebuild({ version, values, note = null }, { local }) {
+      if (!local) throw new Refusal(403, 'A model is built only on the PC itself.');
+      if (note !== null && (typeof note !== 'string' || note.length > 4000)) throw new Refusal(400, 'The note is too long.');
+      try { return await rebuild(store, { version, values, note: note?.trim() || null }); } catch (e) { throw e instanceof Refused ? new Refusal(422, e.message) : e; }
+    },
     pick({ object, letter, stage, note = null, blind }) {
       if (note !== null && (typeof note !== 'string' || note.length > 4000)) throw new Refusal(400, 'The note is too long.');
       const done = typeof object === 'string' && pick(store, { object, letter, stage, note: note?.trim() || null, blind: blind === true });
@@ -142,7 +149,7 @@ export async function start({ port = 4860, simulated = null, home, hosts = (proc
         let body = '';
         for await (const c of req) { body += c; if (body.length > 100_000) throw new Refusal(413, 'Too large.'); }
         let input; try { input = JSON.parse(body); } catch { throw new Refusal(400, 'This is not JSON.'); }
-        return json(200, writes[rest[0]](input ?? {}));
+        return json(200, await writes[rest[0]](input ?? {}, { local }));
       }
       if (!['GET', 'HEAD'].includes(req.method)) throw new Refusal(405, 'Not allowed.');
       if (head === 'api' && rest[0] === 'stream') {

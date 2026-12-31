@@ -153,10 +153,9 @@ export class Stage {
   whole() { const b = new Box3(); for (const m of this.models) b.union(m.box); return b; }
   fit(direction, box = null) {
     const points = [];
-    if (!box && this.layout === 'grid') { box = new Box3(); for (const m of this.models) { const s = m.box.getSize(new Vector3()); box.union(new Box3(new Vector3(-s.x / 2, -s.y / 2, 0), new Vector3(s.x / 2, s.y / 2, s.z))); } }
-    else if (!box) { // the real outline from a sample of corners, so a slanted or thin model still fills the view
-      box = new Box3(); const list = [...this.parts()].filter(p => p.mesh && p.visible);
-      for (const p of list) { const a = p.mesh.geometry.attributes.position, step = Math.max(1, Math.floor((a.count * list.length) / 6000)); for (let i = 0; i < a.count; i += step) { const v = new Vector3().fromBufferAttribute(a, i).applyMatrix4(p.world); points.push(v); box.expandByPoint(v); } }
+    if (!box) { // the real outline from a sample of corners, so a slanted or thin model still fills the view
+      box = new Box3(); const list = [...this.parts()].filter(p => p.mesh && p.visible), aside = new Map(this.models.flatMap(m => m.parts.map(p => [p, m.scene.position])));
+      for (const p of list) { const a = p.mesh.geometry.attributes.position, step = Math.max(1, Math.floor((a.count * list.length) / 6000)); for (let i = 0; i < a.count; i += step) { const v = new Vector3().fromBufferAttribute(a, i).applyMatrix4(p.world).add(aside.get(p)); points.push(v); box.expandByPoint(v); } }
       if (box.isEmpty()) box = this.whole();
     }
     if (!points.length) for (let i = 0; i < 8; i++) points.push(new Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z));
@@ -168,7 +167,7 @@ export class Stage {
     let far = 1; const c = new Vector3();
     for (let round = 0; round < 5; round++) { // centre the outline on screen, then take the distance that holds it
       let [l, r, b, t] = [Infinity, -Infinity, Infinity, -Infinity]; far = 1;
-      for (const p of points) { c.copy(p).sub(ball.center); far = Math.max(far, c.dot(d) + Math.max(Math.abs(c.dot(right)) / (half * aspect), Math.abs(c.dot(over)) / half) * (tall ? 1.45 : 1.2)); }
+      for (const p of points) { c.copy(p).sub(ball.center); far = Math.max(far, c.dot(d) + Math.max(Math.abs(c.dot(right)) / (half * aspect), Math.abs(c.dot(over)) / half) * (cell ? 1.18 : tall ? 1.45 : 1.2)); }
       for (const p of points) { c.copy(p).sub(ball.center); const z = far - c.dot(d), x = c.dot(right) / z, y = c.dot(over) / z; l = Math.min(l, x); r = Math.max(r, x); b = Math.min(b, y); t = Math.max(t, y); }
       ball.center.addScaledVector(right, ((l + r) / 2) * far).addScaledVector(over, ((b + t) / 2) * far);
     }
@@ -211,11 +210,11 @@ export class Stage {
     this.events.drawn?.();
   }
   render() {
-    const r = this.renderer; r.setScissorTest(true);
+    const r = this.renderer; r.setScissorTest(false); r.clear(); r.setScissorTest(true);
     for (const v of this.views()) {
       const y = this.host.clientHeight - v.y - v.h;
       r.setViewport(v.x, y, v.w, v.h); r.setScissor(v.x, y, v.w, v.h); this.lens(v); r.clear();
-      v.models.forEach((m, i) => { m.floor.visible = i === 0 && !this.bare && this.camera.position.z > m.box.min.z + m.floor.position.z + m.scene.position.z; r.render(m.scene, this.camera); });
+      v.models.forEach((m, i) => { m.floor.visible = i === 0 && !this.bare && this.layout !== 'grid' && this.camera.position.z > m.box.min.z + m.floor.position.z + m.scene.position.z; r.render(m.scene, this.camera); });
       if (this.extra) r.render(this.extra, this.camera);
     }
     this.pins();

@@ -79,4 +79,10 @@ test('reports from other tools may be missing, damaged or about another file', a
   a.store.put('slices', { id: 'slice-tower', file: 'f'.repeat(64) }); assert.equal((await get('twin?slice=slice-tower')).prediction, null, 'the prediction belongs to other bytes');
   const l = await get('library'); assert.equal(l[0].best.proof, 'proven');
 });
+test('the printer module drives the page, and an old report turns stale', async t => {
+  const { record } = await import('../../printer/recorder.mjs'), { baseline, frame } = await import('../../printer/simulate.mjs'), a = await app(t), now = async () => JSON.parse((await raw(`${a.url}api/now`)).text).live; assert.equal((await now()).link, 'never');
+  const at = s => new Date(Date.now() - s * 1000).toISOString(); record(a.store, frame(baseline), at(30)); record(a.store, frame({ gcode_state: 'RUNNING', subtask_id: '42', subtask_name: 'Stand', layer_num: 7, total_layer_num: 267, mc_percent: 3, nozzle_temper: 244, nozzle_target_temper: 245, ams: { tray_now: '0' } }), at(5));
+  const l = await now(); assert.deepEqual([l.link, l.state, l.title, l.layer, l.layers, l.percent, l.temps.nozzle], ['live', 'printing', 'Stand', 7, 267, 3, [244, 245]]); assert.deepEqual([l.trays[0].slot, l.trays[0].remaining, l.trays[0].active, l.trays[1].remaining, l.trays[3].material], ['A1', 47, true, null, null]); assert.equal(l.units[0].humidity, 24); assert.equal(l.remaining_s, null);
+  a.store.db.prepare("UPDATE printer_state SET meta=json_set(meta,'$.at',?)").run(at(200)); assert.equal((await now()).link, 'stale');
+});
 test('the store of an older version opens', t => { const path = home(t), s = openStore(path); s.db.exec('DROP TABLE marks'); s.close(); const again = openStore(path); assert.deepEqual(again.marksOf('x'), {}); again.close(); });

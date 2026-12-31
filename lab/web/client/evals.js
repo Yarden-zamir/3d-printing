@@ -13,7 +13,7 @@ export async function list(main) {
 }
 
 export async function one(main, [id, object], { still }) {
-  let e = await api('evaluation', { id, ...(object ? { object } : {}) }), stage, closed = false, names = false;
+  let sizes, e = await api('evaluation', { id, ...(object ? { object } : {}) }), stage, closed = false, names = false;
   const small = matchMedia('(max-width: 760px)').matches, state = { step: e.stages.length - 1, shown: null, cut: false };
   const at = (c, step = state.step) => c.entries.find(x => x.stage === step), title = c => c.name ?? c.letter;
   const seen = () => e.contestants.filter(c => state.shown.has(c.letter));
@@ -66,7 +66,7 @@ export async function one(main, [id, object], { still }) {
     const { Stage, NoGraphics, Vector3 } = await import('./bench/index.js'); if (closed) return;
     try { stage = new Stage($('#stage'), { lost: gone => { $('#loading').hidden = !gone; if (gone) fill($('#loading'), html`<b>The graphics card dropped this picture.</b><span>It usually comes back by itself.</span>`); else stage.compile(); } }); }
     catch (x) { if (!(x instanceof NoGraphics)) throw x; $('#loading').classList.add('stop'); fill($('#loading'), html`<b>No 3D here</b><span>The table still works.</span>`); return; }
-    stage.start = new Vector3(-0.55, -0.72, 0.5); globalThis.labEval = { stage, state }; new ResizeObserver(tags).observe($('#stage')); await models(); globalThis.labEval.ready = true;
+    stage.start = new Vector3(-0.55, -0.72, 0.5); globalThis.labEval = { stage, state }; sizes = new ResizeObserver(tags); sizes.observe($('#stage')); await models(); globalThis.labEval.ready = true;
   })().catch(x => { if (!closed) toast(x.message); });
-  return { close: () => { closed = true; main.onclick = main.onchange = null; stage?.close(); delete globalThis.labEval; }, changed: async () => { if ($('.why', main)) return; e = await load(); if (still()) paint(); } };
+  return { close: () => { closed = true; sizes?.disconnect(); main.onclick = main.onchange = null; stage?.close(); delete globalThis.labEval; }, changed: async () => { if ($('.why', main)) return; e = await load(); if (still()) paint(); } };
 }

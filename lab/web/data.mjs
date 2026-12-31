@@ -56,7 +56,7 @@ export function version(store, id) {
   const row = store.get('SELECT * FROM versions WHERE id=?', id);
   return {
     ...versionRow(store, row), recorded, assembly: { ...v.assembly, parts, joints: (v.assembly.joints ?? []).filter(j => ids.has(j.parent) && ids.has(j.child)), lost_joints: (v.assembly.joints ?? []).filter(j => !ids.has(j.parent) || !ids.has(j.child)).map(j => j.id), mates: v.assembly.mates ?? [], loads: v.assembly.loads ?? [] },
-    comments: v.comments, files: v.files.map(slim), check_list: v.checks, slice_list: v.slices.map(s => ({ ...s, settings: undefined })), job_list: v.jobs.map(j => ({ id: j.id, title: j.title, status: j.status, started_at: j.started_at })),
+    parameters: v.provenance.parameters?.items ?? [], comments: v.comments, files: v.files.map(slim), check_list: v.checks, slice_list: v.slices.map(s => ({ ...s, settings: undefined })), job_list: v.jobs.map(j => ({ id: j.id, title: j.title, status: j.status, started_at: j.started_at })),
     siblings: store.all('SELECT id,label,status FROM versions WHERE design=? ORDER BY created_at,id', v.design), history: store.all('SELECT kind,value,note,by,at FROM marks WHERE subject=? ORDER BY id DESC LIMIT 50', id),
   };
 }
