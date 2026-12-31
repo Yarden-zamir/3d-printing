@@ -17,8 +17,13 @@ export function record(store) {
     if (p) rows.push({ job: j.id, title: j.title, predictor: p.predictor, alarm: p.alarm === 1, p: p.chance, failed: o.result === 'failed', result: o.result, before: early.length > 0, predicted_at: p.at, at: j.started_at });
   }
   const fair = rows.filter(r => r.before && r.p !== null), count = (alarm, failed) => fair.filter(r => r.alarm === alarm && r.failed === failed).length;
+  // Each version keeps its own count, so a new one never inherits the record of an old one.
+  const by_version = {};
+  for (const r of fair) { const j = store.get('SELECT * FROM jobs WHERE id=?', r.job), s = store.get('SELECT file FROM slices WHERE id=?', j.slice), last = {};
+    for (const p of store.all('SELECT * FROM predictions WHERE slice=? AND file=? ORDER BY id', j.slice, s.file)) if (Date.parse(p.at) < start(j)) last[p.predictor] = p;
+    for (const [v, p] of Object.entries(last)) { const c = by_version[v] ??= { prints: 0, hits: 0, false_alarms: 0, misses: 0 }; c.prints++; if (p.alarm && r.failed) c.hits++; else if (p.alarm) c.false_alarms++; else if (r.failed) c.misses++; } }
   return {
-    rows, fair: fair.length, failed: fair.filter(r => r.failed).length, expected: fair.reduce((n, r) => n + r.p, 0),
+    by_version, rows, fair: fair.length, failed: fair.filter(r => r.failed).length, expected: fair.reduce((n, r) => n + r.p, 0),
     table: { hits: count(true, true), false_alarms: count(true, false), misses: count(false, true), quiet_and_fine: count(false, false) },
     // Below ten prints a score says nothing, so it is not shown.
     brier: fair.length >= 10 ? fair.reduce((n, r) => n + (r.p - Number(r.failed)) ** 2, 0) / fair.length : null,

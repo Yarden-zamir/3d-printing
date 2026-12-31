@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { credentials, session } from './lan.mjs';
-import { record, disconnected, status } from './recorder.mjs';
+import { controlObserver, record, disconnected, status } from './recorder.mjs';
 
 // Serialize camera work without ever blocking MQTT. At most one pending periodic request.
 // Never delete evidence to free space. Count previous sessions against the same budget.
@@ -54,7 +54,7 @@ export async function watch(store, opts, { connect = session, capture, output = 
   try {
     while (!opts.signal?.aborted) {
       try {
-        const result = await connect({ ...opts, onReport: onReport(randomUUID()) }, channel => {
+        const result = await connect({ ...opts, onReport: onReport(opts.once ? controlObserver : randomUUID()) }, channel => {
           failures = 0;
           const observed = { ...status(store), fingerprint: channel.fingerprint, tlsPinned: Boolean(opts.pin) };
           if (opts.once) return observed;
@@ -71,7 +71,7 @@ export async function watch(store, opts, { connect = session, capture, output = 
         await delay(retrySeconds * 1000, null, { signal: opts.signal }).catch(() => {});
       }
     }
-    disconnected(store, new Date().toISOString(), 'Recorder stopped');
+    disconnected(store, undefined, 'Recorder stopped');
     return { stopped: true };
   } finally { await camera.drain(); }
 }

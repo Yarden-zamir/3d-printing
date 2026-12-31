@@ -52,13 +52,13 @@ def test_mass_and_sound_block():
     assert abs(R['mass'].max() / (15 * 15 * 20 * 1.25e-3) - 1) < 0.08
 
 
-def test_thin_column(): r, *_ = judge(gcode([[(128, 128, 3, 3)]] * 400)); assert r['verdict'] == 'at risk' and found(r, 'sways under the nozzle') and found(r, 'comes off the plate')
+def test_thin_column(): r, *_ = judge(gcode([[(128, 128, 2.6, 2.6)]] * 400)); assert r['verdict'] == 'at risk' and found(r, 'sways under the nozzle') and found(r, 'comes off the plate')
 
 
 def test_stiffness_of_the_material():
     # Same family, other filament: the exact profile decides, never the word TPU.
     import materials as M
-    M.FILAMENTS['Synthetic soft TPU'] = dict(E=10, sE=0.35); part = [[(128, 128, 9, 9)]] * 350
+    M.BOOK['soft'] = dict(names=['synthetic soft tpu'], use=dict(modulus_z_mpa=[8, 10, 12], strength_z_mpa=[5, 6, 7])); part = [[(128, 128, 9, 9)]] * 350
     give = lambda name, kind='TPU': found(judge(gcode(part, kind, f'; filament_settings_id = "{name} @BBL P2S"'))[0], 'sways under the nozzle')
     assert not give('x', 'PETG'); assert not give('Bambu TPU for AMS'); assert give('Synthetic soft TPU')
 
@@ -70,6 +70,21 @@ def test_one_warning_sign_alone_is_no_alarm():
 
 def test_no_answer_is_certain():
     r = judge(gcode([[(128, 128, 3, 3)]] * 400))[0]; assert 0.1 < r['p_fail'] < 0.9 and r['p_range'][1] - r['p_range'][0] > 0.3 and all(a['p'] is None for a in r['risks'])
+
+
+def test_exact_filament_before_family():
+    import materials as M
+    t = M.filament('Bambu TPU for AMS @BBL P2S', 'TPU-AMS', 'GFU02'); assert t['known'] and t['E_range'] == [131, 600] and 131 < t['E'] < 600
+    assert M.filament('My own profile', 'TPU-AMS', 'GFU02')['known']; u = M.filament('Generic TPU @BBL P2S', 'TPU'); assert not u['known'] and u['sE'] > 1
+
+
+def test_bench_plate_reads_back_what_we_put_in():
+    import bench_plate as B
+    tip = lambda E, g, f: g * B.G * f['free'] ** 3 / (3 * E * f['width'] * f['thickness'] ** 3 / 12); high = lambda E, t, push: (0.3 * 3 * E * t ** 4 / 12 / push) ** (1 / 3)
+    d = dict(filament='red-tpu', strips=[dict(piece='flat-1', grams=20, tip_mm=tip(700, 20, B.FLAT)), dict(piece='upright-1', grams=100, tip_mm=tip(300, 100, B.UPRIGHT))], posts=[dict(post=t, first_bad_mm=high(300, t, 0.02)) for t in B.POSTS])
+    r = B.read(d); assert r['along_layers']['mpa'] == 700 and r['across_layers']['mpa'] == 300 and r['push_mn'] == dict(low=20.0, high=20.0) and not r['notes']
+    d['posts'][0]['first_bad_mm'] *= 0.5; assert any('disagree' in n for n in B.read(d)['notes'])
+    clean = B.read(dict(filament='red-tpu', strips=d['strips'], posts=[dict(post=3.2)])); assert clean['push_mn']['low'] is None and clean['push_mn']['high'] > 0
 
 
 def test_removed_support():

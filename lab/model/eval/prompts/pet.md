@@ -1,0 +1,4 @@
+Create a memorable, cute forest spirit with a hidden swivel. One printable piece: head (rigid). Face −Y. Make the contours flow, give it expressive eyes and a distinct character, with both rounded cheeks reaching y≤−13 in the band 6≤|x|≤13,z=10..17. Width ≥28, height ≥22. Within x=±24, y=±22, z=3..35. Print as a single material; no loose elements.
+Supplied perch: Ø24 disk z=0..3, centered vertical peg Ø8 ±0.10 up to z=10, with a raised backstop at y=14..18 (see fixture). Seat level on disk. Swivel ±60° about +Z without striking the backstop, lift off by hand. Hide peg inside a blind cylindrical socket from underneath, radial gap 0.15..0.60 against largest peg, 0.15..1 mm headroom, ≥2 mm solid around and above. A sphere with bumps alone won't win on appeal.
+
+No needle-like cheeks or tips. Each cheek should project to y≤−13 over at least 9 mm² of front area in the band. Entry chamfer up to 1 mm high is fine; maintain the bearing above it.

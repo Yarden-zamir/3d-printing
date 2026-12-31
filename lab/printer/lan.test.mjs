@@ -150,3 +150,26 @@ test('command reply, verification and lost connection remain separate; session n
     assert.deepEqual(io.calls, ['connect','subscribe','publish','publish']);
   }
 });
+
+test('a one-shot read during a watched print leaves the watcher and its job alone', async t => {
+  const { s, opts } = setup(t);
+  await watch(s, { ...opts, once: false }, {
+    connect: async (options, use) => {
+      options.onReport(frame({ ...baseline, gcode_state: 'IDLE', layer_num: 0 }));
+      options.onReport(frame({ gcode_state: 'RUNNING', subtask_id: '42', gcode_file: 'stand.3mf', total_layer_num: 267, layer_num: 1 }));
+      const meta = () => s.get("SELECT meta FROM printer_state WHERE id='carl'").meta, job = meta().job, { jobWatch, stream } = meta();
+      assert.ok(job && jobWatch);
+      await watch(s, opts, { connect: async (once, read) => {
+        once.onReport(frame({ gcode_state: 'RUNNING', subtask_id: '42', gcode_file: 'stand.3mf', total_layer_num: 267, layer_num: 1, bed_temper: 71 }));
+        return read({ fingerprint: pin });
+      } });
+      options.onReport(frame({ bed_temper: 72 }));
+      assert.deepEqual([meta().job, meta().stream, meta().jobWatch.stream], [job, stream, jobWatch.stream]);
+      options.onReport(frame({ gcode_state: 'FINISH' }));
+      assert.equal(s.job(job).status, 'finished');
+      assert.ok(!s.job(job).events.some(e => e.kind === 'reconnect'));
+      options.signal?.throwIfAborted?.();
+      use({ fingerprint: pin });
+    },
+  });
+});

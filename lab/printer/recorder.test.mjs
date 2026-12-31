@@ -93,6 +93,22 @@ test('first terminal observation 25 hours after disconnect is an upper bound, no
   assert.match(job.provenance.ended_at, /upper bound/);
 });
 
+test('equal layer count and no filename cannot tie anonymous prints together across a gap', t => {
+  for (const before of ['0','42']) for (const after of ['RUNNING','FINISH']) {
+    const s = fresh(t);
+    record(s, frame({ ...baseline, gcode_state: 'RUNNING', subtask_id: before, subtask_name: 'Stand',
+      total_layer_num: 100, layer_num: 64 }), instant(0));
+    const original = status(s).job;
+    disconnected(s, instant(1));
+    record(s, frame({ gcode_state: after, subtask_id: '0', subtask_name: 'Benchy',
+      total_layer_num: 100, layer_num: 80 }), instant(20));
+    record(s, frame({ gcode_state: 'FINISH' }), instant(25));
+    assert.equal(s.job(original).status, 'unknown');
+    assert.equal(s.job(original).ended_at, null);
+    assert.equal(s.job(original).title, 'Stand');
+  }
+});
+
 test('a re-slice under the same name with the same layer count is only a candidate', t => {
   const s = fresh(t);
   const bytes = Buffer.from('example');
@@ -185,4 +201,29 @@ test('official-format HMS and print codes stay distinct; unknown is not an inven
   assert.match(lookup('0c00-c004', list).fix, /Stop if unsafe/);
   assert.equal(lookup('ABCDABCD', list).cause, null);
   assert.throws(() => lookup('XYZ', list), /hex/);
+});
+
+test('after a gap, reports without an identity keep the job open but can never finish it', t => {
+  const begin = () => {
+    const s = fresh(t);
+    record(s, frame(baseline), instant(0), 'first');
+    record(s, frame({ gcode_state: 'RUNNING', subtask_id: '42', gcode_file: 'stand.3mf', total_layer_num: 267, layer_num: 1 }), instant(1), 'first');
+    record(s, frame({ bed_temper: 70 }), instant(2), 'second');
+    return { s, id: status(s).job };
+  };
+  for (const [next, expected, sameJob] of [
+    [[{ layer_num: 2 }, { gcode_state: 'FINISH', subtask_id: '42' }], 'finished', true],
+    [[{ gcode_file: 'stand.3mf' }, { gcode_state: 'FINISH' }], 'finished', true],
+    [[{ layer_num: 2 }, { gcode_state: 'FINISH' }], 'unknown', true],
+    [[{ layer_num: 2 }, { subtask_id: '43', layer_num: 3 }], 'unknown', false],
+    [[{ gcode_state: 'IDLE' }], 'unknown', true],
+  ]) {
+    const { s, id } = begin();
+    assert.ok(id);
+    assert.equal(s.job(id).status, 'printing');
+    next.forEach((p, i) => record(s, frame(p), instant(3 + i), 'second'));
+    assert.equal(s.job(id).status, expected, JSON.stringify(next));
+    assert.equal(s.job(id).ended_at, null);
+    if (!sameJob) assert.notEqual(status(s).job, id);
+  }
 });

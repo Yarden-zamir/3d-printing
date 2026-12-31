@@ -27,7 +27,7 @@ function peer(initial = unsigned) {
         opts.onReport(frame(data));
       };
       receive(initial);
-      if (initial.gcode_state === 'IDLE') opts.watchReport?.();
+      opts.watchReport?.();
       if (io.delta) receive(io.delta);
       io.receive = receive;
       return callback({
@@ -66,7 +66,7 @@ function peer(initial = unsigned) {
   return io;
 }
 
-function approved(store, { timelapse = 0, clear = true, watching = true } = {}) {
+function approved(store, { timelapse = 0, clear = true, watching = true, ready = unsigned } = {}) {
   const file = zip(store, [
     ['Metadata/plate_1.gcode','; total layer number: 12\n; CHANGE_LAYER\nG1 X1'],
     ['Metadata/slice_info.config', '<plate><metadata key="index" value="1"/><filament id="1" tray_info_idx="GFG99" type="PETG" used_g="20"/></plate>'],
@@ -75,11 +75,185 @@ function approved(store, { timelapse = 0, clear = true, watching = true } = {}) 
   const { sha } = store.keep(file);
   const slice = 'slice-' + sha.slice(0, 12);
   store.put('slices', { id: slice, file: sha, label: 'fixture', settings: { plate: 1 } });
-  const watchReport = watching ? at => record(store, frame(unsigned), at, 'watch-fixture', pin) : undefined;
+  const watchReport = watching ? at => record(store, frame(ready), at, 'watch-fixture', pin) : undefined;
   watchReport?.(new Date(Date.now() - 1));
   const approval = store.approve(slice, { words: 'test', plateClear: clear }).id;
   return { slice, approval, pin, map: 'A1', confirmReady: true, watchReport };
 }
+
+const pausedTask = { ...active, gcode_state: 'PAUSE' };
+const observe = (s, p, at) => record(s, frame(p), at, 'watch-fixture', pin);
+function observedPause(s) {
+  observe(s, unsigned, Date.now() - 2);
+  observe(s, { ...active, layer_num: 1 }, Date.now() - 1);
+  observe(s, pausedTask);
+  return { job: status(s).job, pin, confirmReady: true, watchReport: () => observe(s, { bed_temper: 26 }) };
+}
+const permit = (s, job) => approveContinuation(s, { job, action: 'resume', words: 'resume now' }).approval;
+
+test('first contact paused, two hours offline and a restarted watcher all forbid resume', t => {
+  for (const mode of ['partial','offline','restart']) {
+    const s = fresh(t);
+    if (mode !== 'partial') {
+      const base = Date.now() - (mode === 'offline' ? 7200000 : 1000);
+      observe(s, unsigned, base);
+      observe(s, { ...active, layer_num: 1 }, base + 1);
+      if (mode === 'offline') disconnected(s, new Date(base + 2).toISOString());
+    }
+    record(s, frame(pausedTask), undefined, 'second-watcher', pin);
+    assert.throws(() => permit(s, status(s).job), /coverage|gap|watch|partial/i, mode);
+  }
+});
+
+test('a first active report already paused on layer one is not proof of the start', t => {
+  const s = fresh(t);
+  observe(s, unsigned, Date.now() - 1000);
+  observe(s, { ...pausedTask, layer_num: 1 });
+  assert.throws(() => permit(s, status(s).job), /coverage|watch|partial/i);
+});
+
+test('a live control connection does not itself break continuous watch or grant it to another peer', async t => {
+  const s = fresh(t), opts = observedPause(s), io = peer(pausedTask);
+  opts.approval = permit(s, opts.job);
+  await assert.rejects(control(s, 'resume', { ...opts, pin: 'cd'.repeat(32) }, io), /pin|watch/);
+  await control(s, 'resume', opts, io);
+  assert.equal(s.job(opts.job).meta.gap, false);
+  assert.equal(io.sent.length, 1);
+});
+
+test('clock corrected back ten minutes: future is stale, then record the second pause and cleared cover fault', async t => {
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const s = fresh(t), opts = observedPause(s), io = peer(pausedTask);
+  opts.approval = permit(s, opts.job);
+  t.mock.timers.setTime(now - 600000);
+  assert.ok(status(s).stale);
+  assert.throws(() => permit(s, opts.job), /fresh/);
+  observe(s, active);
+  observe(s, { ...pausedTask, print_error: 0x0300800B });
+  observe(s, { print_error: 0 });
+  assert.equal(status(s).observedAt, new Date().toISOString());
+  const { events, meta } = s.job(opts.job);
+  assert.ok(meta.gap);
+  assert.equal(events.filter(e => e.kind === 'pause').length, 2);
+  for (const kind of ['reconnect','problem','cleared']) assert.ok(events.some(e => e.kind === kind), kind);
+  await assert.rejects(control(s, 'resume', opts, io), /pause|fault|gap/);
+  assert.equal(io.sent.length, 0);
+});
+
+test('unknown-source observation on job or jobless after pause or approval vetoes resume', async t => {
+  for (const withJob of [true, false]) for (const approved of [true, false]) {
+    const s = fresh(t), opts = observedPause(s), io = peer(pausedTask);
+    if (approved) opts.approval = permit(s, opts.job);
+    s.event({ job: withJob ? opts.job : null, kind: 'observation', message: 'Part knocked loose', source: 'agent' });
+    if (approved) await assert.rejects(control(s, 'resume', opts, io), /damage|report/i);
+    else assert.throws(() => permit(s, opts.job), /damage|report/i);
+    assert.equal(io.sent.length, 0);
+  }
+});
+
+test('jobless note inserted after approval is unsafe even when backdated', async t => {
+  const s = fresh(t), opts = observedPause(s), io = peer(pausedTask);
+  opts.approval = permit(s, opts.job);
+  s.event({ kind: 'observation', at: instant(0), source: 'camera', message: 'Something moved' });
+  await assert.rejects(control(s, 'resume', opts, io), /damage|report/i);
+  assert.equal(io.sent.length, 0);
+});
+
+test('disconnect or restart between permission and command invalidates a fully watched pause', async t => {
+  const s = fresh(t), opts = observedPause(s), io = peer(pausedTask);
+  opts.approval = permit(s, opts.job);
+  disconnected(s);
+  opts.watchReport = () => record(s, frame(pausedTask), undefined, 'replacement', pin);
+  opts.watchReport();
+  await assert.rejects(control(s, 'resume', opts, io), /gap|watch/i);
+  assert.equal(io.sent.length, 0);
+});
+
+test('a backward step also invalidates a plate go when the clock later catches up', async t => {
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const s = fresh(t), io = peer(), opts = approved(s);
+  t.mock.timers.setTime(now - 60000);
+  opts.watchReport();
+  t.mock.timers.tick(61000);
+  opts.watchReport();
+  await assert.rejects(control(s, 'send', opts, io), /invalidated/);
+  assert.equal(io.uploaded.length, 0);
+  assert.equal(io.sent.length, 0);
+});
+
+test('remote AMS retry is removed, even with authority; use the panel', async t => {
+  const s = fresh(t), opts = observedPause(s), io = peer(pausedTask);
+  assert.throws(() => approveContinuation(s, { job: opts.job, action: 'ams', words: 'retry' }), /panel/);
+  await assert.rejects(control(s, 'ams', { ...opts, value: 'retry' }, io), /panel/);
+  assert.equal(io.sent.length, 0);
+});
+
+test('a pinned FINISH observed before the go permits a new print; other finishes do not', async t => {
+  const finished = { ...active, gcode_state: 'FINISH' };
+  for (const why of ['valid','after','different','fault','once']) {
+    const s = fresh(t);
+    const opts = approved(s, { ready: why === 'after' ? unsigned : finished, watching: why !== 'once' });
+    const io = peer({ ...finished, ...(why === 'different' ? { subtask_id: '936' } :
+      why === 'fault' ? { print_error: 42 } : {}) });
+    if (why === 'valid') assert.ok((await control(s, 'send', opts, io)).started);
+    else await assert.rejects(control(s, 'send', opts, io), /idle|fault|observation|finish|watch|activity/i);
+    assert.equal(io.sent.length, why === 'valid' ? 1 : 0, why);
+    assert.equal(io.uploaded.length, io.sent.length);
+  }
+});
+
+test('watching a real transition to FINISH allows a later empty-plate go without cycling power', async t => {
+  const s = fresh(t), finished = { ...active, gcode_state: 'FINISH' }, now = Date.now();
+  observe(s, unsigned, now - 4000);
+  observe(s, { ...active, layer_num: 1 }, now - 3000);
+  const first = status(s).job;
+  observe(s, finished, now - 2000);
+  assert.equal(s.job(first).status, 'finished');
+  const opts = approved(s, { ready: finished }), io = peer(finished);
+  await control(s, 'send', opts, io);
+  assert.equal(io.sent.length, 1);
+  assert.notEqual(first, status(s).job);
+  assert.equal(s.job(status(s).job).slice, opts.slice);
+});
+
+test('release-start needs words, same claim, same pinned peer and fresh unrelated idle or finished proof; never republishes', async t => {
+  for (const state of ['IDLE','FINISH']) {
+    const s = fresh(t), opts = approved(s), sender = peer();
+    sender.ack = false;
+    await assert.rejects(control(s, 'send', opts, sender), /confirming/);
+    const task = sender.sent[0].print, claim = status(s).pendingStart.claim;
+    const release = { claim, pin, words: 'I checked the printer. Release this claim.' };
+    const other = { ...unsigned, gcode_state: state, subtask_id: state === 'IDLE' ? '0' : '123' };
+    const io = peer(other);
+    for (const wrong of [{ words: ' ' }, { pin: null }, { claim: 'wrong' }, { pin: 'cd'.repeat(32) }])
+      await assert.rejects(control(s, 'release-start', { ...release, ...wrong }, io));
+    for (const change of [{ gcode_state: 'RUNNING' }, { subtask_id: task.subtask_id },
+      { subtask_name: task.subtask_name }, { gcode_file: task.file }, { subtask_id: undefined },
+      { task_id: task.task_id }, { subtask_id: '0' + task.subtask_id }]) {
+      const refused = peer({ ...other, ...change });
+      await assert.rejects(control(s, 'release-start', release, refused));
+      assert.equal(refused.sent.length, 0);
+    }
+    io.age = 33000;
+    await assert.rejects(control(s, 'release-start', release, io), /fresh/);
+    io.age = 0;
+    const sentAgo = ms => {
+      const m = s.get("SELECT meta FROM printer_state WHERE id='carl'").meta;
+      s.put('printer_state', { id: 'carl', meta: { ...m, pendingStart: { ...m.pendingStart, at: new Date(Date.now() - ms).toISOString() } } });
+    };
+    for (const ms of [0, 200000, -60000]) { sentAgo(ms); await assert.rejects(control(s, 'release-start', release, io), /four minutes/); }
+    sentAgo(241000);
+    assert.equal((await control(s, 'release-start', release, io)).released, claim);
+    assert.equal(status(s).pendingStart, null);
+    assert.equal(s.get("SELECT data FROM events WHERE kind='start-release'").data.words, release.words);
+    assert.ok(s.get('SELECT used_at FROM approvals WHERE id=?', opts.approval).used_at);
+    await assert.rejects(control(s, 'release-start', release, io), /claim/);
+    assert.equal(io.sent.length, 0);
+    assert.equal(sender.sent.length, 1);
+  }
+});
 test('pause stays free; stop requires the owner’s own words on the durable request', async t => {
   const s = fresh(t), io = peer(active);
   await control(s, 'pause', { pin }, io);
@@ -90,72 +264,60 @@ test('pause stays free; stop requires the owner’s own words on the durable req
   assert.deepEqual(io.sent.map(p => p.print.command), ['pause','stop']);
 });
 
-test('resume and AMS retry cannot use only --confirm-ready or a start approval', async t => {
-  for (const action of ['resume','ams']) {
-    const s = fresh(t), initial = { ...active, gcode_state: 'PAUSE' }, io = peer(initial);
-    const go = approved(s);
-    record(s, frame(initial));
-    const options = { pin, job: status(s).job, confirmReady: true, value: action === 'ams' ? 'retry' : undefined };
-    for (const approval of [undefined, go.approval]) {
-      await assert.rejects(control(s, action, { ...options, approval }, io), /approval/);
-    }
-    assert.equal(io.sent.length, 0);
+test('resume cannot use only --confirm-ready or a start approval', async t => {
+  const s = fresh(t), io = peer(pausedTask), go = approved(s, { watching: false });
+  const options = observedPause(s);
+  for (const approval of [undefined, go.approval]) {
+    await assert.rejects(control(s, 'resume', { ...options, approval }, io), /approval/);
   }
+  assert.equal(io.sent.length, 0);
 });
 
 test('continuation is bound to one job, one action, one pause, for five minutes, even after lost reply', async t => {
-  for (const action of ['resume','ams']) {
-    const s = fresh(t), paused = { ...active, gcode_state: 'PAUSE' }, io = peer(paused);
-    record(s, frame(paused));
-    const job = status(s).job, words = 'operator quote';
-    assert.throws(() => approveContinuation(s, { job, action, words: ' ' }), /words/);
-    assert.throws(() => approveContinuation(s, { job: 'wrong', action, words }), /matching/);
-    const { approval, expiresAt } = approveContinuation(s, { job, action, words });
-    const duplicate = approveContinuation(s, { job, action, words }).approval;
-    assert.ok(Date.parse(expiresAt) - Date.now() <= 300000);
-    const opts = { pin, job, approval, confirmReady: true, value: action === 'ams' ? 'retry' : undefined };
-    await assert.rejects(control(s, action === 'ams' ? 'resume' : 'ams', { ...opts, value: 'retry' }, io), /approval/);
-    io.ack = false;
-    io.onPublish = () => assert.equal(s.get("SELECT data FROM events WHERE kind='continuation-request'").data.approval, approval);
-    await assert.rejects(control(s, action, opts, io), /confirming/);
-    await assert.rejects(control(s, action, opts, io), /used/);
-    await assert.rejects(control(s, action, { ...opts, approval: duplicate }, io), /used/);
-    assert.equal(io.sent.length, 1);
-  }
+  const s = fresh(t), io = peer(pausedTask), opts = observedPause(s);
+  const { job } = opts, action = 'resume', words = 'operator quote';
+  assert.throws(() => approveContinuation(s, { job, action, words: ' ' }), /words/);
+  assert.throws(() => approveContinuation(s, { job: 'wrong', action, words }), /matching/);
+  const { approval, expiresAt } = approveContinuation(s, { job, action, words });
+  const duplicate = permit(s, job);
+  assert.ok(Date.parse(expiresAt) - Date.now() <= 300000);
+  opts.approval = approval;
+  await assert.rejects(control(s, 'ams', { ...opts, value: 'retry' }, io), /panel/);
+  io.ack = false;
+  io.onPublish = () => assert.equal(s.get("SELECT data FROM events WHERE kind='continuation-request'").data.approval, approval);
+  await assert.rejects(control(s, action, opts, io), /confirming/);
+  await assert.rejects(control(s, action, opts, io), /used/);
+  await assert.rejects(control(s, action, { ...opts, approval: duplicate }, io), /used/);
+  assert.equal(io.sent.length, 1);
 });
 
 test('expired continuation cannot resume, including the Studio route', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  const s = fresh(t), paused = { ...active, gcode_state: 'PAUSE' }, io = peer(paused);
-  record(s, frame(paused));
-  const job = status(s).job;
-  const { approval } = approveContinuation(s, { job, action: 'resume', words: 'owner quote' });
-  t.mock.timers.tick(300000);
+  const s = fresh(t), opts = observedPause(s), io = peer(pausedTask);
+  opts.approval = permit(s, opts.job);
+  for (let i = 0; i < 5; i++) { t.mock.timers.tick(60000); opts.watchReport(); }
   io.studio = async () => assert.fail('must not invoke Studio');
-  await assert.rejects(control(s, 'resume', { pin, job, approval, confirmReady: true, route: 'studio' }, io), /approval/);
+  await assert.rejects(control(s, 'resume', { ...opts, route: 'studio' }, io), /approval/);
   assert.equal(io.sent.length, 0);
 });
 
 test('offline CLI authorizes only the current pause without a network connection', async t => {
-  const s = fresh(t), paused = { ...active, gcode_state: 'PAUSE' }, io = peer(paused);
-  record(s, frame(paused));
-  const job = status(s).job, words = 'Resume this job';
+  const s = fresh(t), io = peer(pausedTask), opts = observedPause(s);
+  const { job } = opts, words = 'Resume this job';
   const cli = fileURLToPath(new URL('./cli.mjs', import.meta.url));
   const { approval } = JSON.parse(execFileSync(process.execPath, [cli, 'approve', 'resume', '--job', job, '--words', words],
     { env: { ...process.env, LAB_HOME: s.home }, encoding: 'utf8' }));
   assert.equal(s.get("SELECT data FROM events WHERE kind='continuation-approval'").data.words, words);
-  await control(s, 'resume', { pin, job, approval, confirmReady: true }, io);
+  await control(s, 'resume', { ...opts, approval }, io);
   assert.deepEqual(io.sent.map(p => p.print.command), ['resume']);
 });
 
 test('structured damage or a manual note after approval vetoes the armed action', async t => {
   for (const event of [{ kind: 'inspection', data: { collision: true } }, { kind: 'note' }, { kind: 'fault' }]) {
-    const s = fresh(t), paused = { ...active, gcode_state: 'PAUSE' }, io = peer(paused);
-    record(s, frame(paused));
-    const job = status(s).job;
-    const { approval } = approveContinuation(s, { job, action: 'resume', words: 'owner quote' });
+    const s = fresh(t), io = peer(pausedTask), opts = observedPause(s);
+    opts.approval = permit(s, opts.job);
     s.event({ ...event, source: 'operator', message: 'Damage suspected' });
-    await assert.rejects(control(s, 'resume', { pin, job, approval, confirmReady: true }, io), /damage|fault/);
+    await assert.rejects(control(s, 'resume', opts, io), /damage|fault/);
     assert.equal(io.sent.length, 0);
   }
 });
@@ -181,21 +343,19 @@ test('clearing front-cover and spaghetti faults at the panel cannot erase the in
     }
     const opts = { pin, job: status(s).job, confirmReady: true };
     await assert.rejects(control(s, 'resume', opts, io), /damage|fault|pause/);
-    await assert.rejects(control(s, 'ams', { ...opts, value: 'retry' }, io), /damage|fault|pause/);
+    await assert.rejects(control(s, 'ams', { ...opts, value: 'retry' }, io), /panel/);
     assert.equal(io.sent.length, 0);
   }
 });
 
 test('a same-millisecond resume and second pause cannot inherit the earlier permission', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  const s = fresh(t), paused = { ...active, gcode_state: 'PAUSE' }, io = peer(paused);
-  record(s, frame(paused));
-  const job = status(s).job;
-  const { approval } = approveContinuation(s, { job, action: 'resume', words: 'owner quote' });
-  record(s, frame(active));
-  record(s, frame(paused));
-  assert.equal(s.job(job).events.filter(e => e.kind === 'pause').length, 2);
-  await assert.rejects(control(s, 'resume', { pin, job, approval, confirmReady: true }, io), /pause/);
+  const s = fresh(t), io = peer(pausedTask), opts = observedPause(s);
+  opts.approval = permit(s, opts.job);
+  observe(s, active);
+  observe(s, pausedTask);
+  assert.equal(s.job(opts.job).events.filter(e => e.kind === 'pause').length, 2);
+  await assert.rejects(control(s, 'resume', opts, io), /pause/);
   assert.equal(io.sent.length, 0);
 });
 
@@ -300,20 +460,19 @@ test('pause and stop are logged even if signing is required', async t => {
   }
   assert.equal(s.get("SELECT count(*) AS n FROM events WHERE kind='control-request'").n, 6);
 });
-test('resume, light, speed, AMS require intent, verified state and damage veto', async t => {
-  for (const [action, value] of [['resume'],['light','on'],['speed','2'],['ams','retry']]) {
+test('resume, light, speed require intent, verified state and damage veto', async t => {
+  for (const [action, value] of [['resume'],['light','on'],['speed','2']]) {
     const s = fresh(t);
-    const initial = ['resume','ams'].includes(action) ? { ...active, gcode_state: 'PAUSE' } : active;
-    const io = peer(initial);
-    record(s, frame(initial));
-    const job = status(s).job;
-    const opts = { job, value, pin, confirmReady: true };
-    if (['resume','ams'].includes(action)) opts.approval = approveContinuation(s, { job, action, words: 'operator quote' }).approval;
+    const io = peer(action === 'resume' ? pausedTask : active);
+    if (action !== 'resume') record(s, frame(active));
+    const opts = action === 'resume' ? observedPause(s) : { job: status(s).job, value, pin, confirmReady: true };
+    const { job } = opts;
+    if (action === 'resume') opts.approval = permit(s, job);
     await assert.rejects(control(s, action, { ...opts, confirmReady: false }, io), /authorization/);
     if (action !== 'light') await assert.rejects(control(s, action, { ...opts, job: 'another' }, io), /matching/);
     assert.equal(io.sent.length, 0);
     assert.equal((await control(s, action, opts, io)).action, action);
-    if (['resume','ams'].includes(action)) {
+    if (action === 'resume') {
       s.event({ job, kind: 'damage', message: 'Support missing', source: 'user' });
       await assert.rejects(control(s, action, opts, io), /damage/);
     }
@@ -397,7 +556,7 @@ test('zero subtask followed by a new id cannot inherit a paused job or its permi
   assert.equal(io.sent.length, 0);
 });
 
-test('manual damage interlocks survive subsequent full reports on resume and AMS retry', async t => {
+test('manual damage interlocks survive subsequent full reports on resume', async t => {
   const s = fresh(t), paused = { ...active, gcode_state: 'PAUSE' }, io = peer(paused);
   record(s, frame(paused), instant(1));
   const job = status(s).job;
@@ -410,7 +569,7 @@ test('manual damage interlocks survive subsequent full reports on resume and AMS
   s.event({ job, kind: 'note', message: 'The part came off the bed', source: 'user' });
   await assert.rejects(control(s, 'resume', opts, io), /damage/);
   s.event({ job, kind: 'problem', message: 'Support snapped off and the part detached from the bed', source: 'user' });
-  await assert.rejects(control(s, 'ams', { ...opts, value: 'retry' }, io), /damage/);
+  await assert.rejects(control(s, 'resume', opts, io), /damage/);
   assert.equal(io.sent.length, 0);
 });
 
