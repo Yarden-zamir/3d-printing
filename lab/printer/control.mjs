@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { readZip, readSliceFile } from '../slice-file.mjs';
 import { credentials, fingerprint, fullStatus, session, tlsOptions } from './lan.mjs';
 import { stateOf, compare, mergeReport } from './report.mjs';
-import { atomic, record, status, watchPeer } from './recorder.mjs';
+import { atomic, controlObserver, readyState, record, status, watchPeer } from './recorder.mjs';
 
 const nextId = () => String(randomInt(10000, 2_147_483_647));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -38,7 +38,7 @@ function unsigned(r) {
 }
 
 function fresh(channel) {
-  requireThat(channel.connected !== false && channel.snapshot && channel.snapshotAge < 30000 &&
+  requireThat(channel.connected !== false && channel.snapshot && channel.snapshotAge >= 0 && channel.snapshotAge < 30000 &&
     !channel.report.invalidFaultData &&
     channel.snapshot.gcode_state === channel.report.gcode_state &&
     channel.snapshot.subtask_id === channel.report.subtask_id, 'Need a fresh, complete report for this operation.');
@@ -48,8 +48,8 @@ function readyToStart(channel) {
   fresh(channel);
   const state = stateOf(channel.report);
   requireThat(unsigned(channel.report) && unsigned(channel.snapshot), blocked);
-  requireThat(state.state === 'IDLE' && !state.codes.length && !stateOf(channel.snapshot).codes.length,
-    'Require fresh idle status with no reported problems. FINISH does not establish an empty plate.');
+  requireThat(readyState(channel.report) && !state.codes.length && !stateOf(channel.snapshot).codes.length,
+    'Require fresh idle or finished status with no reported faults.');
   requireThat(state.camera.usbPresent && state.camera.usbAbnormal === false, 'This transfer route requires healthy USB storage.');
   return state;
 }
@@ -91,40 +91,46 @@ function mapping(state, plate, slots) {
 }
 
 const checkpoint = store => store.get("SELECT meta FROM printer_state WHERE id='carl'")?.meta;
-const invalidators = "kind IN ('start','dispatch','start-request','disconnect','reconnect','lost','finish')";
+const invalidators = "kind IN ('start','dispatch','start-request','start-release','disconnect','reconnect','lost','finish')";
+function recent(w) {
+  const age = Date.now() - Date.parse(w?.at);
+  return age >= 0 && age <= 90000;
+}
 
 function idleWitness(store, marker) {
   const m = checkpoint(store);
   requireThat(!m?.pendingStart, 'An earlier start claim is still pending. Verify the printer; do not resend.');
-  requireThat(marker && m?.connected && m.report.gcode_state === 'IDLE' && m.idleWatch?.stream === marker.stream &&
-    m.idleWatch.peer === marker.peer && m.idleWatch.since === marker.since && Date.now() - Date.parse(m.idleWatch.at) <= 90000,
-    'Need unbroken idle observation by pinned continuous watch since before approval.');
+  requireThat(marker && m?.connected && readyState(m.report) === marker.ready && m.idleWatch?.stream === marker.stream &&
+    m.idleWatch.peer === marker.peer && m.idleWatch.since === marker.since && recent(m.idleWatch),
+    'Need unbroken idle or finished observation by pinned continuous watch since before approval.');
   return m;
 }
 
 // A recent but dead watcher is insufficient. Require another report on the
 // original watch connection after our own complete live snapshot arrived.
-async function overlap(store, marker) {
+async function overlap(marker, read) {
   const deadline = performance.now() + 10000;
-  while (idleWitness(store, marker).idleWatch.count <= marker.count) {
-    requireThat(performance.now() < deadline, 'No overlapping idle observation from continuous watch.');
+  while (read().count <= marker.count) {
+    requireThat(performance.now() < deadline, 'No overlapping observation from continuous watch.');
     await delay(100);
   }
 }
 
-async function start(store, opts, channel, log, transfer, marker) {
+async function start(store, opts, channel, log, transfer, marker, claim) {
   requireThat(opts.route !== 'studio', 'Studio cannot enforce and verify unattended sends.');
   const state = readyToStart(channel);
   const { plate, bytes, dispatch } = sliceForStart(store, opts, state);
   const map = mapping(state, plate, opts.map);
-  requireThat(marker?.peer === watchPeer(opts.pin), 'Need continuous idle observation with the same printer pin.');
-  await overlap(store, marker);
+  requireThat(marker?.peer === watchPeer(opts.pin) && marker.ready === readyState(channel.snapshot),
+    'Need continuous idle or finished observation with the same printer pin and task.');
+  await overlap(marker, () => idleWitness(store, marker).idleWatch);
   readyToStart(channel);
   const fence = atomic(store, () => {
     const go = store.consumeApproval(opts.approval ?? null, dispatch.sha);
     requireThat(go.slice === dispatch.slice, 'Approval belongs to a different slice.');
     const { idleWatch } = idleWitness(store, marker);
     requireThat(idleWatch.since < go.at && go.at <= idleWatch.at &&
+      store.get('SELECT id FROM approvals WHERE id=? AND rowid>?', go.id, idleWatch.lastApproval) &&
       !store.get('SELECT id FROM events WHERE ' + invalidators + ' AND julianday(at)>=julianday(?) LIMIT 1', go.at),
       'Intervening activity or a gap invalidated this plate confirmation.');
     log('dispatch', 'Go consumed before transfer; not proof of printing.', dispatch);
@@ -135,7 +141,7 @@ async function start(store, opts, channel, log, transfer, marker) {
   log('uploaded', 'USB readback matched the approved file.', dispatch);
   await channel.refresh();
   const current = readyToStart(channel);
-  requireThat(current.nozzleDiameter === state.nozzleDiameter &&
+  requireThat(readyState(channel.snapshot) === marker.ready && current.nozzleDiameter === state.nozzleDiameter &&
     mapping(current, plate, opts.map).join() === map.join(), 'Printer changed during transfer.');
   const { title, file, subtask } = dispatch;
   const sequence_id = nextId();
@@ -146,7 +152,7 @@ async function start(store, opts, channel, log, transfer, marker) {
       !store.get('SELECT id FROM events WHERE ' + invalidators + ' AND id>? LIMIT 1', fence.id),
       'Intervening activity, expiry or gap invalidated plate clearance. No start requested.');
     const m = idleWitness(store, marker);
-    const pendingStart = { ...dispatch, at: new Date().toISOString() };
+    const pendingStart = { ...dispatch, claim, peer: marker.peer, at: new Date().toISOString() };
     store.put('printer_state', { id: 'carl', meta: { ...m, pendingStart } });
     requireThat(log('start-request', 'Claimed one Traditional timelapse start; awaiting active status.', dispatch),
       'Could not claim the start.');
@@ -183,10 +189,6 @@ function request(action, value) {
     requireThat(/^[1-4]$/.test(value), 'Expected speed 1..4.');
     return { print: { command: 'print_speed', param: String(value) } };
   }
-  if (action === 'ams') {
-    requireThat(value === 'retry', 'Only AMS retry is exposed. No arbitrary motion or heater commands.');
-    return { print: { command: 'ams_control', param: 'resume' } };
-  }
   requireThat(['pause', 'stop', 'resume'].includes(action), 'Unsupported action.');
   return { print: { command: action, param: '' } };
 }
@@ -203,12 +205,13 @@ function allowAction(store, opts, r, action, snapshot) {
   requireThat(job.status === 'paused' && current.pausedSince, 'No current recorded pause.');
   const since = job.started_at && job.started_at < job.created_at ? job.started_at : job.created_at;
   const reports = [...job.events, ...store.all(
-    'SELECT * FROM events WHERE job IS NULL AND julianday(at)>=julianday(?)', since)];
+    'SELECT * FROM events WHERE job IS NULL AND (julianday(at)>=julianday(?) OR id>=?)',
+    since, job.events.find(e => e.kind === 'pause')?.id ?? 0)];
   // Do not try to prove arbitrary operator prose safe with a vocabulary of damage terms.
   const damage = data => data?.damage || data?.defect || data?.collision || data?.impact || data?.looseCover;
   const blockedByReport = damage(job.meta) || job.story?.trim() || job.outcome?.trim() || reports.some(e =>
     /damage|defect|collision|impact|cover|note/i.test(e.kind) || damage(e.data) ||
-    ['user', 'thread notes'].includes(e.source));
+    !['printer','operator','calculated'].includes(e.source));
   requireThat(!blockedByReport, 'Manual report or possible physical damage recorded. Do not resume. Stop and inspect safely.');
   const pauses = reports.filter(e => e.kind === 'pause');
   requireThat(pauses.length === 1 && pauses[0].job === opts.job && !reports.some(e => e.kind === 'resume'),
@@ -216,17 +219,22 @@ function allowAction(store, opts, r, action, snapshot) {
   requireThat(!stateOf(r).codes.length && !stateOf(snapshot).codes.length &&
     !reports.some(e => e.severity === 'error' || ['problem','fault','hms','print_error'].includes(e.kind)),
     'Printer fault recorded. Do not resume.');
+  requireThat(job.meta.partial === false && job.meta.gap === false && current.connected &&
+    current.jobWatch?.count > 0 && recent(current.jobWatch) &&
+    (!opts.pin || current.jobWatch.peer === watchPeer(opts.pin)),
+    'Require uninterrupted pinned watch coverage from the start of this job. Unknown history or gap; do not resume.');
   return { pause: pauses[0].id, subtask: current.boundTask, slice: job.slice,
     sha: job.slice ? store.get('SELECT file FROM slices WHERE id=?', job.slice)?.file : null };
 }
 
 const wordsRequired = words => requireThat(typeof words === 'string' && words.trim(), "Quote the owner's own words for this action.");
+const panelOnly = 'Remote AMS retry is not supported. Inspect the printer and use its panel.';
 
 // The append-only event ledger can also authorize a verified cloud job without a local
 // slice. Bind to this exact task, pause and operation; never reuse a start/plate approval.
 export function approveContinuation(store, { job, action, words }) {
+  requireThat(action === 'resume', action === 'ams' ? panelOnly : 'Choose resume.');
   wordsRequired(words);
-  requireThat(['resume','ams'].includes(action), 'Choose resume or ams.');
   return atomic(store, () => {
     const current = checkpoint(store);
     requireThat(current && !status(store).stale, 'Need a fresh recorded pause.');
@@ -256,27 +264,72 @@ function claimAction(store, opts, r, action, snapshot) {
   });
 }
 
+// Only reconcile a known claim, never a generic "last send". This is a local
+// state transition, not a printer command. The old go stays spent.
+function requireClaim(m, opts) {
+  const pending = m?.pendingStart;
+  requireThat(opts.claim && pending?.claim === opts.claim && pending.peer === watchPeer(opts.pin),
+    'Require the current pending claim and its original printer pin.');
+  return pending;
+}
+
+function releaseStart(store, opts, channel) {
+  return atomic(store, () => {
+    fresh(channel);
+    const m = checkpoint(store), pending = requireClaim(m, opts);
+    const unrelated = r => readyState(r) && /^(0|[1-9]\d*)$/.test(String(r.subtask_id)) &&
+      String(r.subtask_id) !== pending.subtask && String(r.task_id) !== pending.subtask && r.subtask_name !== pending.title &&
+      r.gcode_file?.split?.(/[\\/]/).at(-1) !== pending.file;
+    requireThat(!m.job && !status(store).stale && unrelated(channel.snapshot) && unrelated(channel.report) &&
+      m.report.gcode_state === channel.report.gcode_state && m.report.subtask_id === channel.report.subtask_id,
+      'Need fresh idle or finished status with a different or explicitly empty task. Do not resend.');
+    requireThat(store.event({ kind: 'start-release', key: 'release:' + opts.claim, source: 'operator',
+      message: 'Owner released a pending start; nothing resent.',
+      data: { claim: opts.claim, words: opts.words, slice: pending.slice, state: channel.report.gcode_state } }),
+      'Claim already released.');
+    store.put('printer_state', { id: 'carl', meta: { ...m, pendingStart: null, idleWatch: null } });
+    return { released: opts.claim, resent: false };
+  });
+}
+
 export async function control(store, action, opts, { connect = session, transfer = upload, studio } = {}) {
   const attempt = randomUUID();
   const log = (kind, message, data = {}, severity = 'info') => store.event({ kind, message, source: 'operator',
     job: status(store).job, severity, data: { action, attempt, ...data } });
-  log('control-request', 'Operator requested ' + action, action === 'stop' ? { words: opts.words } : {});
+  const release = action === 'release-start';
+  log('control-request', 'Operator requested ' + action, action === 'stop' || release ? { words: opts.words } : {});
   try {
-    if (action === 'stop') wordsRequired(opts.words);
+    requireThat(action !== 'ams', panelOnly);
+    if (action === 'stop' || release) wordsRequired(opts.words);
     requireThat(opts.pin, 'Pin the printer fingerprint for control. Use watch --once first on a trusted LAN.');
-    requireThat(['pause', 'stop'].includes(action) || opts.confirmReady === true,
+    if (release) requireClaim(checkpoint(store), opts);
+    requireThat(release || ['pause', 'stop'].includes(action) || opts.confirmReady === true,
       'Require explicit authorization and --confirm-ready after checking physical readiness.');
     requireThat(!opts.route || ['lan', 'studio'].includes(opts.route), 'Choose lan or studio.');
     const requireFull = !['pause', 'stop'].includes(action);
     const sending = ['send','start'].includes(action);
     let marker;
     const onReport = frame => {
-      if (sending && marker === undefined && fullStatus(frame.print)) marker = checkpoint(store)?.idleWatch ?? null;
-      record(store, frame, undefined, attempt);
+      if ((sending || action === 'resume') && marker === undefined && fullStatus(frame.print))
+        marker = checkpoint(store)?.[sending ? 'idleWatch' : 'jobWatch'] ?? null;
+      record(store, frame, undefined, controlObserver);
     };
     const result = await connect({ ...opts, requireFull, onReport }, async channel => {
       if (requireFull) fresh(channel);
-      if (sending) return start(store, opts, channel, log, transfer, marker);
+      if (release) return releaseStart(store, opts, channel);
+      if (sending) return start(store, opts, channel, log, transfer, marker, attempt);
+      if (action === 'resume') {
+        if (opts.route !== 'studio') requireThat(unsigned(channel.report) && unsigned(channel.snapshot), blocked);
+        allowAction(store, opts, channel.report, action, channel.snapshot);
+        requireThat(opts.approval, 'Require a fresh resume approval.');
+        await overlap(marker, () => {
+          const current = checkpoint(store);
+          requireThat(marker && current?.job === opts.job && current.jobWatch?.stream === marker.stream &&
+            current.jobWatch.peer === marker.peer && recent(current.jobWatch), 'Lost continuous watch during resume.');
+          return current.jobWatch;
+        });
+        fresh(channel);
+      }
       const r = channel.report;
       const packet = request(action, opts.value);
       const sequence = nextId();

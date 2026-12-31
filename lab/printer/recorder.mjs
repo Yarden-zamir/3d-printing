@@ -11,6 +11,13 @@ const load = store => store.get("SELECT meta FROM printer_state WHERE id='carl'"
 const save = (store, meta) => store.put('printer_state', { id: 'carl', meta });
 const digest = s => createHash('sha256').update(s).digest('hex').slice(0, 20);
 export const watchPeer = pin => digest(pin.replaceAll(':', '').toUpperCase());
+export const controlObserver = Symbol('control');
+// Changing FINISH identity or moving between ready states starts a new plate-clearance interval.
+export function readyState(r) {
+  if (r.gcode_state === 'IDLE') return 'IDLE';
+  if (r.gcode_state === 'FINISH') return JSON.stringify(['FINISH', task(r), r.gcode_file, r.subtask_name]);
+  return null;
+}
 const source = 'printer';
 
 export function atomic(store, work) {
@@ -27,11 +34,12 @@ export function atomic(store, work) {
 
 export function status(store, now = Date.now()) {
   const m = load(store);
-  const ageSeconds = m.at ? seconds(m.at, now instanceof Date ? now.toISOString() : new Date(now).toISOString()) : null;
+  const age = (new Date(now).getTime() - Date.parse(m.at)) / 1000;
+  const ageSeconds = age >= 0 ? age : null;
   const stale = !m.connected || ageSeconds == null || ageSeconds > 90;
   return { printer: 'Carl', provenance: source, observedAt: m.at ?? null, ageSeconds, stale,
     connected: !stale, job: m.job ?? null, pausedSince: m.pausedSince ?? null,
-    pendingStart: m.pendingStart ? { slice: m.pendingStart.slice, at: m.pendingStart.at } : null,
+    pendingStart: m.pendingStart ? { claim: m.pendingStart.claim, slice: m.pendingStart.slice, at: m.pendingStart.at } : null,
     observedPauseSeconds: m.pausedSince ? m.interval : null,
     ...stateOf(m.report) };
 }
@@ -62,37 +70,50 @@ function match(store, report, state) {
   return rows.length === 1 ? { candidate: { id: rows[0].id, method: 'calculated: filename and layer count only; bytes unverified' } } : null;
 }
 
-export function disconnected(store, at = new Date().toISOString(), message = 'Status stream disconnected') {
+export function disconnected(store, at, message = 'Status stream disconnected') {
   atomic(store, () => {
     const m = load(store);
-    if (!m.connected || at < m.at) return;
+    if (!m.connected || (at && at < m.at)) return;
+    at ??= new Date().toISOString();
     store.event({ job: m.job, at, source, kind: 'disconnect', message, severity: 'warning', key: 'carl:offline:' + at });
-    save(store, { ...m, connected: false, gap: true, idleWatch: null, lastEdge: at });
+    save(store, { ...m, connected: false, gap: true, idleWatch: null, jobWatch: null, lastEdge: at });
   });
 }
 
 // A checkpoint, its events and the job are one transaction. Retry with the original
 // observation timestamp. A command ACK, orphan terminal state or stale replay never opens a job.
-export function record(store, frame, at = new Date().toISOString(), stream = null, watchPin = null) {
+export function record(store, frame, at, stream = null, watchPin = null) {
   const p = frame?.print;
   if (p?.command !== 'push_status') return false;
-  at = new Date(at).toISOString();
+  const replay = at != null && stream == null;
   return atomic(store, () => {
+    // Serialize live timestamps with writes: waiting behind another observer
+    // for SQLite's lock must not look like the clock stepped backwards.
+    at = new Date(at ?? Date.now()).toISOString();
     const m = load(store);
-    if (at < (m.lastEdge ?? m.at)) return false;
+    const backwards = at < (m.lastEdge ?? m.at);
+    if (backwards && replay) return false;
+    // A control report is additional evidence. It must never replace the watcher
+    // as the observer of record or advance the watcher's last-seen timestamp.
+    if (stream === controlObserver) stream = m.stream ?? null;
     const previous = stateOf(m.report);
     let report = mergeReport(m.report, p);
-    if (!watchPin && at === m.at && !changed(m.report, report)) return false;
-    // Two one-shot queries are not proof that we observed the interval between them.
-    // Conservatively mark an active job incomplete when observers change, even if they overlap.
-    const lost = m.at && (!m.connected || seconds(m.at, at) > 90 || m.job && m.stream !== stream);
-    // Only a pinned continuous watch can witness idle. A control connection or
-    // one-shot query can invalidate that history but can never create or extend it.
-    if (lost || report.gcode_state !== 'IDLE' || (m.idleWatch && seconds(m.idleWatch.at, at) > 90)) m.idleWatch = null;
-    if (watchPin && stream) {
-      const peer = watchPeer(watchPin);
-      if (m.idleWatch?.stream !== stream || m.idleWatch.peer !== peer) m.idleWatch = null;
-      if (!m.idleWatch && p.gcode_state === 'IDLE') m.idleWatch = { stream, peer, since: at, count: 0 };
+    const peer = watchPin && stream ? watchPeer(watchPin) : null;
+    const broken = w => w && (seconds(w.at, at) > 90 || (peer && (w.stream !== stream || w.peer !== peer)));
+    const lost = m.at && (backwards || !m.connected || seconds(m.at, at) > 90 ||
+      (m.job && (m.stream !== stream || broken(m.jobWatch))));
+    if (!lost && !peer && at === m.at && !changed(m.report, report)) return false;
+    if (lost || broken(m.idleWatch)) m.idleWatch = null;
+    const prior = m.idleWatch;
+    const ready = readyState(report);
+    const healthy = ready && !report.invalidFaultData && !stateOf(report).codes.length;
+    if (!healthy || m.idleWatch?.ready !== ready) m.idleWatch = null;
+    if (peer && healthy) {
+      if (!m.idleWatch && p.gcode_state) {
+        // Wall time alone cannot establish order across a clock correction.
+        const { lastApproval } = store.get('SELECT coalesce(max(rowid),0) AS lastApproval FROM approvals');
+        m.idleWatch = { stream, peer, ready, since: at, count: 0, lastApproval };
+      }
       if (m.idleWatch) { m.idleWatch.at = at; m.idleWatch.count++; }
     }
     let job = m.job && store.get('SELECT * FROM jobs WHERE id=?', m.job);
@@ -106,7 +127,10 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
     };
     if (lost) {
       if (job) m.gap = true;
-      emit('reconnect', 'Report after a gap; intervening changes are unknown.', { lastReport: m.at }, 'warning');
+      m.jobWatch = null;
+      m.lastSample = null;
+      emit('reconnect', backwards ? 'Clock moved backwards; observation interval unknown.' :
+        'Report after a gap; intervening changes are unknown.', { lastReport: m.at, backwards }, 'warning');
     }
     const running = Object.hasOwn(active, report.gcode_state);
     const ended = Object.hasOwn(terminal, report.gcode_state);
@@ -115,7 +139,8 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
     // Compare against the last known identity even when the first deltas omit or clear it.
     const file = m.boundFile || m.report?.gcode_file;
     const layers = m.boundLayers ?? previous.layers;
-    const switched = (m.boundTask && task(p) && m.boundTask !== task(p)) ||
+    const unidentified = lost && !(m.boundTask && task(p) === m.boundTask) && !(file && p.gcode_file === file);
+    const switched = unidentified || (m.boundTask && task(p) && m.boundTask !== task(p)) ||
       (m.gap && file && report.gcode_file && file !== report.gcode_file) ||
       (m.gap && layers && number(p.total_layer_num, 1) && layers !== +p.total_layer_num);
     const restarted = lost && running && number(p.layer_num) != null && previous.layer > +p.layer_num + 1 &&
@@ -124,8 +149,9 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
       emit('lost', 'No matching terminal report; outcome and end time unknown.', {}, 'warning');
       store.put('jobs', { id: job.id, status: 'unknown', paused_s: null, meta: { ...job.meta, gap: true } });
       job = null;
+      if (!p.gcode_state) report = mergeReport(m.report, { ...p, gcode_state: null }, true);
     }
-    const opening = running && !job;
+    const opening = running && !job && !!report.gcode_state;
     if (opening) {
       report = mergeReport(m.report, p, true);
       m.gap = false;
@@ -140,8 +166,11 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
       // Never claim that a mid-print first observation was the start.
       const epoch = number(report.gcode_start_time, 1_500_000_000, Date.parse(at) / 1000);
       const started = epoch && (!m.at || epoch * 1000 >= Date.parse(m.at) - 60000) ? new Date(epoch * 1000).toISOString() : null;
-      const observedStart = !lost && previous.state === 'IDLE' && number(report.layer_num, 0, 1) != null;
+      const observedStart = !lost && ['IDLE','FINISH'].includes(previous.state) &&
+        ['PREPARE','RUNNING'].includes(report.gcode_state) && number(report.layer_num, 0, 1) != null;
       m.partial = !observedStart;
+      m.jobWatch = observedStart && prior && prior.stream === stream ?
+        { stream, peer: prior.peer, at: prior.at, count: 0 } : null;
       job = store.put('jobs', { id, printer: 'Carl', created_at: at,
         external: 'carl:' + id, title: 'Untitled print', status: active[report.gcode_state],
         started_at: started ?? (observedStart ? at : null), meta: { firstSeen: at },
@@ -156,6 +185,7 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
         (spaghettiAlert(c) ? ': possible spaghetti detected' : ''), context, 'error', c);
     for (const c of previous.codes) if (!opening && !s.codes.includes(c)) emit('cleared', 'Code no longer reported', context, 'info', c);
     if (job && (running || ended)) {
+      if (peer && m.jobWatch) { m.jobWatch.at = at; m.jobWatch.count++; }
       if (running && m.pendingStart && task(report) === m.pendingStart.subtask &&
           (report.subtask_name === m.pendingStart.title || report.gcode_file === m.pendingStart.file))
         m.pendingStart = null;
@@ -205,7 +235,7 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
         provenance });
       if (ended) job = null;
     }
-    save(store, { ...m, stream, connected: true, at, lastEdge: at, report, job: job?.id ?? null,
+    save(store, { ...m, stream, connected: true, at, lastEdge: at, report, job: job?.id ?? null, jobWatch: job ? m.jobWatch : null,
       boundTask: job ? m.boundTask : null, pausedSince: job ? m.pausedSince : null });
     return events;
   });
