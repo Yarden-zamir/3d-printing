@@ -4,6 +4,12 @@ Round 1 used the [frozen author instructions](author.md). They say to write a mo
 
 No replacement trials, score changes or revised prompts for round 1. The main draw still uses all three stages and the original blind cards. Also run the same selection without stage 2: average the two earlier stages, score edits on the fit change alone, count half of eight stages as four lost, retain the same 2/12 band and seed. In this sensitivity only, use separately shuffled stage 1 heads (seed 5318), rated by the same two judges after the main cards, so that the cold edit cannot leak into the appearance score. Disclose both selections before proceeding if they disagree.
 
+## Fourth finalist
+
+**OpenSCAD: added by the coordinator after seeing round 1, before round 2.** No round 2 session had started. The seeded draw selected PartUp (gauge), hybrid (character), build123d (balanced); the sensitivity chose the same set with character and balanced swapped. Keep all three. OpenSCAD was competitive on every screen score but missed the lottery. Include it as a fourth matched comparator, not a fourth draw. Report both with and without this post-selection addition. No more additions. Other viable arms are competitive, not tested further.
+
+Four arms × two families × two repetitions × two sessions = 32 finalist contexts, eight additional. Together with 40 screen contexts and two continuing raters: **74** (six superseded pilots outside the count). Same object rotation, budgets and handoff sentence on all arms. Reuse the two judge contexts, never supply tool identities. Round 1 is a screen, not a ranking. Compare gaps against the larger of the two observed between-family ranges for each metric; call gaps within that spread ties. For day-to-day use prioritize correct edits, readable handoffs, measured build latency, native STEP when required, and Windows installation burden.
+
 For every round 2 cold assignment only, [batch.py](../batch.py) appends one sentence to readme.md:
 
 > This is an edit, not a new design. Read the existing model source and manifest.json before changing them; edit those files in place.
