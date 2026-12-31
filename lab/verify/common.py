@@ -2,6 +2,7 @@
 
 import json
 import os
+import random
 import re
 import subprocess
 import tempfile
@@ -9,11 +10,33 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 
-import manifold3d as md
-import numpy as np
-import open3d as o3d
-import trimesh
+THREADS = 4
 
+
+def share_machine():
+    """Other agents work here too: four processors and a low priority. Must run before numpy, Open3D and the solver start."""
+    for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMBA_NUM_THREADS"):
+        os.environ.setdefault(k, str(THREADS))
+    if os.name == "nt" and (os.cpu_count() or 1) > THREADS:
+        import ctypes
+
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        k32.SetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        k32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        me, block = k32.GetCurrentProcess(), random.randrange((os.cpu_count() or THREADS) // THREADS)
+        k32.SetProcessAffinityMask(me, ((1 << THREADS) - 1) << (block * THREADS))
+        k32.SetPriorityClass(me, 0x4000)  # below normal
+
+
+share_machine()
+
+import manifold3d as md  # noqa: E402
+import numpy as np  # noqa: E402
+import open3d as o3d  # noqa: E402
+import trimesh  # noqa: E402
+
+o3d.utility.set_verbosity_level(o3d.utility.VerbosityLevel.Error)
 HERE = Path(__file__).resolve().parent
 LAB = Path(os.environ.get("LAB_HOME") or Path.home() / ".print-lab")
 LINE = 0.42  # line width, mm
@@ -52,20 +75,15 @@ class Material:
     sources: tuple = ()
 
 
-def spread(rows, k):
-    v = [r[k] for r in rows if r.get(k)]
-    if not v:
-        return None
-    return (min(a - b for a, b in v), float(np.median([a for a, _ in v])), max(a + b for a, b in v))
+USE = {"e_xy": "modulus_xy_mpa", "e_z": "modulus_z_mpa", "s_xy": "strength_xy_mpa", "s_z": "strength_z_mpa", "strain_xy": "elongation_xy_pct", "strain_z": "elongation_z_pct", "bend_z": "flexural_strength_z_mpa"}
 
 
 def material(name):
     n = re.sub(r"\s+", " ", (name or "").strip().lower())
-    for key, m in BOOK.items():
-        if isinstance(m, dict) and n in m.get("names", ()):
-            rows = [r for k in m.get("like", [key]) for r in BOOK[k]["sources"]]
-            keys = ("e_xy", "e_z", "s_xy", "s_z", "strain_xy", "strain_z", "bend_z")
-            return Material(key, m["nu"], m["density"], m.get("soft", False), m.get("rigid", False), m.get("warning"), **{k: spread(rows, k) for k in keys}, sources=tuple(r["url"] for r in rows))
+    for key, m in BOOK["materials"].items():
+        if n == key or n in m["names"] or n in (i.lower() for i in m["filament_ids"]):
+            use = m.get("use", {})
+            return Material(key, m["poisson"], m["density_g_cm3"], m["soft"], m.get("rigid", False), m.get("warning"), **{k: tuple(use[v]) if v in use else None for k, v in USE.items()}, sources=tuple(s["url"] for s in m["sources"]))
     return None
 
 
@@ -80,9 +98,22 @@ class Field:
         p = np.asarray(p, "f")
         return self.scene.compute_signed_distance(o3d.core.Tensor(p.reshape(-1, 3)), nsamples=3).numpy().reshape(p.shape[:-1]).astype(float)
 
+    def depth(self, p):
+        """Distance to the surface for points inside, 0 outside. Fast: only the points inside need a distance."""
+        p = np.asarray(p, "f").reshape(-1, 3)
+        out = np.zeros(len(p))
+        k = np.flatnonzero(self.scene.compute_occupancy(o3d.core.Tensor(p), nsamples=3).numpy() > 0)
+        if len(k):
+            out[k] = self.scene.compute_distance(o3d.core.Tensor(p[k])).numpy()
+        return out
+
     def closest(self, p):
         r = self.scene.compute_closest_points(o3d.core.Tensor(np.asarray(p, "f")))
         return r["points"].numpy().astype(float), r["primitive_ids"].numpy().astype(int)
+
+    def normal(self, p):
+        r = self.scene.compute_closest_points(o3d.core.Tensor(np.asarray(p, "f")))
+        return r["primitive_normals"].numpy().astype(float)
 
     def rays(self, o, d):
         r = self.scene.cast_rays(o3d.core.Tensor(np.hstack([o, d]).astype("f")))
@@ -102,7 +133,10 @@ class Part:
 
     @cached_property
     def solid(self):
-        m = md.Manifold(md.Mesh(self.mesh.vertices.astype("f"), self.mesh.faces.astype("uint32")))
+        try:
+            m = md.Manifold(md.Mesh(self.mesh.vertices.astype("f"), self.mesh.faces.astype("uint32")))
+        except Exception:  # manifold3d refuses an open or badly joined mesh
+            return None
         return m if m.status() == md.Error.NoError and m.volume() > 0 else None
 
     @cached_property

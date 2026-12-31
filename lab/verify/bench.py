@@ -6,7 +6,7 @@ import time
 import traceback
 from pathlib import Path
 
-import common
+import common  # first: it limits the threads
 
 
 def main():

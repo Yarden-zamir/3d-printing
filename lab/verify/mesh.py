@@ -165,7 +165,7 @@ def run(v, rep, full=False):
             c, at = cluster(q[thin])
             area = len(c) * cell
             finite = t[np.isfinite(t)]
-            low = float(np.percentile(finite, 0.5)) if len(finite) else np.inf
+            low = float(t[thin].min() if area > THIN_AREA else np.percentile(finite, 0.5)) if len(finite) else np.inf
             rows[k][name] = {"least_mm": low, "area_mm2": area, "at": at}
             store.append((low, area, k, at))
             rep.points(f"mesh.{name}", "Thin wall" if name == "wall" else "Narrow slot", q[thin], t[thin], "mm", 0, lim, k, 400)

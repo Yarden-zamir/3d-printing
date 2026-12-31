@@ -146,7 +146,7 @@ class Mover:
             if not inside.any():
                 continue
             d = np.zeros(inside.shape)
-            d[inside] = -part.field(q[inside])
+            d[inside] = part.field.depth(q[inside])
             worst = np.maximum(worst, np.where(inside, d, -np.inf).max(1))
         return np.maximum(worst, 0)
 
@@ -170,15 +170,18 @@ def free_directions(v, move, rest, most=8):
     k = np.arange(600) + 0.5
     phi, th = np.arccos(1 - 2 * k / 600), np.pi * (1 + 5**0.5) * k
     S = np.vstack([np.eye(3), -np.eye(3), np.c_[np.cos(th) * np.sin(phi), np.sin(th) * np.sin(phi), np.cos(phi)]])
-    block = np.zeros(len(S))
+    normals = [np.zeros((0, 3))]
     for a in move:
         for b in rest:
             A, B = v.parts[a], v.parts[b]
             if (A.mesh.bounds[0] - 1 < B.mesh.bounds[1]).all() and (B.mesh.bounds[0] - 1 < A.mesh.bounds[1]).all():
                 z = Zone(A, B, 0.6, 3000)
-                if len(z):
-                    w = np.sort(np.maximum(-(z.grad @ S.T), 0), 0)[-max(1, len(z) // 50) :]
-                    block += np.maximum(-(z.grad @ S.T), 0).mean(0) + 0.3 * w.mean(0)
+                normals.append(z.grad)
+    G = np.vstack(normals)
+    if len(G):
+        axes = np.linalg.eigh(G.T @ G)[1].T  # a slot or a peg points along one of these
+        S = np.vstack([S[:6], axes, -axes, S[6:]])
+    block = np.maximum(-(G @ S.T), 0).mean(0) if len(G) else np.zeros(len(S))
     # A finer look around the best ones, because a slot allows only a degree or two.
     pick = []
     for i in np.argsort(block):
@@ -186,7 +189,7 @@ def free_directions(v, move, rest, most=8):
             pick.append(i)
         if len(pick) == most:
             break
-    return np.vstack([np.eye(3), -np.eye(3), S[pick]])
+    return np.vstack([S[:12], S[pick]])
 
 
 def polish(mover, d, step=0.5, reach=6.0):
@@ -208,28 +211,31 @@ def polish(mover, d, step=0.5, reach=6.0):
 
 def escape(v, move, rest, budget=0, step=0.25):
     """The way out of an assembly with the least press: straight first, then with turns when `budget` poses are allowed.
-    Returns press in mm, the path as shifts, and where the greatest press is on that path."""
+    Returns press in mm and the path as shifts."""
     m = Mover(v, move, rest).prepare()
     if not m.R:
-        return 0.0, np.zeros((1, 3)), None
+        return 0.0, np.zeros((2, 3))
     best = (np.inf, None)
     dirs = free_directions(v, move, [p.id for p in m.R])
-    trial = [(m.depth(np.array([0.5, 1, 2, 3])[:, None] * d).max(), i) for i, d in enumerate(dirs)]
-    for _, i in sorted(trial)[: 6 if budget else 4]:
-        d = polish(m, dirs[i])
-        for e in (d, dirs[i]):
+    s = np.array([0.5, 1, 2, 3, 5, 8, 12])[:, None]
+    trial = sorted((m.depth(s * d).max(), i) for i, d in enumerate(dirs))
+    for n, (first, i) in enumerate(trial[:4]):
+        # Small turns can save a slot that is a few degrees off. They cannot save a way that a wall blocks.
+        for e in (dirs[i], *((polish(m, dirs[i]),) if 0.02 < first < (1.5 if n else 3) else ())):
             L = m.out(e)
-            s = np.concatenate([np.arange(step, min(8, L), step), np.arange(min(8, L), L, 2 * step)])
-            q = m.depth(s[:, None] * e)
-            if q.max() < best[0] - 1e-3:
-                best = (float(q.max()), s[:, None] * e)
+            t = np.concatenate([np.arange(step, min(8, L), step), np.arange(min(8, L), L, 2 * step)])
+            q = m.depth(t[:, None] * e).max()
+            if q < best[0] - 1e-3:
+                best = (float(q), t[:, None] * e)
         if best[0] < 0.02:
             break
     if best[0] > 0.02 and budget:
-        got = wander(m, dirs, budget, best[0])
-        if got:
-            best = got
-    return best[0], best[1], m
+        best = wander(m, dirs, budget, best[0]) or best
+    if best[0] <= PRESS:  # measure the chosen way again with all points, or a small snap ridge is missed
+        near = m.depth(best[1])
+        k = np.unique(np.concatenate([np.argsort(-near)[:12], np.arange(min(12, len(near)))]))
+        best = (float(Mover(v, move, rest, 30000).depth(best[1][k]).max()), best[1])
+    return best
 
 
 def wander(m, dirs, budget, limit, step=0.6):
@@ -266,25 +272,44 @@ def take_apart(v, full):
     left, order = groups(v), []
     contact = {frozenset(p) for p in near_pairs(v)}
     touch = lambda a, b: any(frozenset((x, y)) in contact for x in a for y in b)
+    known = {}
+
+    def way(move, rest, budget):
+        """A part keeps its result while the parts that touch it stay the same."""
+        key = (move, frozenset(r for r in rest if any(frozenset((r, k)) in contact for k in move)), budget)
+        if key not in known:
+            known[key] = escape(v, move, rest, budget)
+        return known[key]
+
     while len(left) > 1:
-        found = []
         singles = [(g,) for g in left]
-        for trial in (singles, [c for c in combinations(left, 2) if touch(*c)] if len(left) > 2 else []):
+        pairs = [c for c in combinations(left, 2) if touch(*c)] if len(left) > 2 else []
+        found = []
+        for trial, budget in ((singles, 0), (pairs, 0), (singles, 3000 if full else 700), (pairs, 3000 if full else 0)):
+            if budget:  # turns cost time: only for small parts that a straight way does not free
+                trial = sorted(trial, key=lambda c: sum(len(g) for g in c))[: 12 if full else 3]
             for c in trial:
                 move = frozenset().union(*c)
                 rest = frozenset().union(*(g for g in left if g not in c))
-                press, path, m = escape(v, move, rest, budget=6000 if full else 1500)
-                found.append((press, len(move), sorted(move), path, c))
-                if press < 0.02:
-                    break
-            if found and min(f[0] for f in found) <= PRESS:
+                if rest:
+                    found.append((*way(move, rest, budget), c))
+                    if budget and found[-1][0] <= PRESS:
+                        break
+            if any(f[0] <= PRESS for f in found):
                 break
-        press, _, names, path, c = min(found, key=lambda f: (round(f[0], 2), f[1]))
-        order.append({"parts": names, "press_mm": round(press, 3), "first_move": None if len(path) < 2 else path[min(3, len(path) - 1)] / np.linalg.norm(path[min(3, len(path) - 1)]), "straight": bool(np.linalg.norm(np.cross(path[0], path[-1])) < 0.3 * np.linalg.norm(path[-1])), "path": path})
-        if len(c) > 1:  # they left together: part them on their own afterwards
-            sub, _, _ = escape(v, c[0], c[1], budget=6000 if full else 1500)
-            order.append({"parts": sorted(c[0]), "from": sorted(c[1]), "press_mm": round(sub, 3)})
-        left = [g for g in left if g not in c]
+        found.sort(key=lambda f: (round(f[0], 2), len(f[2])))
+        gone = set()
+        # All parts that come off now are off: a later one can only have more room.
+        for press, path, c in [f for f in found if f[0] <= 0.02] or [f for f in found if f[0] <= PRESS] or found[:1]:
+            if gone & set(c) or len(gone) + len(c) >= len(left):
+                continue
+            gone |= set(c)
+            end, one = path[-1], path[min(3, len(path) - 1)]
+            side = np.linalg.norm(path - np.outer(path @ end, end) / max(end @ end, 1e-9), axis=1).max()
+            order.append({"parts": sorted(frozenset().union(*c)), "press_mm": round(press, 3), "first_move": one / max(np.linalg.norm(one), 1e-9), "straight": bool(side < 0.3), "path": path})
+            if len(c) > 1:  # they left together: part them on their own afterwards
+                order.append({"parts": sorted(c[0]), "from": sorted(c[1]), "press_mm": round(escape(v, c[0], c[1], 3000 if full else 700)[0], 3)})
+        left = [g for g in left if g not in gone]
     return order
 
 

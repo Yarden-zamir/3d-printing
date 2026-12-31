@@ -1,58 +1,389 @@
 {
-  "_": "Printed specimens only. xy = along layers, z = across layers. Pairs are mean and spread (one standard deviation, or the plus-minus of the sheet). MPa, elongation in %. low = lowest mean minus spread, high = highest mean plus spread. A value that no source gives is null.",
+ "format": "print-materials/1",
+ "read_me": [
+  "Read materials.<id>.use. Each value there is [low, nominal, high]. `lab/verify/materials.py` works it out from `sources`, and a test fails when it is stale.",
+  "Directions: xy = along the layers, z = across the layers (between them).",
+  "low = lowest mean minus spread of all sheets, high = highest mean plus spread, nominal = median of the filament's own sheets. `modulus_kind` tells whether the stiffness is tensile or bending.",
+  "Every value is for a short load at room temperature. Wet, warm or long loaded parts are weaker and softer. No source here gives those values, so they are not estimated.",
+  "There is no bond strength between PETG and TPU: no source gives one. Take it as zero.",
+  "Find a filament by `names` (lower case) or `filament_ids` (Bambu).",
+  "`range_only_sources` are not this filament. They widen the range and never set the nominal."
+ ],
+ "materials": {
+  "petg-esun-hs": {
+   "label": "eSUN PETG+HS",
+   "names": ["petg+hs", "petg hs", "petg-hs", "epetg+hs", "esun petg+hs", "petg+hs black", "esun petg+hs black"],
+   "filament_ids": [],
+   "density_g_cm3": 1.26,
+   "poisson": 0.38,
+   "soft": false,
+   "warning": "eSUN gives no tensile modulus. The stiffness is its bending modulus. Its two sheets disagree on strength, so the range also takes in the other PETG sheets.",
+   "range_also_from": ["petg"],
+   "sources": [
+    {
+     "name": "eSUN PETG+HS values on the product page, repeated by a reseller",
+     "url": "https://shop3d.ca/products/esun-3d-printing-petg-hs-1kg",
+     "specimen": "printed (directions are given), settings not stated",
+     "conditioning": "not stated",
+     "tests": [
+      {"quantity": "tensile_strength", "direction": "xy", "mean": 49.52, "spread": null, "unit": "MPa", "standard": "GB/T 1040"},
+      {"quantity": "tensile_strength", "direction": "z", "mean": 39.6, "spread": null, "unit": "MPa", "standard": "GB/T 1040"},
+      {"quantity": "elongation", "direction": "xy", "mean": 8, "spread": null, "unit": "%", "standard": "GB/T 1040"},
+      {"quantity": "elongation", "direction": "z", "mean": 5.05, "spread": null, "unit": "%", "standard": "GB/T 1040"},
+      {"quantity": "flexural_modulus", "direction": "xy", "mean": 1915.89, "spread": null, "unit": "MPa", "standard": "GB/T 9341"},
+      {"quantity": "flexural_modulus", "direction": "z", "mean": 1506.88, "spread": null, "unit": "MPa", "standard": "GB/T 9341"},
+      {"quantity": "flexural_strength", "direction": "xy", "mean": 70.2, "spread": null, "unit": "MPa", "standard": "GB/T 9341"},
+      {"quantity": "flexural_strength", "direction": "z", "mean": 46, "spread": null, "unit": "MPa", "standard": "GB/T 9341"}
+     ]
+    },
+    {
+     "name": "eSUN ePETG+HS TDS V1.0, November 2023",
+     "url": "https://3d.nice-cdn.com/upload/file/eSUN_PETG_HS_Filament_TDS_V1.0_1_.pdf",
+     "specimen": "unclear: the sheet names injection moulding and also 20% infill with 4 walls. No direction given, and the strength is low, so it is filed under z",
+     "conditioning": "not stated",
+     "tests": [
+      {"quantity": "tensile_strength", "direction": "z", "mean": 29.2, "spread": null, "unit": "MPa", "standard": "GB/T 1040"},
+      {"quantity": "elongation", "direction": "z", "mean": 4.2, "spread": null, "unit": "%", "standard": "GB/T 1040"},
+      {"quantity": "flexural_modulus", "direction": "xy", "mean": 1708.7, "spread": null, "unit": "MPa", "standard": "GB/T 9341"},
+      {"quantity": "flexural_strength", "direction": "xy", "mean": 63, "spread": null, "unit": "MPa", "standard": "GB/T 9341"}
+     ]
+    }
+   ],
+   "use": {
+    "modulus_xy_mpa": [1400, 1812.295, 2170],
+    "strength_xy_mpa": [30, 49.52, 49.52],
+    "elongation_xy_pct": [5.0, 8, 9.8],
+    "flexural_strength_xy_mpa": [63, 66.6, 70.2],
+    "flexural_modulus_xy_mpa": [1600, 1812.295, 2170],
+    "modulus_z_mpa": [1410, 1506.88, 1950],
+    "strength_z_mpa": [12.6, 34.4, 39.6],
+    "elongation_z_pct": [1.0, 4.625, 5.9],
+    "flexural_strength_z_mpa": [44, 46, 53.5],
+    "flexural_modulus_z_mpa": [1464, 1506.88, 1950],
+    "modulus_kind": "bending"
+   }
+  },
   "petg": {
-    "names": ["petg", "petg hf", "petg basic", "generic petg"], "nu": 0.38, "density": 1.27,
-    "sources": [
-      {"name": "UltiMaker PETG TDS v1.00, 100% infill", "url": "https://um-support-files.ultimaker.com/materials/2.85mm/tds/PETG/Ultimaker-PETG-TDS-v1.00.pdf", "e_xy": [1939, 28], "e_z": [1711, 45], "s_xy": [46.2, 0.8], "s_z": [19.0, 6.4], "strain_xy": [5.9, 0.1], "strain_z": [1.8, 0.8], "bend_z": [50, 3.5]},
-      {"name": "Bambu PETG HF TDS V1.0", "url": "https://store.bblcdn.com/3a230e260a3a47c2b0db0156e07eef91.pdf", "e_xy": [1810, 190], "e_z": [1540, 130], "s_xy": [34, 4], "s_z": [23, 4], "strain_xy": [8.6, 1.2], "strain_z": [5.1, 0.8], "bend_z": [48, 4]},
-      {"name": "Prusament PETG TDS 1.1, printed bars", "url": "https://prusament.com/wp-content/uploads/2022/10/PETG_Prusament_TDS_2021_10_EN.pdf", "e_xy": [1500, 100], "s_xy": [47, 2], "strain_xy": [5.1, 0.1]}
-    ]
+   "label": "PETG, make not named",
+   "names": ["petg", "petg hf", "petg basic", "generic petg"],
+   "filament_ids": [],
+   "density_g_cm3": 1.27,
+   "poisson": 0.38,
+   "soft": false,
+   "sources": [
+    {
+     "name": "UltiMaker PETG TDS v1.00, 100% infill",
+     "url": "https://um-support-files.ultimaker.com/materials/2.85mm/tds/PETG/Ultimaker-PETG-TDS-v1.00.pdf",
+     "specimen": "printed, 100% infill, 0.15 mm layers, UltiMaker S5",
+     "conditioning": "room temperature for at least 24 h, humidity not stated",
+     "tests": [
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 1939, "spread": 28, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "tensile_modulus", "direction": "z", "mean": 1711, "spread": 45, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "tensile_strength", "direction": "xy", "mean": 46.2, "spread": 0.8, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "tensile_strength", "direction": "z", "mean": 19.0, "spread": 6.4, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "elongation", "direction": "xy", "mean": 5.9, "spread": 0.1, "unit": "%", "standard": "ASTM D3039"},
+      {"quantity": "elongation", "direction": "z", "mean": 1.8, "spread": 0.8, "unit": "%", "standard": "ASTM D3039"},
+      {"quantity": "flexural_strength", "direction": "z", "mean": 50, "spread": 3.5, "unit": "MPa", "standard": "ISO 178"},
+      {"quantity": "flexural_modulus", "direction": "xy", "mean": 1882, "spread": 30, "unit": "MPa", "standard": "ISO 178"},
+      {"quantity": "flexural_modulus", "direction": "z", "mean": 1489, "spread": 25, "unit": "MPa", "standard": "ISO 178"}
+     ]
+    },
+    {
+     "name": "Bambu PETG HF TDS V1.0",
+     "url": "https://store.bblcdn.com/3a230e260a3a47c2b0db0156e07eef91.pdf",
+     "specimen": "printed, 100% infill, 200 mm/s",
+     "conditioning": "annealed and dried at 75 °C for 8 h before the test: a dry, stress-free best case",
+     "tests": [
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 1810, "spread": 190, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "tensile_modulus", "direction": "z", "mean": 1540, "spread": 130, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "tensile_strength", "direction": "xy", "mean": 34, "spread": 4, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "tensile_strength", "direction": "z", "mean": 23, "spread": 4, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "elongation", "direction": "xy", "mean": 8.6, "spread": 1.2, "unit": "%", "standard": "ISO 527"},
+      {"quantity": "elongation", "direction": "z", "mean": 5.1, "spread": 0.8, "unit": "%", "standard": "ISO 527"},
+      {"quantity": "flexural_strength", "direction": "z", "mean": 48, "spread": 4, "unit": "MPa", "standard": "ISO 178"},
+      {"quantity": "flexural_modulus", "direction": "xy", "mean": 2050, "spread": 120, "unit": "MPa", "standard": "ISO 178"},
+      {"quantity": "flexural_modulus", "direction": "z", "mean": 1810, "spread": 140, "unit": "MPa", "standard": "ISO 178"}
+     ]
+    },
+    {
+     "name": "Prusament PETG TDS 1.1, printed bars",
+     "url": "https://prusament.com/wp-content/uploads/2022/10/PETG_Prusament_TDS_2021_10_EN.pdf",
+     "specimen": "printed, 100% rectilinear, 2 perimeters, 0.20 mm layers, MK3",
+     "conditioning": "not stated",
+     "tests": [
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 1500, "spread": 100, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "tensile_strength", "direction": "xy", "mean": 47, "spread": 2, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "elongation", "direction": "xy", "mean": 5.1, "spread": 0.1, "unit": "%", "standard": "ISO 527"},
+      {"quantity": "flexural_modulus", "direction": "xy", "mean": 1700, "spread": 100, "unit": "MPa", "standard": "ISO 178"}
+     ]
+    }
+   ],
+   "use": {
+    "modulus_xy_mpa": [1400, 1810, 2000],
+    "strength_xy_mpa": [30, 46.2, 49],
+    "elongation_xy_pct": [5.0, 5.9, 9.8],
+    "flexural_modulus_xy_mpa": [1600, 1882, 2170],
+    "modulus_z_mpa": [1410, 1625.5, 1756],
+    "strength_z_mpa": [12.6, 21.0, 27],
+    "elongation_z_pct": [1.0, 3.45, 5.9],
+    "flexural_strength_z_mpa": [44, 49.0, 53.5],
+    "flexural_modulus_z_mpa": [1464, 1649.5, 1950],
+    "modulus_kind": "tensile"
+   }
   },
   "pla": {
-    "names": ["pla", "pla basic", "pla matte"], "nu": 0.35, "density": 1.24,
-    "sources": [
-      {"name": "UltiMaker PLA TDS v5.00, 100% infill", "url": "https://www.alloys.com.au/Documents/Ultimaker-PLA-TDS-v5.00.pdf", "e_xy": [3250, 119], "e_z": [3071, 181], "s_xy": [52.5, 0.9], "s_z": [33.1, 2.8], "strain_xy": [3.4, 0.1], "strain_z": [2.0, 0.2]},
-      {"name": "Prusament PLA TDS 1.1, printed bars", "url": "https://prusament.com/wp-content/uploads/2022/10/PLA_Prusament_TDS_2021_10_EN.pdf", "e_xy": [2300, 100], "s_xy": [51, 3], "strain_xy": [2.9, 0.3]}
-    ]
+   "label": "PLA, make not named",
+   "names": ["pla", "pla basic", "pla matte"],
+   "filament_ids": [],
+   "density_g_cm3": 1.24,
+   "poisson": 0.35,
+   "soft": false,
+   "sources": [
+    {
+     "name": "UltiMaker PLA TDS v5.00, 100% infill",
+     "url": "https://www.alloys.com.au/Documents/Ultimaker-PLA-TDS-v5.00.pdf",
+     "specimen": "printed, 100% infill, 0.15 mm layers, UltiMaker S5",
+     "conditioning": "room temperature for at least 24 h, humidity not stated",
+     "tests": [
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 3250, "spread": 119, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "tensile_modulus", "direction": "z", "mean": 3071, "spread": 181, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "tensile_strength", "direction": "xy", "mean": 52.5, "spread": 0.9, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "tensile_strength", "direction": "z", "mean": 33.1, "spread": 2.8, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "elongation", "direction": "xy", "mean": 3.4, "spread": 0.1, "unit": "%", "standard": "ASTM D3039"},
+      {"quantity": "elongation", "direction": "z", "mean": 2.0, "spread": 0.2, "unit": "%", "standard": "ASTM D3039"},
+      {"quantity": "flexural_modulus", "direction": "xy", "mean": 3019, "spread": 87, "unit": "MPa", "standard": "ISO 178"},
+      {"quantity": "flexural_modulus", "direction": "z", "mean": 2740, "spread": 47, "unit": "MPa", "standard": "ISO 178"}
+     ]
+    },
+    {
+     "name": "Prusament PLA TDS 1.1, printed bars",
+     "url": "https://prusament.com/wp-content/uploads/2022/10/PLA_Prusament_TDS_2021_10_EN.pdf",
+     "specimen": "printed, 100% rectilinear, 2 perimeters, 0.20 mm layers, MK3",
+     "conditioning": "not stated",
+     "tests": [
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 2300, "spread": 100, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "tensile_strength", "direction": "xy", "mean": 51, "spread": 3, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "elongation", "direction": "xy", "mean": 2.9, "spread": 0.3, "unit": "%", "standard": "ISO 527"},
+      {"quantity": "flexural_modulus", "direction": "xy", "mean": 3100, "spread": 100, "unit": "MPa", "standard": "ISO 178"}
+     ]
+    }
+   ],
+   "use": {
+    "modulus_xy_mpa": [2200, 2775.0, 3369],
+    "strength_xy_mpa": [48, 51.75, 54],
+    "elongation_xy_pct": [2.6, 3.15, 3.5],
+    "flexural_modulus_xy_mpa": [2932, 3059.5, 3200],
+    "modulus_z_mpa": [2890, 3071, 3252],
+    "strength_z_mpa": [30.3, 33.1, 35.9],
+    "elongation_z_pct": [1.8, 2.0, 2.2],
+    "flexural_modulus_z_mpa": [2693, 2740, 2787],
+    "modulus_kind": "tensile"
+   }
   },
   "tpu-ams": {
-    "names": ["tpu for ams", "tpu-ams", "tpu 68d"], "nu": 0.45, "density": 1.22, "soft": true,
-    "warning": "One source. Its spread of 0.4 MPa on 1190 MPa cannot be right, and 1190 MPa is close to a hard plastic. Measure a printed strip before you trust a force.",
-    "sources": [
-      {"name": "Bambu TPU for AMS TDS V1.0", "url": "https://store.bblcdn.com/s5/default/0a98353dce6d486ca848b21d2b19a207.pdf", "e_xy": [1190, 0.4], "e_z": [600, 0.5], "s_xy": [22.4, 0.6], "s_z": [11.2, 0.5], "strain_xy": [650, 0], "strain_z": [31, 0]}
-    ]
+   "label": "Bambu TPU for AMS (68D)",
+   "names": ["tpu for ams", "tpu-ams", "tpu 68d", "bambu tpu for ams"],
+   "filament_ids": ["GFU02"],
+   "density_g_cm3": 1.26,
+   "poisson": 0.45,
+   "soft": true,
+   "warning": "Only one sheet exists, its spread of 0.4 MPa on 1190 MPa cannot be right, and no bending modulus is given. Moulded TPU of 63D and 75D has 260 and 560 MPa, so the real stiffness may be 2 to 4 times lower than 1190 MPa. Measure a printed strip before you trust a force.",
+   "sources": [
+    {
+     "name": "Bambu TPU for AMS TDS V1.0",
+     "url": "https://store.bblcdn.com/s5/default/0a98353dce6d486ca848b21d2b19a207.pdf",
+     "specimen": "printed, 100% infill, 130 mm/s",
+     "conditioning": "annealed and dried at 70 °C for 12 h before the test: a dry, stress-free best case",
+     "tests": [
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 1190, "spread": 0.4, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "tensile_modulus", "direction": "z", "mean": 600, "spread": 0.5, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "tensile_strength", "direction": "xy", "mean": 22.4, "spread": 0.6, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "tensile_strength", "direction": "z", "mean": 11.2, "spread": 0.5, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "elongation", "direction": "xy", "mean": 650, "spread": null, "unit": "%", "standard": "ISO 527"},
+      {"quantity": "elongation", "direction": "z", "mean": 31, "spread": null, "unit": "%", "standard": "ISO 527"}
+     ]
+    }
+   ],
+   "range_only_sources": [
+    {
+     "name": "BASF Elastollan 1164D, Shore 63D",
+     "url": "https://download.basf.com/p1/8a8082587fd4b608017fd6411cdd6d63/en/",
+     "specimen": "injection moulded, another maker, close hardness",
+     "conditioning": "maker's standard, about 23 °C",
+     "tests": [
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 260, "spread": null, "unit": "MPa", "standard": "ISO 527-2"}
+     ]
+    },
+    {
+     "name": "BASF Elastollan 1174D, Shore 75D",
+     "url": "https://download.basf.com/p1/8a8082587fd4b608017fd6411cdd6d63/en/",
+     "specimen": "injection moulded, another maker, close hardness",
+     "conditioning": "maker's standard, about 23 °C",
+     "tests": [
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 560, "spread": null, "unit": "MPa", "standard": "ISO 527-2"}
+     ]
+    }
+   ],
+   "use": {
+    "modulus_xy_mpa": [260, 1190, 1190.4],
+    "strength_xy_mpa": [21.8, 22.4, 23.0],
+    "elongation_xy_pct": [650, 650, 650],
+    "modulus_z_mpa": [131.092, 600, 600.5],
+    "strength_z_mpa": [10.7, 11.2, 11.7],
+    "elongation_z_pct": [31, 31, 31],
+    "modulus_kind": "tensile"
+   }
   },
   "tpu-95a": {
-    "names": ["tpu 95a", "tpu95a"], "nu": 0.45, "density": 1.22, "soft": true,
-    "sources": [
-      {"name": "UltiMaker TPU 95A TDS V2.01, 100% infill", "url": "https://um-support-files.ultimaker.com/materials/2.85mm/tds/TPU-95A/TDS-TPU95A-V2.01-250915.pdf", "e_xy": [67, 6], "e_z": [56, 3], "s_xy": [23.7, 2.1], "s_z": [6.4, 0.5], "strain_xy": [560, 0], "strain_z": [82.3, 18.4]}
-    ]
+   "label": "UltiMaker TPU 95A",
+   "names": ["tpu 95a", "tpu95a"],
+   "filament_ids": [],
+   "density_g_cm3": 1.22,
+   "poisson": 0.45,
+   "soft": true,
+   "sources": [
+    {
+     "name": "UltiMaker TPU 95A TDS V2.01, 100% infill",
+     "url": "https://um-support-files.ultimaker.com/materials/2.85mm/tds/TPU-95A/TDS-TPU95A-V2.01-250915.pdf",
+     "specimen": "printed, 100% infill, 0.15 mm layers, UltiMaker S5",
+     "conditioning": "room temperature for at least 24 h, humidity not stated",
+     "tests": [
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 67, "spread": 6, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "tensile_modulus", "direction": "z", "mean": 56, "spread": 3, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "tensile_strength", "direction": "xy", "mean": 23.7, "spread": 2.1, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "tensile_strength", "direction": "z", "mean": 6.4, "spread": 0.5, "unit": "MPa", "standard": "ASTM D3039"},
+      {"quantity": "elongation", "direction": "xy", "mean": 560, "spread": null, "unit": "%", "standard": "ASTM D3039"},
+      {"quantity": "elongation", "direction": "z", "mean": 82.3, "spread": 18.4, "unit": "%", "standard": "ASTM D3039"}
+     ]
+    }
+   ],
+   "use": {
+    "modulus_xy_mpa": [61, 67, 73],
+    "strength_xy_mpa": [21.6, 23.7, 25.8],
+    "elongation_xy_pct": [560, 560, 560],
+    "modulus_z_mpa": [53, 56, 59],
+    "strength_z_mpa": [5.9, 6.4, 6.9],
+    "elongation_z_pct": [63.9, 82.3, 100.7],
+    "modulus_kind": "tensile"
+   }
   },
   "tpu-95a-hf": {
-    "names": ["tpu 95a hf"], "nu": 0.45, "density": 1.22, "soft": true,
-    "warning": "The sheet gives 9.8 MPa where another 95A sheet gives 67 MPa. The test range is not stated, so the small-strain stiffness may be much higher.",
-    "sources": [
-      {"name": "Bambu TPU 95A HF TDS V1.0", "url": "https://store.bblcdn.eu/s8/default/16df21baf482453999b3dbb61cc110e7/Bambu_TPU_95A_HF_Technical_Data_Sheet.pdf", "e_xy": [9.8, 0.7], "e_z": [7.4, 0.6], "s_xy": [27.3, 0.8], "s_z": [22.3, 0.6], "strain_xy": [650, 0], "strain_z": [480, 0]}
-    ]
+   "label": "Bambu TPU 95A HF",
+   "names": ["tpu 95a hf"],
+   "filament_ids": [],
+   "density_g_cm3": 1.22,
+   "poisson": 0.45,
+   "soft": true,
+   "warning": "The sheet gives 9.8 MPa where another 95A sheet gives 67 MPa. The strain range of the test is not stated, so the stiffness at small strain may be much higher.",
+   "sources": [
+    {
+     "name": "Bambu TPU 95A HF TDS V1.0",
+     "url": "https://store.bblcdn.eu/s8/default/16df21baf482453999b3dbb61cc110e7/Bambu_TPU_95A_HF_Technical_Data_Sheet.pdf",
+     "specimen": "printed, 100% infill, 140 mm/s",
+     "conditioning": "annealed and dried at 70 °C for 12 h before the test: a dry, stress-free best case",
+     "tests": [
+      {"quantity": "tensile_modulus", "direction": "xy", "mean": 9.8, "spread": 0.7, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "tensile_modulus", "direction": "z", "mean": 7.4, "spread": 0.6, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "tensile_strength", "direction": "xy", "mean": 27.3, "spread": 0.8, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "tensile_strength", "direction": "z", "mean": 22.3, "spread": 0.6, "unit": "MPa", "standard": "ISO 527"},
+      {"quantity": "elongation", "direction": "xy", "mean": 650, "spread": null, "unit": "%", "standard": "ISO 527"},
+      {"quantity": "elongation", "direction": "z", "mean": 480, "spread": null, "unit": "%", "standard": "ISO 527"}
+     ]
+    }
+   ],
+   "use": {
+    "modulus_xy_mpa": [9.1, 9.8, 10.5],
+    "strength_xy_mpa": [26.5, 27.3, 28.1],
+    "elongation_xy_pct": [650, 650, 650],
+    "modulus_z_mpa": [6.8, 7.4, 8.0],
+    "strength_z_mpa": [21.7, 22.3, 22.9],
+    "elongation_z_pct": [480, 480, 480],
+    "modulus_kind": "tensile"
+   }
   },
-  "tpu": {"names": ["tpu"], "like": ["tpu-95a", "tpu-95a-hf", "tpu-ams"], "nu": 0.45, "density": 1.22, "soft": true, "warning": "The kind of TPU is not named. The sheets differ by more than 100 times in stiffness. Name the filament."},
-  "steel": {"names": ["steel"], "nu": 0.3, "density": 7.85, "rigid": true, "sources": []},
-  "rubber": {"names": ["rubber"], "nu": 0.45, "density": 1.1, "rigid": true, "sources": []},
-  "existing device": {"names": ["existing device"], "nu": 0.3, "density": 1.2, "rigid": true, "sources": []},
-  "friction": {
-    "low": 0.15, "nominal": 0.4, "high": 0.6,
-    "why": "PETG on steel 0.14 to 0.17 slow and dry, up to 0.55 to 0.64 in other tests. No test of PETG on PETG found.",
-    "sources": ["https://www.revmaterialeplastice.ro/pdf/6%20BRAILEANU%20%203%2023.pdf", "https://www.mdpi.com/2076-3417/14/16/7161", "https://journal.ump.edu.my/index.php/ijame/article/download/11091/3694/51756"],
-    "tpu": {"low": 0.2, "nominal": 0.6, "high": 1.2, "why": "TPU on steel 0.2 to 0.89, unfilled TPU 0.3 to over 1.2", "sources": ["https://www.mdpi.com/1996-1944/19/23/5024/pdf", "https://doi.org/10.3390/polym18212747"]}
+  "tpu": {
+   "label": "TPU, kind not named",
+   "names": ["tpu"],
+   "filament_ids": [],
+   "density_g_cm3": 1.22,
+   "poisson": 0.45,
+   "soft": true,
+   "warning": "The kind of TPU is not named. The sheets differ by more than 100 times in stiffness. Name the filament.",
+   "range_also_from": ["tpu-95a", "tpu-95a-hf", "tpu-ams"],
+   "sources": [],
+   "use": {
+    "modulus_xy_mpa": [9.1, 67, 1190.4],
+    "strength_xy_mpa": [21.6, 23.7, 28.1],
+    "elongation_xy_pct": [560, 650, 650],
+    "modulus_z_mpa": [6.8, 56, 600.5],
+    "strength_z_mpa": [5.9, 11.2, 22.9],
+    "elongation_z_pct": [31, 82.3, 480],
+    "modulus_kind": "tensile"
+   }
   },
-  "infill": {
-    "why": "Stiffness of the infill = walls x C x density^n. Published n runs from 0.6 to 2.2 for gyroid. No source found at 10%.",
-    "low": [0.9, 2.2], "nominal": [0.9, 1.58], "high": [0.9, 1.0], "strength_exponent": 1.5,
-    "sources": ["https://www.mdpi.com/2079-3197/12/12/248"]
+  "steel": {
+   "label": "Steel",
+   "names": ["steel"],
+   "filament_ids": [],
+   "density_g_cm3": 7.85,
+   "poisson": 0.3,
+   "soft": false,
+   "sources": [],
+   "rigid": true
   },
-  "tolerance": {
-    "why": "PLA and PETG test prints were off by 0.03 to 0.09 mm (mean per size). Shrinkage left after the slicer and elephant's foot are assumed.",
-    "face_sd": 0.05, "face_mean": 0.02, "shrink": [0.0, 0.004], "foot": [0.0, 0.2], "foot_height": 0.4,
-    "sources": ["https://mt.ujep.cz/artkey/mft-202602-0008_3d-printing-8211-dimensional-accuracy-and-stability-of-pla-and-petg-prints-using-the-fdm-technology.php"]
+  "rubber": {
+   "label": "Rubber foot",
+   "names": ["rubber"],
+   "filament_ids": [],
+   "density_g_cm3": 1.1,
+   "poisson": 0.45,
+   "soft": false,
+   "sources": [],
+   "rigid": true
+  },
+  "existing device": {
+   "label": "Existing device",
+   "names": ["existing device"],
+   "filament_ids": [],
+   "density_g_cm3": 1.2,
+   "poisson": 0.3,
+   "soft": false,
+   "sources": [],
+   "rigid": true
   }
+ },
+ "bonds": {
+  "petg+tpu": {"strength_mpa": 0, "why": "No measured value found. Join them by shape."}
+ },
+ "friction": {
+  "low": 0.15,
+  "nominal": 0.4,
+  "high": 0.6,
+  "why": "PETG on steel 0.14 to 0.17 slow and dry, up to 0.55 to 0.64 in other tests. No test of PETG on PETG found.",
+  "sources": ["https://www.revmaterialeplastice.ro/pdf/6%20BRAILEANU%20%203%2023.pdf", "https://www.mdpi.com/2076-3417/14/16/7161", "https://journal.ump.edu.my/index.php/ijame/article/download/11091/3694/51756"],
+  "tpu": {
+   "low": 0.2,
+   "nominal": 0.6,
+   "high": 1.2,
+   "why": "TPU on steel 0.2 to 0.89, unfilled TPU 0.3 to over 1.2",
+   "sources": ["https://www.mdpi.com/1996-1944/19/23/5024/pdf", "https://doi.org/10.3390/polym18212747"]
+  }
+ },
+ "infill": {
+  "why": "Stiffness of the infill = walls x C x density^n. Published n runs from 0.6 to 2.2 for gyroid. No source found at 10%.",
+  "low": [0.9, 2.2],
+  "nominal": [0.9, 1.58],
+  "high": [0.9, 1.0],
+  "strength_exponent": 1.5,
+  "sources": ["https://www.mdpi.com/2079-3197/12/12/248"]
+ },
+ "tolerance": {
+  "why": "PLA and PETG test prints were off by 0.03 to 0.09 mm (mean per size). Shrinkage left after the slicer and elephant's foot are assumed.",
+  "face_sd": 0.05,
+  "face_mean": 0.02,
+  "shrink": [0.0, 0.004],
+  "foot": [0.0, 0.2],
+  "foot_height": 0.4,
+  "sources": ["https://mt.ujep.cz/artkey/mft-202602-0008_3d-printing-8211-dimensional-accuracy-and-stability-of-pla-and-petg-prints-using-the-fdm-technology.php"]
+ }
 }
