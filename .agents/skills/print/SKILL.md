@@ -1,0 +1,62 @@
+---
+name: print
+description: Start here for any physical part or print on Carl, from an idea, a photo or a model file to a finished, recorded print. Covers design choices, colors and waste, checks, slicing, the go, watching and the result. Not for the public site alone; use archive-print there.
+---
+
+# From idea to print
+
+Carl is a Bambu Lab P2S with a 0.4 mm nozzle, textured plate and AMS 2 Pro. All state is in one private store: `node lab/cli.mjs` lists its commands. Yarden sees every draft at http://127.0.0.1:4860. `lab/README.md` holds the shared formats.
+
+A request for an idea, a design or a slice never allows a print.
+
+## 1. Look before you design
+
+- `node lab/cli.mjs design list` and `job list`: is there an earlier version, a result or a failure to learn from?
+- `node lab/cli.mjs spool list`: what is loaded. An unknown amount stays unknown; ask for the weight only when the plan could run out.
+- Settle use, load, contact with other objects, size and the look that matters. Ask only for what would change the shape. Measure a supplied object; never guess a mating size.
+
+## 2. Decide shape and printing together
+
+Choose orientation, split and colors before you add detail. They fix strength, waste and support, and a later slicer setting cannot repair them.
+
+**Colors.** The default is no color change inside a layer.
+1. One material, or each color as its own part that locks in mechanically. Print it on its own plate, or group after group on one plate.
+2. Colors in flat height bands: one change for each band.
+3. Colors that share layers: only if Yarden wants that look after seeing the changes, grams and time. Mixed layers once cost 105 changes, 41 g and 5.4 h; separate parts of a similar toy cost 1 change, 0.25 g and 2.2 h.
+
+**Materials.** Read values by exact filament name, never by family.
+- "TPU for AMS" (loaded, red) is a tough plastic, not rubber. Its data sheet says 1190 MPa for dried, annealed bars; comparable moulded grades suggest as little as 260. Design a flexing part for that whole range, or measure a printed strip first. Values with sources: `lab/verify/materials.json`. For grip, a soft hinge or a bumper use a soft TPU such as 95A HF. It feeds from the outside spool, so it cannot alternate with PETG in one job.
+- PETG and TPU are not proven to bond. Hold them together with an undercut, a pin or a screw.
+- Black PETG needs a 75 °C plate and red TPU 35 °C. Do not mix them in a layer. If TPU stays on the plate for the PETG, it is heated again; use separate plates when its shape matters.
+
+**Shape.** Lay the part so that the load runs along the layers. Prefer a broad base over a tall edge: two TPU cases on edge, on tall tree supports, are the one clear failure so far. Turn or split a part before you accept supports. Keep moving parts and snaps out of thin vertical pins.
+
+## 3. Draft, check, show
+
+- Model with `model-for-print`. Keep the source with named dimensions.
+- Store each draft as a new version with parent, reason, changes, parts, joints, mates and loads: `node lab/cli.mjs version put`. Never overwrite one. Then give Yarden its link: `http://127.0.0.1:4860/#bench/<version, / as %2F>`.
+- Check mesh, fit, movement and strength. Report what a check cannot show. A part that must fit a known object is checked against its measured size. Print a fit sample only when a wrong size would waste a long print and no earlier print answers it.
+- Offer several directions when looks decide. Yarden chooses.
+
+## 4. Plan the print
+
+`node lab/plan/plan.mjs <version> --limit 6`
+
+- Compare changes, waste, supports, time and hand work, and say what the chosen plan gives up. Keep walls, infill and layer height that the design needs.
+- Keep a proven plan if the gain is a few minutes or grams.
+- `node lab/twin/cli.mjs advise <slice>` stores a risk forecast. It must exist before the print starts, or it proves nothing later. It is advice with a very short record, not a verdict. Look at each place it names.
+- Look at the sliced layers yourself: first layer, first bridge, thin tall posts, support contact. Read `prepare-carl` for presets.
+
+## 5. Get the go
+
+Show one message with picture, link, plates, time, grams by spool, changes and waste, open risks and what to clear. Then ask for a go for that exact file with an empty plate.
+
+- Record the go in Yarden's words: `node lab/cli.mjs approve <slice> --words "…" --plate-clear`. It covers one print of one file. Another file, a new slice or a second plate needs a new go.
+- Send through Bambu Studio with Traditional timelapse on. If Studio offers to slice again, stop; the file is no longer the approved one. Check that the job shows the right file, spools and recording.
+
+## 6. Watch and learn
+
+- `node lab/printer/cli.mjs status`: an old report is not the present state. At a pause or an odd picture, look first and say what you see.
+- After a hit, a loose cover, broken supports or plastic on the nozzle: do not resume and do not suggest it. A resume after such damage made a real failure worse.
+- At the end record real time, result, photo and problems, also for a good print: `node lab/twin/cli.mjs outcome <job> …`. Ask Yarden for the fit and the look. "Finished" on the printer does not mean the part is good.
+- Put a lesson where the next agent meets it: a limit in code, a value with its source, or one line in this skill.
