@@ -48,6 +48,8 @@ Write a job file in `.local/new-prints`:
 }
 ```
 
+Add `"job": "<ID>"` when the workshop store has this print (`node lab/cli.mjs job list`). The site then joins both. Without it, the same day and weight join them.
+
 For a known design give only the `key` of its listing. Set `tall` when the print is higher than about 60 mm. `plate` is a crop of the last frame. Yarden’s own photos go to `media/approved` first and into `photos`, with `id`, `file` and `caption`. They lead the record.
 
 Run `node tools/new-print.mjs prepare <job.json>` and look at the contact sheet and the photo. No person, room, screen, label or serial number may show. Describe only what the pictures and Print History show. New designs get no 3D view, because their licenses rarely allow it.

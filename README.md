@@ -8,6 +8,7 @@
 - [Prepare Carl](.agents/skills/prepare-carl/SKILL.md) and check a plate. Requests on the site stay separate from printer controls.
 - [Update the archive](docs/archive.md) with a model, a completed print or an incident. [Check Daybreak’s physical fit](https://github.com/Yarden-zamir/3d-printing/issues/1) before treating the shell as proven.
 - [Read the print lessons](docs/printing.md) and [see the Kitshn recipe](kitshn.recipe.ts).
+- [How the site, the workshop PC and Yarden's decisions fit together](docs/one-site.md).
 - [Update spool availability](docs/materials.md), [regenerate interactive views](docs/views.md) and [handle private model files](docs/archive.md#private-requests).
 
 ## Work locally

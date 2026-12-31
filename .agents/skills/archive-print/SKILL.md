@@ -7,6 +7,8 @@ description: Add a model, a completed print or a failed attempt to Print Lab, in
 
 Use the workshop guide in `docs/archive.md`. Give different geometries separate IDs. A new slice of the same mesh stays on the same model. Use a single print record per physical attempt, with an outcome for each model. A completed print stays green after any later failure.
 
+The sync already shows the facts of every stored print, see `docs/one-site.md`. This skill adds the story, credits, reviewed media and 3D. Set `job` in the record to the ID of the print in the store, so the site shows one print and not two.
+
 Record the source, profile, designer, license and changes. Keep raw files private. Choose reviewed media that show the object. Remove metadata and unrelated surroundings before recording the publication hashes. Never infer redistribution rights from a download.
 
 For a new shape, render and inspect the public views using `docs/views.md`. Treat compressed preview parts as public geometry. Review the affected family when changing a shared shell. Never publish `.local/Studio` or attach a visitor’s private model to a public record. Update `docs/status.md` with the serving release and live evidence. Separate that from local tests and the exact action a person confirmed.

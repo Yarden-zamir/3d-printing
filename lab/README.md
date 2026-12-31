@@ -8,7 +8,7 @@ Speed, quality, control and visibility, together. Yarden can open any draft in 3
 
 ## Rules that code must enforce
 
-- The store is `LAB_HOME`, by default `~/.print-lab`. It is private. Tests use their own `LAB_HOME`. Nothing goes from it to the public site without a selection by Yarden.
+- The store is `LAB_HOME`, by default `~/.print-lab`. It is private. Tests use their own `LAB_HOME`. Facts of a print go to the public site by themselves, only through the list of fields in `lab/web/public.mjs`. Words and pictures need Yarden's Publish; films and models also need a release. See `docs/one-site.md`.
 - An unknown value is null and shown as unknown. `provenance` names the source: `printer`, `slicer estimate`, `studio history`, `user`, `calculated`. An estimate never becomes a real value.
 - A check states its method and its limitations. `unknown` is a result. A check counts only after it has failed on a part that we broke on purpose.
 - Upload, start, resume, a filament change and heating or movement act on the real printer. A start needs a single-use go for the exact file with an empty plate: `store.consumeApproval`. Resume needs a fresh single-use go for that job, and stays blocked after reported damage, an unknown note or a gap in the watch. An AMS retry is done only at the printer panel, after a look at it. Reading and pause are always allowed. Stop needs the words of Yarden, recorded with the command, because it ends a print.

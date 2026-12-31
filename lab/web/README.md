@@ -58,13 +58,13 @@ JavaScript runs under Node's permission model: that folder only, no network, no 
 
 ## From here to the public site
 
-Nothing is published from this page.
+`sync.mjs` sends the facts of each print, and what Yarden publishes on the site. [One site](../../docs/one-site.md) explains the fields, the orders and the release. Nothing is published from the local page itself. Films, models and originals keep this path:
 
 1. Yarden ticks files on a print or a version. The mark holds role, name and SHA-256. A file that changes later is no longer selected.
 2. `#public` shows what each selection still needs: rights, a real photo, crops, metadata, sound, and a draft of the record for `data/`.
 3. An agent makes the public copies and shows them. Yarden says go for those copies. The existing runbook in `docs/new-prints.md` publishes them.
 
-The public site never reads the store, and the store never pushes.
+The public site never reads the store. Only the sync writes to it, and it takes no order for the printer.
 
 ## On the phone
 
@@ -76,7 +76,7 @@ The public site never reads the store, and the store never pushes.
 | Limits | none | a temporary card ends after at most 7 days; a lasting one needs a machine grant | 100 MB per file; each change needs an upload |
 | Who gets in | whoever uses this PC | the people that Access lets into the Room | the people that Access lets into the Room |
 
-🟢 Keep the local app as the only program and put a private port card in front of it when the phone is needed. It adds no copy and no second version. A Site fits only the chosen public subset.
+🟢 On the phone, use prints.yarden-zamir.com and sign in: notes, results, questions and publishing are there. The local app stays for models, toolpaths and files. A private port card is only needed to open those away from the PC.
 
 To allow the address: `LAB_WEB_HOSTS=<address of the card> node lab/web/serve.mjs`. Through that address the page only reads; `LAB_WEB_REMOTE_MARKS=1` also allows marks. The app relies on the card for the sign-in: it does not check the Access token itself yet. Do that before a lasting card. No card, grant or deployment exists.
 

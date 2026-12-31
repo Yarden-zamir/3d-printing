@@ -34,6 +34,8 @@ Two things must never show. The right edge of the frame shows the room, so keep 
 
 ## Publish only selected copies
 
+This covers photos, films, stories and geometry. The facts of a print, such as time, filament and waste, reach the site [by themselves](one-site.md).
+
 The local workspace keeps originals under `private/archive`. This is an ignored link to storage beside the checkout. The original case projects stay in private storage. The [interactive previews](views.md) include compressed geometry that visitors can extract and edit. Use `node tools/vault.mjs verify` to check every indexed file, or `node tools/vault.mjs locate daybreak` to locate a case. Set `PRINT_ARCHIVE` for an alternate local copy.
 
 1. Check the license. Crop to the part, strip image metadata, remove audio and review all footage for faces, surroundings and device identifiers. Keep the unedited originals private.

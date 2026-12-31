@@ -54,6 +54,11 @@ async function check(name) {
     body: JSON.stringify({ params }),
   });
   if (name === 'archive') {
+    for (const collection of ['prints', 'pictures', 'desk', 'previews', 'orders'])
+      assert.ok([401, 403].includes((await get('/_kitshn/data/' + collection)).status), 'Unexpected public access to ' + collection);
+    const facts = await get('/_kitshn/query/lab', { method: 'POST', headers: { origin: host, 'x-kitshn-requested': '1', 'content-type': 'application/json' }, body: '{"params":{}}' });
+    assert.equal(facts.status, 200);
+    for (const row of (await facts.json()).rows) assert.deepEqual(Object.keys(row).sort(), ['at', 'data', 'id']);
     assert.ok([401, 403].includes(read.status), 'Unexpected request history access');
     for (const query of ['my_uploads', 'my_files', 'inbox_files', 'request_access', 'inbox_access']) {
       const answer = await get('/_kitshn/query/' + query);

@@ -85,3 +85,10 @@
 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .desk-away .desk { visibility: hidden; }
+.lab-scroll table { overflow-wrap: normal; }
+.lab-scroll thead th, .lab-card .lab-scroll td { white-space: nowrap; }
+.lab-card .lab-scroll tbody th { min-width: 118px; }
+.lab-card .lab-scroll small { display: block; font-weight: 450; }
+.lab-scroll thead a { white-space: normal; }
+.lab .heading + .sub { margin-bottom: 14px; }
+.lab-two .sub { margin-bottom: 8px; }

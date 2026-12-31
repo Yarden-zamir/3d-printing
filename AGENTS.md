@@ -10,4 +10,4 @@ Run the raised Pixel 9a cases as separate jobs. Confirm the plate was cleared be
 
 ## Workshop and archive
 
-Treat a site request as an idea for review. Never turn it into an automatic queue entry or printer command. Keep original media and model files in private storage. Publish only the print-focused copies selected for the public archive. Keep source licenses, print outcomes and fit checks separate.
+Treat a site request as an idea for review. Never turn it into an automatic queue entry or printer command. Keep original media and model files in private storage. The facts of a print are public by themselves, through the field list in `lab/web/public.mjs`. Words, pictures, films and models are public only after Yarden chooses them. Hide a gift or another private print before the sync runs. The public site has no control of the printer. See `docs/one-site.md`. Keep source licenses, print outcomes and fit checks separate.
