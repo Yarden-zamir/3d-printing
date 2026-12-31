@@ -257,8 +257,65 @@ export async function materialPages(browser, base, output) {
     await click('form [type=submit]');
     await page.getByText('On hand test', { exact: true }).waitFor();
     assert.doesNotMatch(await locate('.post .saved-filament').first().textContent(), /supply/);
+    // A legacy one-filament link recolors the body but leaves the red trim.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(base + '/#model/poppy-axolotl/10601');
+    const areas = locate('.area-choice');
+    const expectPoppy = (root, body, accent) => page.waitForFunction(([root, body, accent]) => {
+      const c = document.querySelector(root + ' canvas');
+      if (!c) return false;
+      const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      const count = { blue: 0, yellow: 0, red: 0, black: 0 };
+      for (let i = 0; i < px.length; i += 16) {
+        if (px[i + 3] < 200) continue;
+        const r = px[i], g = px[i + 1], b = px[i + 2];
+        if (r > g + 90 && r > b + 90) count.red++;
+        if (b > r + 90 && b > g + 50) count.blue++;
+        if (Math.min(r, g) > b + 60) count.yellow++;
+        if (Math.max(r, g, b) < 80) count.black++;
+      }
+      return count[body] > 500 && count[accent] > 100;
+    }, [root, body, accent]);
+    await expectPoppy('#zoom', 'blue', 'red');
+    assert.match(await locate('.copy dl').innerText(), /176\.1 × 64\.6 × 29\.0 mm/);
+    assert.equal(await areas.count(), 2);
+    assert.match(await areas.nth(1).locator('summary').innerText(), /Gills, face & paws.*Red/s);
+    await locate('#picker [data-original]').press('Enter');
+    await expectPoppy('#zoom', 'black', 'red');
+    assert.ok(page.url().endsWith('#model/poppy-axolotl'));
+    for (const [i, color, type] of [[0, 'blue', 'pla'], [1, 'yellow', 'tpu']]) {
+      const area = areas.nth(i);
+      await area.locator('summary').press('Enter');
+      await area.locator('[data-tone="' + color + '"]').press('Space');
+      await area.locator('[data-type="any-' + type + '"]').press('Space');
+      await area.locator('summary').press('Enter');
+    }
+    const path = 'poppy-axolotl/10601+any-tpu-yellow';
+    assert.ok(page.url().endsWith('#model/' + path));
+    await page.reload();
+    await expectPoppy('#zoom', 'blue', 'yellow');
+    await click('a.back');
+    await locate('[data-spin="poppy-axolotl"]').scrollIntoViewIfNeeded();
+    await expectPoppy('[data-spin="poppy-axolotl"]', 'blue', 'yellow');
+    await click('[href="#model/' + path + '"] h3');
+    await click('#request-model');
+    await expectPoppy('#request-preview', 'blue', 'yellow');
+    assert.match(await locate('[data-picker="requested-model"] button').textContent(), /176\.1 × 64\.6 × 29\.0 mm/);
+    assert.equal(await areas.count(), 2);
+    await click('form [type=submit]');
+    await page.locator('.saved-filament').filter({ hasText: /Body, head & gill veins: .*Blue.*Gills, face & paws: TPU · Yellow.*supply/ }).waitFor();
+    // Switching models in an existing draft replaces the controls, not the form.
+    await page.fill('textarea', 'Keep my draft');
+    for (const [term, n] of [['Poppy', 2], ['Daybreak', 0]]) {
+      await click('[data-picker="requested-model"] button');
+      await page.fill('.choice-search', term);
+      await page.keyboard.press('Enter');
+      assert.equal(await areas.count(), n);
+      assert.equal(await locate('textarea').inputValue(), 'Keep my draft');
+    }
+    assert.equal(await locate('.filament-search').count(), 1);
     assert.deepEqual(errors, []);
-    console.log('Workshop, model tint, shades, custom names and three saved request choices passed.');
+    console.log('Workshop, model tint, shades, custom names and per-area request choices passed.');
   } finally {
     await page.close();
   }

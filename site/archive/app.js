@@ -1,8 +1,8 @@
-import { isDrawing, result, statusFor, fullDate, elapsed, matches, topicsFor } from './core.js';
+import { isDrawing, result, statusFor, fullDate, elapsed, matches, topicsFor, physicalSize } from './core.js';
 import { session, $, esc, stamp, wireForm, removeButton, notice, sameWriter } from './forms.js';
 import { archive, comments } from './origins.js';
-import { indexFilaments, filamentFields, materialWarning } from './filaments.js';
-import { filamentPicker, shelfMarkup, previewFilaments } from './picker.js';
+import { indexFilaments, filamentFields, materialWarning, selectionFor } from './filaments.js';
+import { filamentPicker, modelPicker, shelfMarkup, previewFilaments } from './picker.js';
 import { bindSpins, modelInspector, spinColor } from './orbit.js';
 import { choiceMarkup, setupChoice, closeChoices } from './choices.js';
 import { parseModelLink, renderModelLink } from './request-input.js';
@@ -35,6 +35,8 @@ const main = $('main'),
   light = $('#lightbox');
 let catalog, prints, models, cards, sources, byId, topics, requestChoices, materials;
 let activeViewer;
+// Back to the catalog keeps a design's own choices until the next global preview.
+const areaLooks = new Map();
 // Facts from the workshop PC, and the owner's part of the pages once a controller is signed in.
 let lab = { rows: [], foresight: null };
 let now = null;
@@ -135,14 +137,15 @@ function tile(m) {
   </a>`;
 }
 // Paint every card in a grid. A chosen filament always shows the model, never a photo.
-function paintCards(root, id) {
-  const item = materials.choices.get(id);
+function paintCards(root, ref) {
   for (const surface of root.querySelectorAll('.model [data-spin]')) {
+    const key = surface.dataset.spin;
+    const id = root.id === 'results' ? areaLooks.get(key) ?? ref : ref;
     if (surface.dataset.paint === id) continue;
     surface.dataset.paint = id;
-    surface.closest('a').href = '#model/' + surface.dataset.spin + (id === 'auto' ? '' : '/' + id);
+    surface.closest('a').href = '#model/' + key + (id === 'auto' ? '' : '/' + id);
     surface.classList.toggle('show-model', id !== 'auto');
-    spinColor(surface, item);
+    spinColor(surface, selectionFor(materials, byId.get(key), id));
   }
 }
 function hero() {
@@ -269,7 +272,7 @@ function modelOptions(request) {
   const all = models.map((m) => ({
     id: m.id,
     name: m.name,
-    note: m.device + ' · ' + m.variant + ' · ' + licenseLabel(sources[m.source]),
+    note: [m.device, physicalSize(m), m.variant, licenseLabel(sources[m.source])].filter(Boolean).join(' · '),
     terms: m.series + ' ' + m.description,
     group: ['wave', 'oneplus', 'pixel'].includes(m.source) ? 'cases' : 'parts',
     status: m.status,
@@ -316,7 +319,10 @@ function list() {
     previewFilaments(materials),
     catalogPaint,
   );
+  if (areaLooks.size) paint.dataset.overrides = 'true';
   paint.onchange = () => {
+    areaLooks.clear();
+    delete paint.dataset.overrides;
     catalogPaint = paint.value;
     paintCards($('#results'), catalogPaint);
   };
@@ -485,7 +491,7 @@ function modelPage(m, filament) {
   ${terms([
     ['Object', m.device],
     [sources[m.source].standalone ? 'Designer' : 'Variant', m.variant],
-    ['Dimensions', m.mm.join(' × ') + ' mm'],
+    ['Dimensions', physicalSize(m) || m.mm.join(' × ') + ' mm'],
     ['Original slice', m.estimate ? elapsed(m.estimate.minutes) + ' · ' + m.estimate.grams + ' g' : null],
   ])}
   <div class="model-picker" id="picker"></div>
@@ -502,17 +508,20 @@ function modelPage(m, filament) {
     };
   activeViewer = modelInspector($('#zoom'), m);
   bindSpins(main, byId);
-  filamentPicker($('#picker'), materials, {
+  modelPicker($('#picker'), materials, m, {
     initial: filament === 'custom' ? undefined : filament,
     change: (item, look) => {
       activeViewer.paint(item || look || materials.automatic);
-      showFitNote(m, item);
+      if (!m.areas) showFitNote(m, item);
       updateRequestLink($('#request-model'), m.id, item);
       // Keep the address in step, so a copied link, a reload and Back all show this filament.
       if (!item) return;
       const choice = ['auto', 'custom'].includes(item.id) ? '' : '/' + item.id;
       history.replaceState(null, '', '#model/' + m.id + choice);
-      if ($('.related')) paintCards($('.related'), item.paints.length ? item.id : 'auto');
+      if (m.areas) {
+        if (item.id === 'auto' && catalogPaint === 'auto') areaLooks.delete(m.id);
+        else areaLooks.set(m.id, item.id);
+      } else if ($('.related')) paintCards($('.related'), item.paints.length ? item.id : 'auto');
     },
   });
 }
@@ -626,9 +635,11 @@ async function requests(id, status = '', filament) {
   recheckAccess = null;
   title('Print requests');
   active = null;
+  const model = byId.get(id);
+  const spool = selectionFor(materials, model, filament);
   if (offline) {
-    const path = materials.choices.has(filament)
-      ? requestLink(requestChoices.has(id) ? id : '', materials.choices.get(filament)).slice(1)
+    const path = spool
+      ? requestLink(requestChoices.has(id) ? id : '', spool).slice(1)
       : requestChoices.has(id)
         ? 'requests/' + id
         : 'requests';
@@ -669,8 +680,6 @@ async function requests(id, status = '', filament) {
       // When everyone holds use, Kitshn has no sign-in app and /login returns here unsigned.
       const unavailable = !me.signedIn && me.canUse;
       const chosen = requestChoices.get(id);
-      const spool = materials.choices.get(filament);
-      const model = byId.get(id);
       const thumb = model
         ? `<span class="art" data-spin="${model.id}">${interactiveArt(model)}</span>`
         : chosen?.design
@@ -736,6 +745,7 @@ async function requests(id, status = '', filament) {
         <input type="url" name="modelUrl" maxlength="1200" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://makerworld.com/…">
       </label><div id="url-preview"></div></div>
       ${attachmentMarkup(catalog.fileLimits)}
+      <div id="request-preview" hidden></div>
       <fieldset id="picker" aria-label="Choose filament"></fieldset>
       <label>What do you have in mind?<textarea name="details" maxlength="1000" placeholder="Describe your idea or add notes about size, fit or use."></textarea></label>
       ${me.kind === 'visitor' ? '<label>How can Yarden reach you?<input name="contact" maxlength="200" autocomplete="email" placeholder="Name and email or phone" required></label>' : ''}
@@ -754,12 +764,33 @@ async function requests(id, status = '', filament) {
       );
       renderModelLink($('#url-preview', box), link);
     };
-    const picker = filamentPicker($('#picker'), materials, {
-      initial: filament,
-      request: true,
-      change: (item) => showFitNote(byId.get(modelField.value), item),
-    });
-    modelField.onchange = () => showFitNote(byId.get(modelField.value), picker.current());
+    const preview = $('#request-preview');
+    function chooseMaterials(m, initial) {
+      preview.hidden = !m?.areas;
+      preview.innerHTML = m?.areas
+        ? `<div class="art" data-spin="${m.id}" tabindex="0" aria-label="Turn model with arrow keys">${interactiveArt(m)}</div>`
+        : '';
+      bindSpins(preview, byId);
+      return modelPicker($('#picker'), materials, m, {
+        initial,
+        request: true,
+        change(item, look) {
+          if (!m?.areas) return showFitNote(byId.get(modelField.value), item);
+          spinColor($('[data-spin]', preview), item || look);
+          // A custom choice gets only a placeholder in a link, never its private text.
+          if (item) history.replaceState(null, '', requestLink(m.id, item));
+        },
+      });
+    }
+    let picker = chooseMaterials(model, filament);
+    modelField.onchange = () => {
+      const next = byId.get(modelField.value);
+      if (next?.areas && $('[data-spin]', preview)?.dataset.spin === next.id) return;
+      if (next?.areas || !preview.hidden) {
+        picker = chooseMaterials(next);
+        if (!next?.areas) history.replaceState(null, '', requestLink(modelField.value, materials.automatic));
+      } else showFitNote(next, picker.current());
+    };
     const refresh = (msg) => {
       if (revision === ticket && box.isConnected) requests('', msg);
     };
@@ -1067,6 +1098,8 @@ try {
   catalog = await fetch('/catalog.json').then((r) => r.json());
   ({ prints, sources, models } = catalog);
   materials = indexFilaments(catalog.filaments);
+  for (const m of models)
+    for (const area of m.areas || []) area.paints = materials.choices.get(area.filament).paints;
   topics = topicsFor(models, prints);
   const rank = [
     'daybreak',
@@ -1088,7 +1121,7 @@ try {
   const designs = [...published, ...catalog.linked].sort((a, b) => latest(a) - latest(b));
   cards = [...designs, ...workshop];
   requestChoices = new Map(
-    models.map((m) => [m.id, { path: 'model/' + m.id, label: [m.name, m.device, m.variant].join(' · ') }]),
+    models.map((m) => [m.id, { path: 'model/' + m.id, label: [m.name, m.device, physicalSize(m), m.variant].filter(Boolean).join(' · ') }]),
   );
   for (const design of catalog.linked) {
     requestChoices.set(design.id, {

@@ -28,11 +28,12 @@
       const [count, triangles] = new Uint32Array(buffer, 0, 2);
       const position = new Float32Array(buffer, 8, count * 3);
       const indices = new Uint32Array(buffer, 8 + count * 12, triangles * 3);
+      const counts = new Uint32Array(buffer, 8 + count * 12 + triangles * 12);
       const half = [0, 0, 0];
       for (let i = 0; i < position.length; i++) half[i % 3] = Math.max(half[i % 3], Math.abs(position[i]));
       const diameter = 2 * Math.hypot(...half);
       for (let i = 0; i < position.length; i++) position[i] /= diameter;
-      return { position, indices, portrait: half[0] < half[1] * 0.6 };
+      return { position, indices, counts: counts.length ? counts : [triangles], portrait: half[0] < half[1] * 0.6 };
     });
     cache = { id, promise };
     return promise;
@@ -124,11 +125,16 @@
       gl.uniform2f(uniforms.pan, (2 * state.x * dpr) / w, (-2 * state.y * dpr) / h);
       gl.uniform2f(uniforms.turn, (state.yaw * Math.PI) / 180, (state.pitch * Math.PI) / 180);
       gl.uniform1f(uniforms.direction, state.light);
-      const cols = state.colors.slice(0, 4);
-      gl.uniform1i(uniforms.count, cols.length);
-      while (cols.length < 4) cols.push(cols.at(-1));
-      gl.uniform3fv(uniforms.color, new Float32Array(cols.flat().map((v) => v / 255)));
-      gl.drawElements(gl.TRIANGLES, data.indices.length, gl.UNSIGNED_INT, 0);
+      if (data.counts.length !== state.palettes.length) throw Error('Stale private color areas');
+      let offset = 0;
+      state.palettes.forEach((palette, i) => {
+        const cols = palette.slice(0, 4);
+        gl.uniform1i(uniforms.count, cols.length);
+        while (cols.length < 4) cols.push(cols.at(-1));
+        gl.uniform3fv(uniforms.color, new Float32Array(cols.flat().map((v) => v / 255)));
+        gl.drawElements(gl.TRIANGLES, data.counts[i] * 3, gl.UNSIGNED_INT, offset);
+        offset += data.counts[i] * 12;
+      });
     }
     const watcher = new ResizeObserver(() => {
       if (state) draw(state);

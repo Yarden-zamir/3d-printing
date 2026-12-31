@@ -133,6 +133,62 @@
 #picker.model-picker {
   margin-bottom: 21px;
 }
+.area-choice {
+  border: 1px solid #cdcec7;
+  border-radius: 14px;
+  background: #fff9;
+  min-width: 0;
+}
+.area-choice summary {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 16px;
+  cursor: pointer;
+  border-radius: inherit;
+}
+.area-choice summary::-webkit-details-marker {
+  display: none;
+}
+.area-choice summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin-right: 4px;
+}
+.area-choice[open] summary::after {
+  transform: rotate(225deg);
+}
+.area-choice:hover, .area-choice[open] {
+  border-color: #777b72;
+}
+.area-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  padding: 0 15px 15px;
+}
+.area-picker .pick-head {
+  display: none;
+}
+.area-choice summary small {
+  color: var(--muted);
+}
+#request-preview .art {
+  border-radius: 14px;
+  width: 100%;
+  height: 205px;
+  background: radial-gradient(ellipse at 50% 38%, #f3f1e8, #e1e0d9);
+}
+.request-page:has(.area-choice) [data-picker="requested-model"] .choice-button img {
+  display: none;
+}
+.saved-filament {
+  overflow-wrap: anywhere;
+}
 .fit-note {
   padding-left: 12px;
   border-left: 2px solid #c7c6ba;

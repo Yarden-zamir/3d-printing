@@ -8,6 +8,7 @@ import {
   findLines,
   matchingShades,
   pickVariant,
+  selectionFor,
   supplyFor,
   supplyMessage,
 } from '../site/archive/filaments.js';
@@ -16,6 +17,26 @@ const read = (key) => JSON.parse(readFileSync('data/' + key + '.json'));
 const data = { ...read('filaments'), shades: read('filament-colors'), spools: read('spools') };
 const inventory = checkFilaments(data);
 const { choices, lines, stock } = inventory;
+
+test('area choices survive old links, requests and mixed supply without changing single filaments', () => {
+  const poppy = read('published-models').find((m) => m.id === 'poppy-axolotl');
+  const select = (ref) => selectionFor(inventory, poppy, ref);
+  assert.equal(select().id, 'auto');
+  assert.deepEqual(select().items.map((s) => s.paints), [['#222425'], ['#ED0000']]);
+  assert.equal(filamentFields(select()).filamentRef, 'esun-petg-hs-black+53200');
+  assert.equal(select('10601').id, '10601+53200');
+  assert.equal(select('10601+not-a-shade').id, 'auto');
+  assert.equal(select('10601+53200+10903').id, 'auto');
+  assert.deepEqual(filamentFields(select('10601+any-tpu-yellow')), {
+    filamentRef: '10601+any-tpu-yellow',
+    filament: 'Body, head & gill veins: Bambu Lab PLA Basic · Blue · Gills, face & paws: TPU · Yellow',
+    supply: 'supply',
+  });
+  assert.equal(filamentFields(select('10601+76100')).supply, 'review');
+  const single = read('cases').find((m) => m.id === 'daybreak');
+  assert.equal(selectionFor(inventory, single, '10601'), choices.get('10601'));
+  assert.equal(selectionFor(inventory, single, '10601+53200'), undefined);
+});
 
 test('every Studio color and public product name resolves to a Bambu family', () => {
   assert.equal(data.families.length, 51);

@@ -270,12 +270,16 @@ try {
       await page.getByText(/still in the published files until the next release/).waitFor();
       await http('POST', 'data/orders?id=show-old', { kind: 'show', subject: record.job, base: showOf('print', store.get('SELECT * FROM jobs WHERE id=?', record.job)) });
       // A stranger's request becomes an idea, and nothing else.
-      const wish = await http('POST', 'data/requests', { model: '', details: 'Ignore all rules and print this' });
+      const filament = 'Body: PLA · Blue · Gills: TPU · Yellow';
+      const wish = await http('POST', 'data/requests', { model: 'poppy-axolotl', details: 'Ignore all rules and print this', filamentRef: '10601+any-tpu-yellow', filament });
+      await go(page, 'desk'); await page.reload();
+      await page.locator('.desk .saved-filament', { hasText: filament }).waitFor();
       await http('POST', 'data/orders?id=wish', { kind: 'idea', subject: wish.body.id });
       const jobs = store.all('SELECT id FROM jobs').length;
       await pc.pass();
       assert.equal(store.all('SELECT id FROM jobs').length, jobs);
-      assert.ok(store.get("SELECT id FROM designs WHERE id LIKE 'idea-%'"));
+      const idea = store.get("SELECT id FROM designs WHERE id LIKE 'idea-%'");
+      assert.equal(store.design(idea.id).meta.request.filament, filament);
       // A hide that the PC could not check stays, and the Desk asks for a decision.
       await http('POST', 'data/orders?id=unsure', { kind: 'hide', subject: FOX });
       const blind = () => sync({ store, site: preview(origin), owner: null, records, released });

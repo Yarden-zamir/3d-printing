@@ -10,6 +10,10 @@ export function statusFor(id, prints) {
 }
 
 export const isDrawing = (item) => /^illustration(?:-|$)/.test(item?.id);
+const validSize = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x) && x > 0);
+
+// A tilted display mesh has a different bounding box (mm) from the actual assembly.
+export const physicalSize = (m) => m.size ? m.size.map((x) => x.toFixed(1)).join(' × ') + ' mm' : '';
 
 export function validate({ models, prints, sources }) {
   const unique = (items) => {
@@ -38,9 +42,8 @@ export function validate({ models, prints, sources }) {
       !m.series ||
       !m.description ||
       !m.device ||
-      !Array.isArray(m.mm) ||
-      m.mm.length !== 3 ||
-      !m.mm.every((x) => Number.isFinite(x) && x > 0) ||
+      !validSize(m.mm) ||
+      (m.size !== undefined && !validSize(m.size)) ||
       m.image !== 'models/' + m.id + '.webp' ||
       (m.photo !== undefined &&
         !prints.some((p) => m.id in p.outcomes && p.media.some((x) => x.file === m.photo && !x.poster && !isDrawing(x))))
@@ -48,6 +51,14 @@ export function validate({ models, prints, sources }) {
       throw Error('Incomplete model ' + m.id);
     if (m.estimate && !(m.estimate.minutes > 0 && m.estimate.grams > 0))
       throw Error('Invalid estimate ' + m.id);
+    // Ordered, separately posed meshes. The mask has three channels plus the base.
+    if (m.areas !== undefined && (
+      !sources[m.source].standalone || !Array.isArray(m.areas) ||
+      m.areas.length < 2 || m.areas.length > 4 ||
+      !m.areas.every((a) => typeof a?.name === 'string' && a.name.trim() && a.name.length <= 60 &&
+        typeof a.filament === 'string' && /^[a-z0-9-]+$/i.test(a.filament)) ||
+      new Set(m.areas.map((a) => a.name)).size !== m.areas.length
+    )) throw Error('Invalid color areas for ' + m.id);
   }
   for (const source of Object.values(sources)) {
     if (
@@ -113,7 +124,7 @@ export const elapsed = (minutes) =>
     .filter(Boolean)
     .join(' ');
 export function matches(m, query, filter, state) {
-  const haystack = [m.name, m.series, m.device, m.variant, m.description, m.status].join(' ').toLowerCase();
+  const haystack = [m.name, m.series, m.device, m.variant, m.description, m.status, physicalSize(m)].join(' ').toLowerCase();
   return (
     (!state || state === m.status) &&
     (!filter || [m.series, m.device].includes(filter)) &&

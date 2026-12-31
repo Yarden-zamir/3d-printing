@@ -11,9 +11,10 @@ import json
 from pathlib import Path
 from time import monotonic
 import numpy as np
+import trimesh
 from numba import njit
 from PIL import Image
-from render import mesh, raster
+from render import mesh, surfaces
 
 root = Path(__file__).resolve().parents[1]
 read = lambda key: json.loads((root / f"data/{key}.json").read_text())
@@ -23,6 +24,7 @@ models = {m["id"]: m for m in [*read("cases"), *read("studies"), *read("publishe
 
 
 def original(key):
+    counts = []
     if key in files:
         spec = files[key]
         rel = spec["geometry"]
@@ -32,10 +34,20 @@ def original(key):
         model = mesh(path, spec["objectId"])
     elif key in published:
         # Already posed for the viewer: X right, Y up, Z toward the camera.
-        path = root / f"private/published/{key}.stl"
-        if hashlib.sha256(path.read_bytes()).hexdigest() != published[key]:
-            raise ValueError("Unexpected private geometry for " + key)
-        model = mesh(path)
+        areas = models[key].get("areas")
+        digests = published[key] if areas else [published[key]]
+        if not isinstance(digests, list) or len(digests) != (len(areas) if areas else 1):
+            raise ValueError("Expected one mesh per area for " + key)
+        parts = []
+        for i, digest in enumerate(digests, 1):
+            name = f"{key}-{i}" if areas else key
+            path = root / f"private/published/{name}.stl"
+            if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                raise ValueError("Unexpected private geometry for " + name)
+            parts.append(mesh(path))
+        model = trimesh.util.concatenate(parts) if areas else parts[0]
+        if areas:
+            counts = [len(part.faces) for part in parts]
     else:
         sample = key.split("-")[-1].upper()
         rel = "runs/" + sample if key.startswith("two-to-one-") else "guard-" + sample
@@ -46,7 +58,7 @@ def original(key):
     v -= 0.5 * (v.min(0) + v.max(0))
     if key in files:
         v *= [-1, 1, -1]
-    return v, np.asarray(model.faces, dtype=np.uint32)
+    return v, np.asarray(model.faces, dtype=np.uint32), counts
 
 
 @njit(cache=True, fastmath=True)
@@ -94,24 +106,33 @@ def shade(z, scale):
     return rgba
 
 
-def image(v, faces, width, height, yaw, pitch, aa):
+def image(v, faces, width, height, yaw, pitch, aa, counts):
     a, b = np.deg2rad([yaw, pitch])
     c, s, t, u = np.cos(a), np.sin(a), np.cos(b), np.sin(b)
     rot = np.array([[c, 0, s], [-u * s, -t, u * c], [-t * s, u, t * c]], dtype=np.float32)
     pix = (v @ rot.T) * (aa * height * .965)
     pix[:, 0] += width * aa / 2
     pix[:, 1] += height * aa / 2
-    z = raster(pix[faces], width * aa, height * aa)
+    z, area = surfaces(pix[faces], width * aa, height * aa, counts)
     out = Image.fromarray(shade(z, height * aa / 630.))
-    return out.resize((width, height), Image.Resampling.LANCZOS) if aa != 1 else out
+    mask = None
+    if counts:
+        # RGB = coverage of areas 2, 3, 4. The first area is the remainder.
+        # Weight by alpha while downsampling so empty space adds no color.
+        channels = np.array([[0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255]], dtype=np.uint8)
+        mask = Image.fromarray(channels[area])
+        mask.putalpha(out.getchannel("A"))
+        mask = mask.resize((width, height), Image.Resampling.BOX)
+    return out.resize((width, height), Image.Resampling.LANCZOS), mask
 
 
-def pack(key, v, faces):
+def pack(key, v, faces, counts):
     # Separate local companion. No path in the static build points here.
     dest = root / ".local/Studio/models"
     dest.mkdir(parents=True, exist_ok=True)
     data = np.array([len(v), len(faces)], dtype="<u4").tobytes()
     data += v.astype("<f4").tobytes() + faces.astype("<u4").tobytes()
+    data += np.asarray(counts, dtype="<u4").tobytes()
     b64 = base64.b64encode(gzip.compress(data, compresslevel=4, mtime=0)).decode()
     (dest / f"{key}.js").write_text(f'window.workshopMesh("{key}","{b64}");\n')
 
@@ -132,9 +153,9 @@ def palette(dest):
 
 def bake(key, dest, local, overwrite):
     then = monotonic()
-    v, faces = original(key)
+    v, faces, counts = original(key)
     if local:
-        pack(key, v, faces)
+        pack(key, v, faces, counts)
     v /= np.linalg.norm(np.ptp(v, axis=0))
     thin = models[key]["mm"][0] < models[key]["mm"][1] * .6
     spin = [(k * 360 / 64, -5) for k in range(64)]
@@ -145,13 +166,24 @@ def bake(key, dest, local, overwrite):
         ("inspect", 1152, 3, [(0, 0), (180, 0), (90, 0), (270, 0), (0, 90), (0, -90)]),
     ]:
         path = dest / f"{key}-{part}.webp"
-        if not overwrite and path.exists():
+        mask_path = dest / f"{key}-{part}-mask.webp"
+        if not overwrite and path.exists() and (not counts or mask_path.exists()):
             continue
         width = height * 3 // 5 if thin else height
         sheet = Image.new("RGBA", (width * columns, height * (len(views) // columns)))
+        if counts:
+            masks = Image.new("RGBA", sheet.size)
         for i, (yaw, pitch) in enumerate(views):
-            frame = image(v, faces, width, height, yaw, pitch, 2)
-            sheet.paste(frame, (i % columns * width, i // columns * height))
+            frame, mask = image(v, faces, width, height, yaw, pitch, 2, counts)
+            offset = (i % columns * width, i // columns * height)
+            sheet.paste(frame, offset)
+            if counts:
+                masks.paste(mask, offset)
+        if counts:
+            masks.save(mask_path, lossless=True)
+            if part == "cover":
+                small = masks.resize((width // 2, height // 2), Image.Resampling.BOX)
+                small.save(dest / f"{key}-card-mask.webp", lossless=True)
         if part == "cover":
             # Catalog cards draw the same pose at a smaller size.
             small = sheet.resize((width // 2, height // 2), Image.Resampling.LANCZOS)

@@ -120,6 +120,22 @@ try {
       return { overlap: both / either, error: diff / (3 * both) };
     }, i);
     scores.push({ id: model.id, ...score });
+    if (model.id === 'defy-stand')
+      assert.match(await page.locator('.copy dl').innerText(), /606\.6 × 347\.1 × 141\.9 mm/);
+    if (model.id === 'poppy-axolotl') {
+      // Matching pictures alone would not catch a regression to all black.
+      const paints = await page.evaluate(() => [window.before, window.capture()].map((px) => {
+        let red = 0, black = 0;
+        for (let k = 0; k < px.length; k += 4) {
+          if (px[k + 3] < 200) continue;
+          if (px[k] > px[k + 1] + 90) red++;
+          if (Math.max(px[k], px[k + 1], px[k + 2]) < 90) black++;
+        }
+        return { red, black };
+      }));
+      for (const { red, black } of paints) assert.ok(red > 30 && black > 250, JSON.stringify(paints));
+      console.log('Poppy cover / WebGL', paints, score);
+    }
     await page.locator('[data-view="180"]').click();
     await page.locator('#zoom .straight').waitFor();
     assert.ok(await page.evaluate(() => window.capture().some((v, j) => j % 4 === 3 && v > 200)), model.id);
@@ -136,7 +152,7 @@ try {
   );
   for (const score of scores) assert.ok(score.overlap > 0.94 && score.error < 14, JSON.stringify(score));
   console.log(models.length, 'inline model pages passed at phone width.');
-  for (const id of ['daybreak', 'makerworld-545133', 'unknown']) {
+  for (const id of ['daybreak', 'makerworld-545133', 'poppy-axolotl/10601+any-tpu-yellow', 'unknown']) {
     await page.goto(file + '#requests/' + id);
     const path = id === 'unknown' ? 'requests' : 'requests/' + id;
     await page.locator(`.request-page a[href="${archive}/#${path}"]`).waitFor();

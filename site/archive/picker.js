@@ -1,5 +1,6 @@
 import { $, esc } from './forms.js';
 import {
+  areaSelection,
   basicTypes,
   customMaterial,
   findLines,
@@ -10,6 +11,7 @@ import {
   supplyFor,
   materialWarning,
   supplyMessage,
+  selectionFor,
 } from './filaments.js';
 
 const optionLabel = (s) => (s.color ? s.color + (/^\d{5}$/.test(s.id) ? ' · ' + s.id : '') : s.name);
@@ -95,7 +97,7 @@ export function previewFilaments(index) {
 }
 // One picker for the public catalog, a model page and the signed-in request form.
 // A free-text name is entered only inside the private request form.
-export function filamentPicker(root, index, { initial, page = false, request = false, change }) {
+export function filamentPicker(root, index, { initial, page = false, request = false, change, original = 'auto' }) {
   let picked = index.choices.get(initial) || index.automatic;
   let { tone, line: type } = stepsTo(index, picked);
   const familyOf = (item) => index.lines.find((f) => f.bucket === 'bambu' && f.id === item?.family);
@@ -180,7 +182,7 @@ export function filamentPicker(root, index, { initial, page = false, request = f
     const hint = supplyFor(item) !== 'review' ? materialWarning(item) : '';
     $('.chosen', root).innerHTML = `<div class="choice-line">${mark(item.paints, 23)}
       <b>${esc(item.label)}</b>${item.stock ? '<span class="on-hand">On hand</span>' : ''}
-      ${!page && picked !== index.automatic ? '<button type="button" class="link" data-clear-filament>Reset</button>' : ''}
+      ${!page && picked.id !== original ? '<button type="button" class="link" data-clear-filament>Reset</button>' : ''}
       </div>
       <p class="supply-note ${supplyFor(item)}">${esc(supplyMessage(item))}${hint ? ' ' + esc(hint) : ''} ${productLink(item)}</p>`;
     change(item);
@@ -247,7 +249,7 @@ export function filamentPicker(root, index, { initial, page = false, request = f
     drawList();
     summary();
   }
-  root.addEventListener('click', (event) => {
+  root.onclick = (event) => {
     const b = event.target.closest('button');
     if (!b || b.matches(':disabled')) return;
     const key = b.dataset;
@@ -269,7 +271,7 @@ export function filamentPicker(root, index, { initial, page = false, request = f
       drawSteps();
       $('[data-all-types]', root).focus({ preventScroll: true });
     } else if (key.spool) chooseStock(key.spool);
-    else if (key.clearFilament !== undefined) chooseStock('auto');
+    else if (key.clearFilament !== undefined) chooseStock(original);
     else if (key.choice) {
       tab = key.choice;
       search.value = '';
@@ -277,7 +279,7 @@ export function filamentPicker(root, index, { initial, page = false, request = f
         picked = index.custom;
         line = tone = type = undefined;
       } else if (!picked || picked === index.custom) {
-        picked = index.automatic;
+        picked = index.choices.get(original);
       }
       if (line?.bucket !== tab) line = undefined;
       drawList();
@@ -290,7 +292,7 @@ export function filamentPicker(root, index, { initial, page = false, request = f
       chooseFamily(line, index.choices.get(key.paint));
       $('[data-paint="' + key.paint + '"]', root).focus({ preventScroll: true });
     }
-  });
+  };
   if (customInput) customInput.oninput = summary;
   search.oninvalid = (event) => {
     if (!tone) return expand(true);
@@ -307,4 +309,43 @@ export function filamentPicker(root, index, { initial, page = false, request = f
   drawList();
   summary();
   return { current, chooseStock };
+}
+
+// The same controls, product search and private custom entry serve each area.
+// Keep all the summaries visible while editing, including on a narrow screen.
+export function modelPicker(root, index, model, options) {
+  const areas = model?.areas;
+  if (!areas) return filamentPicker(root, index, options);
+  root.onclick = null;
+  root.innerHTML = `<div class="pick-head"><b>Filament by area</b>
+    <button type="button" class="link" data-original>Original colors</button></div>`;
+  const selected = selectionFor(index, model, options.initial).items;
+  const looks = [...selected];
+  const pickers = areas.map((area, i) => {
+    const details = document.createElement('details');
+    details.className = 'area-choice';
+    details.innerHTML = `<summary></summary><div class="area-picker"></div>`;
+    root.append(details);
+    details.addEventListener('invalid', () => { details.open = true; }, true);
+    return filamentPicker($('.area-picker', details), index, {
+      initial: selected[i].id,
+      original: area.filament,
+      request: options.request,
+      change(item, look) {
+        selected[i] = item;
+        looks[i] = item || look;
+        const note = !item ? 'Finish choosing a filament' : item.stock ? 'On hand' :
+          supplyFor(item) === 'review' ? 'Check before buying' : 'Supply after confirmation';
+        $('summary', details).innerHTML = `${mark(looks[i]?.paints || [], 28)}
+          <span class="option-copy"><b>${esc(area.name)}</b>
+          <small>${item ? esc(item.label) + ' · ' : ''}${note}</small></span>`;
+        options.change(areaSelection(areas, [...selected]), { items: looks });
+      },
+    });
+  });
+  $('[data-original]', root).onclick = () => {
+    pickers.forEach((picker, i) => picker.chooseStock(areas[i].filament));
+    for (const details of root.querySelectorAll('details')) details.open = false;
+  };
+  return { current: () => areaSelection(areas, pickers.map((p) => p.current())) };
 }

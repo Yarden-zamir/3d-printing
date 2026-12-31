@@ -57,8 +57,28 @@ def raster(tri, width, height):
     return depth
 
 
-def render(model, path, color, size=800, tilt=(0.20, -0.09), case=True):
+def surfaces(tri, width, height, counts):
+    """Keep the winning area at each pixel but light the whole model together."""
+    if not counts:
+        return raster(tri, width, height), None
+    area = np.zeros((height, width), dtype=np.uint8)
+    depth = raster(tri[:counts[0]], width, height)
+    start = counts[0]
+    for i, count in enumerate(counts[1:], 1):
+        level = raster(tri[start:start + count], width, height)
+        area[level > depth] = i
+        np.maximum(depth, level, out=depth)
+        start += count
+    return depth, area
+
+
+def render(model, path, color, size=800, tilt=(0.20, -0.09), case=True, areas=()):
     # Camera looks at the back. Reorient rather than mirror the design.
+    counts = []
+    if areas:
+        parts = [model, *(mesh(Path(file)) for file, _ in areas)]
+        counts = [len(part.faces) for part in parts]
+        model = trimesh.util.concatenate(parts)
     v = np.array(model.vertices)
     if case:
         v *= [-1, 1, -1]
@@ -70,7 +90,7 @@ def render(model, path, color, size=800, tilt=(0.20, -0.09), case=True):
     pix = view * np.array([scale, -scale, scale])
     pix[:, :2] += 5 - pix[:, :2].min(0)
     w, h = np.ceil(pix[:, :2].max(0) + 6).astype(int)
-    d = raster(pix[model.faces], w, h)
+    d, area = surfaces(pix[model.faces], w, h, counts)
     ok = d > -1e4
     # Screen-space shading from actual depth, with a small bevel at etched edges.
     surface = gaussian_filter(np.where(ok, d, 0), 0.85) / np.maximum(
@@ -108,7 +128,9 @@ def render(model, path, color, size=800, tilt=(0.20, -0.09), case=True):
     high = np.percentile(height[ok], 99)
     if case and high > 4:
         light *= 1 - 0.105 * np.minimum(1, np.maximum(0, (high - height) / 0.55))
-    rgb = np.array(list(bytes.fromhex(color)), dtype=float)
+    colors = [color, *(paint for _, paint in areas)]
+    palette = np.array([list(bytes.fromhex(c)) for c in colors], dtype=float)
+    rgb = palette[area] if areas else palette[0]
     pixels = light[:, :, None] * rgb + np.maximum(0, light - 1.04)[:, :, None] * 135
     pixels += np.random.default_rng(801).normal(0, 2.8, (h, w, 1))
     img = Image.fromarray(
@@ -126,6 +148,7 @@ if __name__ == "__main__":
     a.add_argument("--object", type=int, default=1)
     a.add_argument("--size", type=int, default=800)
     a.add_argument("--color", default="ed4b31")
+    a.add_argument("--area", action="append", nargs=2, metavar=("STL", "HEX"), default=[])
     a.add_argument("--flat", action="store_true")
     a.add_argument("--part", action="store_true")
     args = a.parse_args()
@@ -136,4 +159,5 @@ if __name__ == "__main__":
         args.size,
         (0, 0) if args.flat else (0.23, -0.11),
         not args.part,
+        args.area,
     )
