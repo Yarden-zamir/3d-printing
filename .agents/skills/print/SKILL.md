@@ -37,7 +37,10 @@ Choose orientation, split and colors before you add detail. They fix strength, w
 - To change an existing design, read its stored source and parts first and edit that source. Do not model it again from the description: fresh agents who did so changed parts that had to stay. Compare the parts that should be unchanged with the parent version.
 - Every draft is a new version with parent, reason, changes, parts, joints, mates and loads. For a model from another tool use `node lab/cli.mjs version put`. Never overwrite one. Then give Yarden its link: `http://127.0.0.1:4860/#bench/<version, / as %2F>`.
 - Check mesh, fit, movement and strength. Report what a check cannot show. A part that must fit a known object is checked against its measured size. Print a fit sample only when a wrong size would waste a long print and no earlier print answers it.
-- Offer several directions when looks decide. Yarden chooses.
+- When looks decide, settle the shape before the engineering. Show two or three clearly different bodies at one scale and wait for the choice; strength runs, slices and fit samples come after it. Stout, a finished axolotl version, was dropped because it looked like a snake.
+- Show each body from all sides and in use, without being asked: face, both front corners, side, back, top, belly, close-up of the weak or fine part, and how it lies on a palm, across a hand and over a box edge. Same camera and scale for all, light that makes black parts readable, and “computed, not printed” on the picture. Put the pictures in the message itself.
+- An animal is recognized by its outline. Look at photos of the real one first, for proportions only. Equal rings in a row look like a snake: give it a belly, a waist and a tail of its own shape, and hide small joints under a wider skin.
+- A toy to hold should drape: many small joints, paws that lock and cannot turn. Check it over an edge and a hand, not only around a cylinder. Never trade it for strength, or the reverse, without telling Yarden the price.
 
 ## 4. Plan the print
 
@@ -54,6 +57,7 @@ Show one message with picture, link, plates, time, grams by spool, changes and w
 
 - A go comes only from Yarden in chat. An answer, a note, "the plate is empty" or a request on the site is never a go, and never the words for one.
 - Record the go in Yarden's words: `node lab/cli.mjs approve <slice> --words "…" --plate-clear`. It covers one print of one file. Another file, a new slice or a second plate needs a new go.
+- Set up spools, slots and Studio yourself; ask Yarden only for what needs hands or a login. Close your Studio windows after use, because Carl accepts four remote connections.
 - Send through Bambu Studio with Traditional timelapse on. If Studio offers to slice again, stop; the file is no longer the approved one. Check that the job shows the right file, spools and recording.
 
 ## 6. Watch and learn

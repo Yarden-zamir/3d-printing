@@ -5,6 +5,8 @@ description: Design or revise printable models in Blender with bpy, then check t
 
 # Model a part for printing in Blender
 
+If looks matter, first follow “Draft, check, show” in the `print` skill: outlines and pictures from all sides, then Yarden’s choice, then this detail work.
+
 Use one Blender unit per millimeter. Set named dimensions from the brief. Decide how it sits on the bed and where force passes through it. Keep those sections thick and the silhouette simple.
 
 Build the actual mesh. Apply scale, give joined solids a small overlap and use exact booleans. Bevel edges selectively. Preserve flat contact and room for mating parts. Apply modifiers in order and check normals.

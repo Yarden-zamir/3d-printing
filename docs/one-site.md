@@ -18,9 +18,9 @@ A record of the archive names its print of the store in `job`. The two are then 
 
 Public by itself: what was printed and when, outcome, time, grams per filament, waste, plate, slicer settings, plans, predictions with their false alarms, fit, checks, the failure test and the print running now.
 
-Public after Yarden presses **Publish**: the words of a print, each picture. A film or model is only chosen there; it still needs a checked copy and a release.
+Public after Yarden presses **Publish**: the words of a print, each picture. A film is only chosen there; it still needs a checked copy and a release. A 3D view comes with a release and needs no choice.
 
-Never: serial numbers, codes, addresses, file paths, account data, prices, recordings, originals, visitor requests and contacts, geometry or toolpaths without a clear license.
+Never: serial numbers, codes, addresses, file paths, account data, prices, recordings, original model files, visitor requests and contacts, toolpaths of other makers’ designs. The simplified 3D view of a printed design is public, with its designer and license beside it.
 
 `site/archive/fields.js` lists the public fields and the form of each value. The PC writes through this list and the page reads through it. Materials, plates, patterns and plan modes come from fixed lists. A name that looks like a path, an address, a contact, a price, a code or a serial number is left out and shown on the Desk; the other rows go on. That check is a net, not a proof: a title such as "Gift for Dana" passes it. `plan` lists every name that was never online, so read it. Hide such a print, or give it another title.
 
