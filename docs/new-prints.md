@@ -53,7 +53,7 @@ Write a job file in `.local/new-prints`:
 
 For a known design give only the `key` of its listing. Set `tall` when the print is higher than about 60 mm. `plate` is a crop of the last frame. Yarden’s own photos go to `media/approved` first and into `photos`, with `id`, `file` and `caption`. They lead the record.
 
-Run `node tools/new-print.mjs prepare <job.json>` and look at the contact sheet and the photo. No person, room, screen, label or serial number may show. Describe only what the pictures and Print History show. New designs get no 3D view, because their licenses rarely allow it.
+Run `node tools/new-print.mjs prepare <job.json>` and look at the contact sheet and the photo. No person, room, screen, label or serial number may show. Describe only what the pictures and Print History show. A new design by another maker gets no 3D view, because its license rarely allows it. Our own designs get one, see [our own designs](archive.md#3d-views-of-our-own-designs).
 
 ## 5. Publish
 

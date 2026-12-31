@@ -109,9 +109,9 @@ test('photos lead mixed galleries; drawings can lead only without photos', () =>
   for (const id of ['cat-phone-stand', 'pop-up-card-holder', 'infinity-cube'])
     assert.equal(prints.find((p) => p.id === id).media.at(-1).id, 'illustration');
   for (const m of models.filter((x) => sources[x.source].standalone)) {
-    // Without a photo in its print records, the 3D model leads.
+    // Without a photo in its print records, the 3D model leads. A drawing never covers it.
     if (!m.photo) {
-      assert.ok(!prints.some((p) => Object.hasOwn(p.outcomes, m.id) && p.media.length), m.id);
+      assert.ok(!prints.some((p) => Object.hasOwn(p.outcomes, m.id) && p.media.some((x) => !isDrawing(x))), m.id);
       continue;
     }
     const item = media.find((x) => x.file === m.photo);

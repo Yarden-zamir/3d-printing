@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 
@@ -64,7 +65,8 @@ export async function materialPages(browser, base, output) {
     await page.waitForFunction(() =>
       [...document.querySelectorAll('.cover-photo')].every((x) => getComputedStyle(x).opacity === '0'),
     );
-    assert.equal((await covers()).length, 5);
+    const withPhoto = JSON.parse(readFileSync('data/published-models.json')).filter((m) => m.photo);
+    assert.equal((await covers()).length, withPhoto.length);
     await blue('[data-spin="makerworld-2094802"]');
     await page.screenshot({ path: join(output, 'published-painted.png') });
     // The list opens at the current choice and offers a one-step reset.

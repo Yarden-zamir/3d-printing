@@ -58,5 +58,28 @@
     "image": "models/makerworld-1090887.webp",
     "mm": [173.07, 165.57, 36.64],
     "photo": "approved/pangolin-plate.webp"
+  },
+  {
+    "id": "defy-stand",
+    "name": "Dygma Defy keyboard stand",
+    "series": "Published designs",
+    "source": "defy-stand",
+    "device": "Keyboard stand",
+    "variant": "Yarden’s workshop",
+    "description": "Two stands hold the keyboard halves at 25 degrees. Overlapping boards keep them at a set distance and angle, and a shelf carries a trackpad behind the right half. The view shows the printed parts put together, without the keyboard.",
+    "image": "models/defy-stand.webp",
+    "mm": [606.56, 309.43, 277.85]
+  },
+  {
+    "id": "poppy-axolotl",
+    "name": "Poppy the articulated axolotl",
+    "series": "Published designs",
+    "source": "poppy-axolotl",
+    "device": "Fidget toy",
+    "variant": "Yarden’s workshop",
+    "description": "A laughing axolotl with a jointed body, wavy gills and press-on paws. The gills, face and paws are red TPU and the body is black PETG. The view shows the parts put together in one color.",
+    "image": "models/poppy-axolotl.webp",
+    "mm": [124.06, 93.44, 127.68],
+    "photo": "approved/poppy-shelf.webp"
   }
 ]

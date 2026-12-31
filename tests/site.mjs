@@ -29,7 +29,8 @@ const linkedKeys = Object.keys(sources).filter(
 // A printed design without a photo yet leads with its 3D model.
 // These designs have no 3D model here. Their card opens the print record.
 const pageless = linkedKeys.filter((key) => !published.has(key));
-const photoKeys = linkedKeys.filter((key) => published.has(key) && log.some((p) => key in p.outcomes && p.media.length));
+const drawn = (p) => p.media[0]?.id.startsWith('illustration');
+const photoKeys = linkedKeys.filter((key) => published.has(key) && log.some((p) => key in p.outcomes && p.media.length && !drawn(p)));
 const testOut = resolve('test-results');
 mkdirSync(testOut, { recursive: true });
 build();
@@ -223,7 +224,7 @@ async function browserChecks(browser, role) {
             await record.locator('.picture-label').innerText(),
             job.media[0].by ? 'Photo by ' + job.media[0].by : 'Our print',
           );
-        if (job.media[0]?.id.startsWith('illustration-')) {
+        if (pageless.includes(key) && drawn(job)) {
           assert.equal(await record.locator('.picture-label').innerText(), 'Illustration');
           assert.equal(await record.locator('.art img').getAttribute('alt'), job.media[0].caption);
         }
