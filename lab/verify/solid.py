@@ -267,7 +267,7 @@ class Scene:
                     rows.append(sp.csr_matrix((np.sqrt(s) * (u @ back), (np.zeros(len(at), int), at)), (1, S)))
         return sp.vstack(rows).tocsr() if rows else sp.csr_matrix((0, S))
 
-    def solve(self, f, most=60, wide=3000):
+    def solve(self, f, most=60, wide=12000):
         """Linear elastic with one-sided contact. Contact only pushes: a bond between two materials is never assumed.
         The parts without contact are factorised once for all loads. The unknowns are then the pushes. With more than
         `wide` places the full equations are cheaper."""
@@ -283,7 +283,7 @@ class Scene:
             if m > wide or np.concatenate([c.tied(b[3]) for c, b in built]).sum() > wide / 2:
                 return self.newton(f, most)
             K = (self.K + sp.diags(self.tethers(1e-6 * E * h)))[free][:, free].tocsr()
-            self.base = {"S": fe.Solver(K), "built": built, "G": G, "A": np.zeros((m, m)), "known": np.zeros(m, bool)}
+            self.base = {"S": fe.Solver(K), "built": built, "G": G, "A": np.zeros((m, 0)), "col": np.full(m, -1)}
         B = self.base
         built, extra = B["built"], self.steer()
         m0 = B["G"].shape[0]
@@ -295,21 +295,25 @@ class Scene:
         tie = np.r_[tie0, np.ones(m - m0, bool)]
         kp = np.r_[5 * E / h * area, np.ones(m - m0)]
         g0 = np.r_[np.where(tie0, 0, gap), np.zeros(m - m0)]
-        A = np.zeros((m, m))
-        A[:m0, :m0] = B["A"]
-        if m > m0:
-            A[:, m0:] = G @ B["S"](G[m0:].T.toarray())
-            A[m0:] = A[:, m0:].T
+        hand = G @ B["S"](G[m0:].T.toarray()) if m > m0 else np.zeros((m, 0))
 
         def learn(on):
             """Columns of G K^-1 G^T for places that push for the first time. They stay for the next load."""
             on = on[on < m0]
-            on = on[~B["known"][on]]
+            on = on[B["col"][on] < 0]
             for new in np.array_split(on, max(1, -(-len(on) // 96))):
                 if len(new):
-                    A[:, new] = G @ B["S"](G[new].T.toarray())
-                    A[m0:, new] = A[new][:, m0:].T
-                    B["A"][:, new], B["known"][new] = A[:m0, new], True
+                    B["col"][new] = np.arange(len(new)) + B["A"].shape[1]
+                    B["A"] = np.hstack([B["A"], B["G"][:, free] @ B["S"](G[new].T.toarray())])
+
+        def times(j, x):
+            """The part of G K^-1 G^T for the places j, times x."""
+            c = j[j < m0]
+            return np.r_[B["A"][:, B["col"][c]] @ x[: len(c)], hand[c, :].T @ x[: len(c)]] + hand[:, j[len(c) :] - m0] @ x[len(c) :]
+
+        def among(i):
+            c = i[i < m0]
+            return np.block([[B["A"][np.ix_(c, B["col"][c])], hand[c]], [hand[c].T, hand[m0:]]])
 
         x0 = B["S"](f[free])
         c0 = g0 + G @ x0
@@ -318,14 +322,15 @@ class Scene:
         off = lambda c, tol: np.linalg.norm(G.T @ (y - np.where(tie | (c < 0) & use, kp * c, 0))) < tol * max(np.linalg.norm(f), np.linalg.norm(G.T @ y))
         # While the parts still fly towards each other, many places seem to touch. A rough round with few of them, each
         # stiffer, finds the true contact first. The rounds after it use all places.
-        every, stiff, use = max(1, m0 // 300) if not B["known"].all() else 1, kp, np.ones(m, bool)
+        every, stiff, use = max(1, m0 // 300) if (B["col"] < 0).any() else 1, kp, np.ones(m, bool)
         if every > 1:
             use[:m0] = np.arange(m0) % every == 0
             use |= tie
             kp = np.where(tie, kp, every * kp)
             on &= use
         for _ in range(8):
-            Ay = A @ y
+            j = np.flatnonzero(y)
+            Ay = times(j, y[j])
             for step in range(most // 2):
                 c = c0 - Ay
                 if steps:
@@ -336,12 +341,12 @@ class Scene:
                 i = np.flatnonzero(on)
                 learn(i)
                 goal = np.zeros(m)
-                M = A[np.ix_(i, i)]
+                M = among(i)
                 goal[i] = np.linalg.solve((M + M.T) / 2 + np.diag(1 / kp[i]), c0[i])
                 dy = goal - y
                 j = np.flatnonzero(dy)
                 learn(j)
-                Ady = A[:, j] @ dy[j]
+                Ady = times(j, dy[j])
                 # The slope of the energy along this step, as in `newton`, written with the pushes.
                 slope = lambda t: (y + t * dy) @ Ady + np.where(tie | (c - t * Ady < 0), kp * (c - t * Ady), 0) @ -Ady
                 lo, hi = 0.0, 1.0
@@ -361,11 +366,12 @@ class Scene:
             settled = bool(off(c, 1e-4))
             if settled:
                 break
-            c0 = c + A @ y
+            j = np.flatnonzero(y)
+            c0 = c + times(j, y[j])
         u = np.zeros(self.size)
         u[free] = free_u
         on = tie | (c < 0)
-        return u, {"steps": steps, "solves": int(B["known"].sum()), "settled": settled, "contacts": self.pushes(built, np.where(on, kp * c, 0)[:m0], tie0)}
+        return u, {"steps": steps, "solves": B["A"].shape[1], "settled": settled, "contacts": self.pushes(built, np.where(on, kp * c, 0)[:m0], tie0)}
 
     def free(self):
         if self.base:
