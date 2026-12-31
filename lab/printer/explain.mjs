@@ -6,6 +6,7 @@ import { join } from 'node:path';
 // No serial number, symptom, code or other lab data goes into the URL.
 export const catalog = 'https://raw.githubusercontent.com/bambulab/BambuStudio/613ba466542f049150998e17ebfb76cb03311863/resources/hms/hms_en_22E.json';
 const expected = '87426021aea2bd4e8d721e46e1c86808fd7c6fc06f52baf6d952ead9e8d14d1e';
+export const spaghettiAlert = code => ['0C00030000030008', '0C00C004', '03008003'].includes(code);
 
 async function official(store) {
   const path = join(store.home, 'hms-en-' + expected + '.json');
@@ -23,7 +24,7 @@ export function lookup(raw, list) {
   const cause = list.data[kind].en.find(item => item.ecode.toUpperCase() === code && item.intro?.trim())?.intro ?? null;
   let fix = cause?.match(/\b(?:please|try |check |restart |replace |reinstall |make sure |you can )[\s\S]+/i)?.[0] ?? null;
   let guidance = fix ? 'Bambu Lab' : null;
-  if (['0C00030000030008', '0C00C004', '03008003'].includes(code)) {
+  if (spaghettiAlert(code)) {
     fix = 'Inspect the print and footage for loose plastic, a shifted part or failed supports. Stop if unsafe. Never resume over missing supports.';
     guidance = 'workshop';
   } else if (!fix && cause) {

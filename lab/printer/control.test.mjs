@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { fresh, zip } from './fixtures.mjs';
 import { baseline, instant, frame } from './simulate.mjs';
@@ -23,6 +24,7 @@ function peer(initial = unsigned) {
         opts.onReport(frame(data));
       };
       receive(initial);
+      if (io.delta) receive(io.delta);
       io.receive = receive;
       return callback({
         get report() { return report; },
@@ -187,10 +189,26 @@ test('manual damage interlocks survive subsequent full reports on resume and AMS
   const opts = { pin, job, confirmReady: true };
   s.put('jobs', { id: job, meta: { damage: true } });
   await assert.rejects(control(s, 'resume', opts, io), /damage/);
-  s.put('jobs', { id: job, meta: {} });
+  s.put('jobs', { id: job, meta: {}, story: 'The part detached from the bed' });
+  await assert.rejects(control(s, 'resume', opts, io), /damage/);
+  s.put('jobs', { id: job, story: null });
+  s.event({ job, kind: 'note', message: 'The part came off the bed', source: 'user' });
+  await assert.rejects(control(s, 'resume', opts, io), /damage/);
   s.event({ job, kind: 'problem', message: 'Support snapped off and the part detached from the bed', source: 'user' });
   await assert.rejects(control(s, 'ams', { ...opts, value: 'retry' }, io), /damage/);
   assert.equal(io.sent.length, 0);
+});
+
+test('incomplete or conflicting deltas cannot clear the fault interlock on a full snapshot', async t => {
+  const s = fresh(t), paused = { ...active, gcode_state: 'PAUSE', print_error: 42 };
+  record(s, frame(paused), instant(0));
+  const opts = { pin, job: status(s).job, confirmReady: true };
+  for (const delta of [{ print_error: null }, { print_error: 0 }, { print_error: 0, hms: [{ code: 1 }] }]) {
+    const io = peer(paused);
+    io.delta = delta;
+    await assert.rejects(control(s, 'resume', opts, io), /fresh|fault/);
+    assert.equal(io.sent.length, 0);
+  }
 });
 
 test('a completed intervening print or no fresh observation invalidates plate clearance', async t => {
@@ -219,4 +237,37 @@ test('a carried-over recording flag cannot verify recording or timelapse on the 
     else await assert.rejects(result, /confirming/);
     assert.equal(io.sent.length, 1);
   }
+});
+
+test('FTPS adapter pins before login, requires private data and reads back the uploaded bytes', async t => {
+  let Client;
+  try { ({ Client } = await import('basic-ftp')); }
+  catch (error) {
+    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    return t.skip('npm ci --prefix lab/printer --ignore-scripts for FTPS tests');
+  }
+  const s = fresh(t), io = peer(), codeFile = join(s.home, 'fixture.json');
+  const accessCode = randomBytes(4).toString('hex');
+  writeFileSync(codeFile, JSON.stringify({ serial: '22ETESTFIXTURE1', accessCode }));
+  const logs = [], remote = new Map();
+  let actual = 'ff'.repeat(32);
+  t.mock.method(Client.prototype, 'connectImplicitTLS', async function (_, port, tls) {
+    logs.push([port, tls.maxVersion]);
+    this.ftp.socket.getPeerCertificate = () => ({ fingerprint256: actual });
+  });
+  t.mock.method(Client.prototype, 'login', async (name, value) => logs.push([name, value === accessCode]));
+  t.mock.method(Client.prototype, 'send', async msg => logs.push(msg));
+  t.mock.method(Client.prototype, 'uploadFrom', async (stream, name) => {
+    for await (const bytes of stream) remote.set(name, bytes);
+  });
+  t.mock.method(Client.prototype, 'downloadTo', async (out, name) => out.end(remote.get(name)));
+  const start = store => control(store, 'send', { ...approved(store), host: '192.168.11.9', codeFile }, { connect: io.connect });
+  await assert.rejects(start(s), /FTPS/);
+  assert.deepEqual(logs, [[990,'TLSv1.2']]);
+  assert.equal(io.sent.length, 0);
+  actual = pin;
+  await start(fresh(t));
+  assert.deepEqual(logs.slice(1), [[990,'TLSv1.2'],['bblp',true],'TYPE I','PBSZ 0','PROT P']);
+  assert.equal(io.sent.length, 1);
+  assert.ok(remote.has(io.sent[0].print.file));
 });

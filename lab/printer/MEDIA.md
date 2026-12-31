@@ -6,7 +6,7 @@ These are **read-only LAN operations**, not cloud calls or printer commands to c
 
 ## First live check
 
-Use the private lab store, Node 24+ and a trusted `ffmpeg` on PATH (camera only). Supply Carl’s private IPv4 address and the path to a private UTF-8 JSON file outside Git and the store. The shared file has `serial` and `accessCode` fields; media reads only the eight-character alphanumeric `accessCode` string. An initial BOM is OK. Never pass the value itself.
+Use the private lab store, Node 24+ and a trusted `ffmpeg` on PATH (camera only). Supply Carl’s private IPv4 address and the path to a private UTF-8 JSON file outside Git and the store. The shared file has `serial` and `accessCode` fields. Media uses the eight-character alphanumeric `accessCode` to authenticate and filters both values out of paths and metadata. An initial BOM is OK. Never pass the values themselves.
 
 Prefer a trusted, independently verified SHA-256 **leaf fingerprint** for each service, as 64 hex digits with optional byte separators (`:`). Pinning happens before login. Without a pin the link is encrypted but the peer is **not authenticated**: an impostor on the LAN could receive the storage login. Only use unpinned mode on an isolated, trusted network. No certificate files, Studio data, external services or device discovery are involved.
 

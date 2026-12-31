@@ -8,6 +8,7 @@ import { watch } from './watch.mjs';
 import { session } from './lan.mjs';
 import { baseline, frame } from './simulate.mjs';
 import { fresh } from './fixtures.mjs';
+import { history } from './recorder.mjs';
 
 // The independent root site installation has no live-transport dependencies.
 const codec = await import('mqtt-packet').catch(e => {
@@ -71,6 +72,33 @@ test('invalid LAN target or missing private file fails before dialing', async t 
   const dial = () => assert.fail('unexpected dial');
   await assert.rejects(session({ ...opts, host: '8.8.8.8' }, null, dial), /private LAN/);
   await assert.rejects(session({ ...opts, codeFile: null }, null, dial), /JSON file/);
+});
+
+test('continuous watch backs off, reconnects to the same task and captures the pause once', async t => {
+  const { s, opts } = setup(t);
+  const waits = [], photos = [];
+  let calls = 0;
+  const result = await watch(s, { ...opts, once: false }, {
+    delay: async ms => waits.push(ms),
+    capture: async (_, { job, meta }) => {
+      photos.push({ job, meta });
+      return { file: { id: 1 }, receivedAt: meta.observedAt, age: null };
+    },
+    connect: async (options, use) => {
+      calls++;
+      if (calls <= 2) throw Error('offline');
+      options.onReport(frame({ ...baseline, gcode_state: 'PAUSE', layer_num: 65, subtask_id: '52' }));
+      await use({ fingerprint: pin });
+      if (calls === 3) throw Error('test disconnect');
+      options.onReport(frame({ gcode_state: 'FINISH' }));
+    },
+  });
+  assert.ok(result.stopped);
+  assert.deepEqual(waits, [10000,20000,10000]);
+  assert.equal(history(s).length, 1);
+  assert.equal(history(s)[0].status, 'finished');
+  assert.equal(photos.length, 1);
+  assert.equal(photos[0].meta.trigger, 'pause');
 });
 const optional = { skip: !codec && 'npm ci --prefix lab/printer --ignore-scripts for MQTT tests' };
 test('fragmented MQTT reports pass through watch once, redacting echoed secrets and ignoring ACKs', optional, async t => {

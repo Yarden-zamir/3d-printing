@@ -38,6 +38,7 @@ function unsigned(r) {
 
 function fresh(channel) {
   requireThat(channel.snapshot && channel.snapshotAge < 30000 &&
+    !channel.report.invalidFaultData &&
     channel.snapshot.gcode_state === channel.report.gcode_state &&
     channel.snapshot.subtask_id === channel.report.subtask_id, 'Need a fresh, complete report for this operation.');
 }
@@ -46,7 +47,8 @@ function readyToStart(channel) {
   fresh(channel);
   const state = stateOf(channel.report);
   requireThat(unsigned(channel.report) && unsigned(channel.snapshot), blocked);
-  requireThat(['IDLE', 'FINISH'].includes(state.state) && !state.codes.length, 'Require fresh idle/finished status with no reported problems.');
+  requireThat(['IDLE', 'FINISH'].includes(state.state) && !state.codes.length && !stateOf(channel.snapshot).codes.length,
+    'Require fresh idle/finished status with no reported problems.');
   requireThat(state.camera.usbPresent && state.camera.usbAbnormal === false, 'This transfer route requires healthy USB storage.');
   return state;
 }
@@ -152,7 +154,7 @@ function request(action, value) {
   return { print: { command: action, param: '' } };
 }
 
-function allowAction(store, opts, r, action) {
+function allowAction(store, opts, r, action, snapshot) {
   if (['pause', 'stop', 'light'].includes(action)) return;
   const current = store.get("SELECT meta FROM printer_state WHERE id='carl'")?.meta;
   requireThat(current?.job && current.job === opts.job && r.subtask_id && String(r.subtask_id) !== '0' &&
@@ -161,11 +163,13 @@ function allowAction(store, opts, r, action) {
   if (action === 'speed') return requireThat(r.gcode_state === 'RUNNING', 'Speed change requires a running job.');
   requireThat(['PAUSE', 'PAUSED'].includes(r.gcode_state), 'Require a paused job.');
   const job = store.job(opts.job);
-  const damage = job.meta.damage || job.events.some(e => ['damage', 'defect', 'collision'].includes(e.kind) ||
-    e.data?.damage || (e.kind === 'problem' && e.source !== 'printer') ||
-    /\b(damag\w*|broken|collision|struck|crashed|missing supports?|collapsed|cover (?:off|loss)|snapped|detached|dislodged)\b/i.test(e.message));
-  requireThat(!damage, 'Possible physical damage recorded. Do not resume. Stop and inspect safely.');
-  requireThat(!stateOf(r).codes.length || action === 'ams' && stateOf(r).codes.every(c => c.startsWith('07')),
+  // Do not try to prove arbitrary operator prose safe with a vocabulary of damage terms.
+  const blockedByReport = job.meta.damage || job.story?.trim() || job.outcome?.trim() || job.events.some(e =>
+    ['damage', 'defect', 'collision'].includes(e.kind) || e.data?.damage ||
+    ['user', 'thread notes'].includes(e.source) || (e.kind === 'problem' && e.source !== 'printer'));
+  requireThat(!blockedByReport, 'Manual report or possible physical damage recorded. Do not resume. Stop and inspect safely.');
+  const faults = [...stateOf(r).codes, ...stateOf(snapshot).codes];
+  requireThat(!faults.length || action === 'ams' && faults.every(c => c.startsWith('07')),
     'Unresolved printer fault. Check the printer before further action.');
 }
 
@@ -180,12 +184,12 @@ export async function control(store, action, opts, { connect = session, transfer
       'Require explicit authorization and --confirm-ready after checking physical readiness.');
     requireThat(!opts.route || ['lan', 'studio'].includes(opts.route), 'Choose lan or studio.');
     const requireFull = !['pause', 'stop'].includes(action);
-    const result = await connect({ ...opts, requireFull, onReport: frame => record(store, frame) }, async channel => {
+    const result = await connect({ ...opts, requireFull, onReport: frame => record(store, frame, undefined, attempt) }, async channel => {
       if (requireFull) fresh(channel);
       if (['send', 'start'].includes(action)) return start(store, opts, channel, log, transfer);
       const r = channel.report;
       const packet = request(action, opts.value);
-      allowAction(store, opts, r, action);
+      allowAction(store, opts, r, action, channel.snapshot);
       const sequence = nextId();
       if (opts.route === 'studio') {
         const invoke = studio ?? (await import('./studio.mjs')).studio;

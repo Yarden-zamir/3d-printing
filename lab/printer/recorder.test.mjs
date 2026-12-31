@@ -6,6 +6,7 @@ import { history, materials, record, problems, status } from './recorder.mjs';
 import { stateOf, mergeReport } from './report.mjs';
 import { frames } from './watch.mjs';
 import { lookup } from './explain.mjs';
+import { diagnose } from './diagnose.mjs';
 
 test('two same-title jobs, deltas, gap during a pause, restart and a complete replay are idempotent', t => {
   const store = fresh(t);
@@ -20,6 +21,9 @@ test('two same-title jobs, deltas, gap during a pause, restart and a complete re
   const of = kind => events.filter(e => e.kind === kind);
   for (const kind of ['pause','resume','disconnect','reconnect','finish']) assert.equal(of(kind).length, 1);
   assert.deepEqual(of('problem').map(e => e.code), ['0C00030000030008', '0C00C004']);
+  const diagnosis = diagnose(store, { job: jobs[1].id });
+  assert.equal(diagnosis.layer, 65);
+  assert.match(diagnosis.guesses[0].cause, /Loose strands/);
   assert.equal(of('resume')[0].data.uncertain, true);
   assert.equal(of('pause')[0].data.temperatures.nozzle, 244);
   assert.deepEqual(of('layer').map(e => e.data.layer), [1,64,65,66,267]);
@@ -102,6 +106,18 @@ test('database error rolls back all job, event and checkpoint changes', t => {
   assert.equal(status(s).state, null);
   record(s, f, instant(1));
   assert.equal(history(s).length, 1);
+});
+
+test('short-lived sessions do not claim to have observed the intervening pause', t => {
+  const s = fresh(t);
+  record(s, frame(baseline), instant(0), 'session1');
+  record(s, frame({ gcode_state: 'PAUSE', layer_num: 1, subtask_id: '42' }), instant(1), 'session1');
+  record(s, frame({ gcode_state: 'RUNNING', subtask_id: '42' }), instant(76), 'session2');
+  const job = s.job(status(s).job);
+  assert.equal(job.paused_s, null);
+  assert.equal(job.meta.observedPausedSeconds, 0);
+  assert.equal(job.meta.gap, true);
+  assert.equal(job.events.find(e => e.kind === 'resume').data.uncertain, true);
 });
 
 test('watch frame budget survives a restart, alarms bypass interval, no guessed exposure age', async t => {

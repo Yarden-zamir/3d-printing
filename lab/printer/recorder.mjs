@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mergeReport, stateOf, compare, number } from './report.mjs';
+import { spaghettiAlert } from './explain.mjs';
 
 const active = { PREPARE: 'preparing', RUNNING: 'printing', PAUSE: 'paused', PAUSED: 'paused' };
 const terminal = { FINISH: 'finished', FAILED: 'failed', CANCELLED: 'cancelled', CANCELED: 'cancelled' };
@@ -70,7 +71,7 @@ export function disconnected(store, at = new Date().toISOString(), message = 'St
 
 // A checkpoint, its events and the job are one transaction. Retry with the original
 // observation timestamp. A command ACK, orphan terminal state or stale replay never opens a job.
-export function record(store, frame, at = new Date().toISOString()) {
+export function record(store, frame, at = new Date().toISOString(), stream = null) {
   const p = frame?.print;
   if (p?.command !== 'push_status') return false;
   at = new Date(at).toISOString();
@@ -80,7 +81,9 @@ export function record(store, frame, at = new Date().toISOString()) {
     const previous = stateOf(m.report);
     let report = mergeReport(m.report, p);
     if (at === m.at && !changed(m.report, report)) return false;
-    const lost = m.at && (!m.connected || seconds(m.at, at) > 90);
+    // Two one-shot queries are not proof that we observed the interval between them.
+    // Conservatively mark an active job incomplete when observers change, even if they overlap.
+    const lost = m.at && (!m.connected || seconds(m.at, at) > 90 || m.job && m.stream !== stream);
     let job = m.job && store.get('SELECT * FROM jobs WHERE id=?', m.job);
     const events = [];
     const emit = (kind, message, data = {}, severity = 'info', code = null) => {
@@ -127,7 +130,8 @@ export function record(store, frame, at = new Date().toISOString()) {
     const context = { layer: s.layer, percent: s.percent, temperatures: s.temperatures };
     if (opening) emit('start', 'First active report', context);
     for (const c of s.codes) if (opening || !previous.codes.includes(c))
-      emit('problem', (c.length === 16 ? 'HMS ' : 'Print error ') + c, context, 'error', c);
+      emit('problem', (c.length === 16 ? 'HMS ' : 'Print error ') + c +
+        (spaghettiAlert(c) ? ': possible spaghetti detected' : ''), context, 'error', c);
     for (const c of previous.codes) if (!opening && !s.codes.includes(c)) emit('cleared', 'Code no longer reported', context, 'info', c);
     if (job && (running || ended)) {
       m.boundTask ??= task(report);
@@ -171,7 +175,7 @@ export function record(store, frame, at = new Date().toISOString()) {
         provenance });
       if (ended) job = null;
     }
-    save(store, { ...m, connected: true, at, lastEdge: at, report, job: job?.id ?? null,
+    save(store, { ...m, stream, connected: true, at, lastEdge: at, report, job: job?.id ?? null,
       boundTask: job ? m.boundTask : null, pausedSince: job ? m.pausedSince : null });
     return events;
   });

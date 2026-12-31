@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { randomUUID } from 'node:crypto';
 import { credentials, session } from './lan.mjs';
 import { record, disconnected, status } from './recorder.mjs';
 
@@ -38,12 +39,12 @@ export function frames(store, opts, capture) {
   return { observe, drain: () => pending };
 }
 
-export async function watch(store, opts, { connect = session, capture, output = () => {} } = {}) {
+export async function watch(store, opts, { connect = session, capture, output = () => {}, delay = sleep } = {}) {
   credentials(opts);
   const camera = frames(store, opts, capture ?? (await import('./media.mjs')).snapshot);
   let failures = 0;
-  const onReport = frame => {
-    const events = record(store, frame);
+  const onReport = stream => frame => {
+    const events = record(store, frame, undefined, stream);
     if (!events) return;
     if (!opts.once) {
       camera.observe(events);
@@ -53,7 +54,7 @@ export async function watch(store, opts, { connect = session, capture, output = 
   try {
     while (!opts.signal?.aborted) {
       try {
-        const result = await connect({ ...opts, onReport }, channel => {
+        const result = await connect({ ...opts, onReport: onReport(randomUUID()) }, channel => {
           failures = 0;
           const observed = { ...status(store), fingerprint: channel.fingerprint, tlsPinned: Boolean(opts.pin) };
           if (opts.once) return observed;
@@ -67,7 +68,7 @@ export async function watch(store, opts, { connect = session, capture, output = 
         disconnected(store);
         const retrySeconds = Math.min(120, 10 * 2 ** failures++);
         output({ connected: false, error: error.message, retrySeconds });
-        await sleep(retrySeconds * 1000, null, { signal: opts.signal }).catch(() => {});
+        await delay(retrySeconds * 1000, null, { signal: opts.signal }).catch(() => {});
       }
     }
     disconnected(store, new Date().toISOString(), 'Recorder stopped');

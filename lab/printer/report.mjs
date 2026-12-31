@@ -45,6 +45,9 @@ export function mergeReport(old = {}, p, newJob = false) {
     ams: { ...fields(ams, old.ams, 'tray_now tray_exist_bits ams_exist_bits'), units },
     hms: Array.isArray(p.hms) ? p.hms.filter(h => Number.isInteger(h?.attr) && Number.isInteger(h?.code))
       .map(h => code(h.attr) + code(h.code)) : prev.hms ?? [],
+    invalidFaultData: Boolean(prev.invalidFaultData ||
+      Object.hasOwn(p, 'print_error') && !Number.isInteger(p.print_error) ||
+      Object.hasOwn(p, 'hms') && !(Array.isArray(p.hms) && p.hms.every(h => Number.isInteger(h?.attr) && Number.isInteger(h?.code)))),
     light: toggle(p.lights_report?.find?.(x => x?.node === 'chamber_light')?.mode) ?? old.light ?? null,
     timelapse: toggle(p.ipcam?.timelapse ?? p.timelapse ?? p.xcam?.timelapse) ?? prev.timelapse ?? null,
     recording: Object.hasOwn(p, 'home_flag') ? bit(number(p.home_flag, -2147483648, 4294967295), 5) : prev.recording ?? null,
