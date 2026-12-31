@@ -72,6 +72,7 @@ export function seed(store, { large = 0 } = {}) {
 
   const path = store.attach('arm/one', 'log', zip([['Metadata/plate_1.gcode', gcode()]]), { name: 'tower.gcode.3mf' }), slice = 'slice-tower';
   store.put('slices', { id: slice, version: 'arm/one', label: 'Tower', file: path.sha, seconds: 2400, grams: 12, layers: 20, changes: 1, purge_g: 0.4, support_g: 0, filaments: [{ index: 1, material: 'PETG', hex: '#222425', grams: 7 }, { index: 2, material: 'PETG', hex: '#C12E1F', grams: 5 }], settings: { plate: 1, nozzle_diameter: ['0.4'] }, provenance: { seconds: 'slicer estimate' } });
+  store.predict(slice, { predictor: 'twin-test', code: 'test', report: JSON.stringify({ sha: path.sha, verdict: 'at risk', p_fail: 0.42 }) });
   store.attach(slice, 'report', Buffer.from(JSON.stringify({ schema: 'virtual-carl/1', predictor: 'twin-test', sha: path.sha, verdict: 'at risk', p_fail: 0.42, p_range: [0.2, 0.7], cannot_tell: ['Wet filament'], risks: [{ mechanism: 'sways under the nozzle', on: 'part', p: 0.5, p_low: 0.2, p_high: 0.8, risk: 0.4, effect: 'print lost', first: 12, last: 20, z: [2.4, 4], evidence: 'Thin.', lower: ['Make it thicker.'], count: 1, places: [{ x: 120, y: 120, z: [2.4, 4], layers: [12, 20], p: 0.5 }] }] })), { name: 'tower.twin.json' });
   store.attach(slice, 'report', Buffer.from(JSON.stringify({ schema: 'virtual-carl-overlay/1', sha: path.sha, layers: Array.from({ length: 20 }, (_, i) => ({ layer: i + 1, risk: i > 11 ? 0.4 : 0 })) })), { name: 'tower.overlay.json' });
   store.put('jobs', { id: 'job-done', title: 'Tower, finished', printer: 'Carl', slice, version: 'arm/one', status: 'finished', started_at: '2026-01-02T08:00:00.000Z', ended_at: '2026-01-02T08:50:00.000Z', estimated_s: 2400, actual_s: 3000, paused_s: 0, grams: 12, filaments: [{ material: 'PETG', hex: '#222425', grams: 12 }], outcome: 'It works.', provenance: { actual_s: 'studio history', grams: 'slicer estimate' } });
@@ -103,7 +104,7 @@ export function seed(store, { large = 0 } = {}) {
 }
 // A test with four methods and values that are missing on purpose. `extra` has results but no description.
 export const BENCH = {
-  format: 'print-benchmark/1', title: 'Can a made-up tool foresee it?', at: '2026-02-01T10:00:00.000Z', not_proven: ['Four towers prove little.'],
+  format: 'print-benchmark/1', title: 'Can a made-up tool foresee it?', at: '2026-02-01T10:00:00.000Z', not_proven: ['Four towers prove little.'], notes: [{ about: 'twin-test', text: 'The result depends on a stiffness that nobody measured.' }],
   methods: { 'twin-test': { title: 'Test twin', kind: 'blind test on past prints', limits: ['Knows no wet filament.'] }, known: { title: 'Hindsight', kind: 'test with known outcome', summary: ['It saw the photos.'] }, odd: { title: 'Odd one', kind: 'a try' } },
   cases: [
     { job: 'job-bad', slice: 'slice-tower', title: 'Tower, failed', outcome: 'failed', truth: { first_seen_layer: 15, layers: 20, what: 'It fell over.', cause: 'Not known.' }, results: { 'twin-test': { alarm: true, p: 0.8, range: [0.6, 0.9], layers: [9, 18], first: 'sways' }, known: { overall: 81, flagged_place: 'layer 17, over air' }, odd: null, extra: { alarm: false } } },

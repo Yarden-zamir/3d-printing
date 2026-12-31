@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // The one command for agents. Every command prints JSON. A failure prints {"error"} and exits 1.
+import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { openStore } from './store.mjs';
 import { readSliceFile } from './slice-file.mjs';
@@ -11,7 +13,7 @@ const HELP = {
   'version show <id>': 'with files, checks, slices and jobs', 'version put <file.json|->': 'create or change a draft: design, label, parent, rationale, changes, engine, assembly',
   'file add <subject> <role> <path>': 'roles: source, step, mesh, glb, render, video, report, project, gcode, photo, timelapse, recording, log',
   'check add <subject> <file.json|->': 'one check or a list: name, status, value, limit_value, unit, method, limitations, detail',
-  'slice add <file.gcode.3mf> [--version id] [--label text]': 'reads time, grams, filaments and changes from the file',
+  'slice add <file.gcode.3mf> [--version id] [--label text]': 'reads time, grams, filaments and changes from the file, and starts the risk advice of lab/twin in the background',
   'slice show <id>': '', 'job list': '', 'job show <id>': 'with events, files and checks', 'job put <file.json|->': '',
   'event add <file.json|->': '', 'spool list': '', 'spool put <file.json|->': '',
   'mark list [subject]': "what Yarden marked as favourite, chosen, rejected or public, with their note. Marks are made in lab/web.",
@@ -51,7 +53,12 @@ function run(store) {
     case 'design put': case 'version put': case 'job put': case 'spool put': return store.put(`${noun}s`, input(need(rest[0])));
     case 'file add': return store.attach(need(rest[0]), need(rest[1]), need(rest[2]));
     case 'check add': return [input(need(rest[1]))].flat().map(c => store.check(rest[0], c));
-    case 'slice add': return addSlice(store, need(rest[0]), values);
+    case 'slice add': {
+      const slice = addSlice(store, need(rest[0]), values);
+      // Advice counts only when it is older than the print, so it starts here, on its own, and never delays or blocks.
+      if (!process.env.LAB_NO_ADVICE) spawn(process.execPath, [fileURLToPath(new URL('twin/cli.mjs', import.meta.url)), 'advise', slice.id], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      return { ...slice, advice: process.env.LAB_NO_ADVICE ? 'not started' : `started: node lab/twin/cli.mjs advise ${slice.id}` };
+    }
     case 'event add': return { added: store.event(input(need(rest[0]))) };
     default:
       if (noun === 'approve') return store.approve(need(verb), { words: values.words, plateClear: values['plate-clear'] });

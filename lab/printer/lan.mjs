@@ -60,6 +60,7 @@ export async function session(opts, use, dial = connect) {
   const publish = request => write({ cmd: 'publish', qos: 0, topic: topic + '/request', payload: JSON.stringify(request) });
   const pushAll = () => publish({ pushing: { sequence_id: '0', command: 'pushall', version: 1, push_target: 1 } });
   const channel = {
+    get connected() { return !finished && !socket.destroyed; },
     get report() { return report; },
     get snapshot() { return snapshot; },
     get snapshotAge() { return Date.now() - snapshotAt; },

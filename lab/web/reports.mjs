@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { event } from './caution.mjs';
 
 const cache = new Map();
-function read(store, f) {
+export function read(store, f) {
   if (cache.has(f.sha)) return cache.get(f.sha);
   let value = null;
   try { const path = store.pathOf(f.sha); if (f.bytes < 60e6 && existsSync(path)) value = JSON.parse(readFileSync(path, 'utf8')); } catch { /* damaged */ }

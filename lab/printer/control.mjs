@@ -1,10 +1,11 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Readable, Writable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
 import { readZip, readSliceFile } from '../slice-file.mjs';
-import { credentials, fingerprint, session, tlsOptions } from './lan.mjs';
+import { credentials, fingerprint, fullStatus, session, tlsOptions } from './lan.mjs';
 import { stateOf, compare, mergeReport } from './report.mjs';
-import { atomic, record, status } from './recorder.mjs';
+import { atomic, record, status, watchPeer } from './recorder.mjs';
 
 const nextId = () => String(randomInt(10000, 2_147_483_647));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -37,7 +38,7 @@ function unsigned(r) {
 }
 
 function fresh(channel) {
-  requireThat(channel.snapshot && channel.snapshotAge < 30000 &&
+  requireThat(channel.connected !== false && channel.snapshot && channel.snapshotAge < 30000 &&
     !channel.report.invalidFaultData &&
     channel.snapshot.gcode_state === channel.report.gcode_state &&
     channel.snapshot.subtask_id === channel.report.subtask_id, 'Need a fresh, complete report for this operation.');
@@ -47,8 +48,8 @@ function readyToStart(channel) {
   fresh(channel);
   const state = stateOf(channel.report);
   requireThat(unsigned(channel.report) && unsigned(channel.snapshot), blocked);
-  requireThat(['IDLE', 'FINISH'].includes(state.state) && !state.codes.length && !stateOf(channel.snapshot).codes.length,
-    'Require fresh idle/finished status with no reported problems.');
+  requireThat(state.state === 'IDLE' && !state.codes.length && !stateOf(channel.snapshot).codes.length,
+    'Require fresh idle status with no reported problems. FINISH does not establish an empty plate.');
   requireThat(state.camera.usbPresent && state.camera.usbAbnormal === false, 'This transfer route requires healthy USB storage.');
   return state;
 }
@@ -89,30 +90,67 @@ function mapping(state, plate, slots) {
   return result;
 }
 
-async function start(store, opts, channel, log, transfer) {
+const checkpoint = store => store.get("SELECT meta FROM printer_state WHERE id='carl'")?.meta;
+const invalidators = "kind IN ('start','dispatch','start-request','disconnect','reconnect','lost','finish')";
+
+function idleWitness(store, marker) {
+  const m = checkpoint(store);
+  requireThat(!m?.pendingStart, 'An earlier start claim is still pending. Verify the printer; do not resend.');
+  requireThat(marker && m?.connected && m.report.gcode_state === 'IDLE' && m.idleWatch?.stream === marker.stream &&
+    m.idleWatch.peer === marker.peer && m.idleWatch.since === marker.since && Date.now() - Date.parse(m.idleWatch.at) <= 90000,
+    'Need unbroken idle observation by pinned continuous watch since before approval.');
+  return m;
+}
+
+// A recent but dead watcher is insufficient. Require another report on the
+// original watch connection after our own complete live snapshot arrived.
+async function overlap(store, marker) {
+  const deadline = performance.now() + 10000;
+  while (idleWitness(store, marker).idleWatch.count <= marker.count) {
+    requireThat(performance.now() < deadline, 'No overlapping idle observation from continuous watch.');
+    await delay(100);
+  }
+}
+
+async function start(store, opts, channel, log, transfer, marker) {
   requireThat(opts.route !== 'studio', 'Studio cannot enforce and verify unattended sends.');
   const state = readyToStart(channel);
   const { plate, bytes, dispatch } = sliceForStart(store, opts, state);
   const map = mapping(state, plate, opts.map);
+  requireThat(marker?.peer === watchPeer(opts.pin), 'Need continuous idle observation with the same printer pin.');
+  await overlap(store, marker);
+  readyToStart(channel);
   const fence = atomic(store, () => {
     const go = store.consumeApproval(opts.approval ?? null, dispatch.sha);
     requireThat(go.slice === dispatch.slice, 'Approval belongs to a different slice.');
-    requireThat(!store.get("SELECT id FROM events WHERE kind IN ('dispatch','start') AND at>=? LIMIT 1", go.at),
-      'Another dispatch or print invalidated this plate confirmation.');
+    const { idleWatch } = idleWitness(store, marker);
+    requireThat(idleWatch.since < go.at && go.at <= idleWatch.at &&
+      !store.get('SELECT id FROM events WHERE ' + invalidators + ' AND julianday(at)>=julianday(?) LIMIT 1', go.at),
+      'Intervening activity or a gap invalidated this plate confirmation.');
     log('dispatch', 'Go consumed before transfer; not proof of printing.', dispatch);
-    return store.get('SELECT max(id) AS id FROM events').id;
+    return { id: store.get('SELECT max(id) AS id FROM events').id, expires: go.expires_at };
   });
   const sha = await transfer(opts, dispatch.file, bytes);
   requireThat(sha === dispatch.sha, 'USB readback does not match approved bytes. No start requested.');
   log('uploaded', 'USB readback matched the approved file.', dispatch);
   await channel.refresh();
   const current = readyToStart(channel);
-  requireThat(!store.get("SELECT id FROM events WHERE kind IN ('start','dispatch','disconnect','reconnect') AND id>? LIMIT 1", fence),
-    'Intervening activity or gap invalidated plate clearance. No start requested.');
   requireThat(current.nozzleDiameter === state.nozzleDiameter &&
     mapping(current, plate, opts.map).join() === map.join(), 'Printer changed during transfer.');
   const { title, file, subtask } = dispatch;
   const sequence_id = nextId();
+  // Commit the claim BEFORE publishing. A lost reply or crash remains pending
+  // until the recorder sees this exact task and remote filename active.
+  atomic(store, () => {
+    requireThat(Date.parse(fence.expires) > Date.now() &&
+      !store.get('SELECT id FROM events WHERE ' + invalidators + ' AND id>? LIMIT 1', fence.id),
+      'Intervening activity, expiry or gap invalidated plate clearance. No start requested.');
+    const m = idleWitness(store, marker);
+    const pendingStart = { ...dispatch, at: new Date().toISOString() };
+    store.put('printer_state', { id: 'carl', meta: { ...m, pendingStart } });
+    requireThat(log('start-request', 'Claimed one Traditional timelapse start; awaiting active status.', dispatch),
+      'Could not claim the start.');
+  });
   channel.publish({ print: {
     command: 'project_file', sequence_id, subtask_name: title, file, url: 'ftp://' + file,
     param: 'Metadata/plate_' + plate.index + '.gcode', task_id: subtask, subtask_id: subtask, project_id: subtask, profile_id: '0',
@@ -120,7 +158,6 @@ async function start(store, opts, channel, log, transfer) {
     vibration_cali: false, layer_inspect: true, use_ams: true, ams_mapping: map,
     ams_mapping2: map.map(slot_id => ({ ams_id: 0, slot_id })),
   } });
-  log('start-request', 'Requested Traditional timelapse. Awaiting active status.', dispatch);
   // Neither an upload, a command echo, a previous job's flag nor a queued PREPARE counts.
   let camera, requested = false;
   await channel.waitFor((r, delta) => {
@@ -156,46 +193,100 @@ function request(action, value) {
 
 function allowAction(store, opts, r, action, snapshot) {
   if (['pause', 'stop', 'light'].includes(action)) return;
-  const current = store.get("SELECT meta FROM printer_state WHERE id='carl'")?.meta;
+  const current = checkpoint(store);
   requireThat(current?.job && current.job === opts.job && r.subtask_id && String(r.subtask_id) !== '0' &&
     current.boundTask === String(r.subtask_id) && String(current.report.subtask_id) === current.boundTask,
     'Require --job matching the active observed subtask.');
   if (action === 'speed') return requireThat(r.gcode_state === 'RUNNING', 'Speed change requires a running job.');
   requireThat(['PAUSE', 'PAUSED'].includes(r.gcode_state), 'Require a paused job.');
   const job = store.job(opts.job);
+  requireThat(job.status === 'paused' && current.pausedSince, 'No current recorded pause.');
+  const since = job.started_at && job.started_at < job.created_at ? job.started_at : job.created_at;
+  const reports = [...job.events, ...store.all(
+    'SELECT * FROM events WHERE job IS NULL AND julianday(at)>=julianday(?)', since)];
   // Do not try to prove arbitrary operator prose safe with a vocabulary of damage terms.
-  const blockedByReport = job.meta.damage || job.story?.trim() || job.outcome?.trim() || job.events.some(e =>
-    ['damage', 'defect', 'collision'].includes(e.kind) || e.data?.damage ||
-    ['user', 'thread notes'].includes(e.source) || (e.kind === 'problem' && e.source !== 'printer'));
+  const damage = data => data?.damage || data?.defect || data?.collision || data?.impact || data?.looseCover;
+  const blockedByReport = damage(job.meta) || job.story?.trim() || job.outcome?.trim() || reports.some(e =>
+    /damage|defect|collision|impact|cover|note/i.test(e.kind) || damage(e.data) ||
+    ['user', 'thread notes'].includes(e.source));
   requireThat(!blockedByReport, 'Manual report or possible physical damage recorded. Do not resume. Stop and inspect safely.');
-  const faults = [...stateOf(r).codes, ...stateOf(snapshot).codes];
-  requireThat(!faults.length || action === 'ams' && faults.every(c => c.startsWith('07')),
-    'Unresolved printer fault. Check the printer before further action.');
+  const pauses = reports.filter(e => e.kind === 'pause');
+  requireThat(pauses.length === 1 && pauses[0].job === opts.job && !reports.some(e => e.kind === 'resume'),
+    'Repeated or ambiguous pause. Do not resume.');
+  requireThat(!stateOf(r).codes.length && !stateOf(snapshot).codes.length &&
+    !reports.some(e => e.severity === 'error' || ['problem','fault','hms','print_error'].includes(e.kind)),
+    'Printer fault recorded. Do not resume.');
+  return { pause: pauses[0].id, subtask: current.boundTask, slice: job.slice,
+    sha: job.slice ? store.get('SELECT file FROM slices WHERE id=?', job.slice)?.file : null };
+}
+
+const wordsRequired = words => requireThat(typeof words === 'string' && words.trim(), "Quote the owner's own words for this action.");
+
+// The append-only event ledger can also authorize a verified cloud job without a local
+// slice. Bind to this exact task, pause and operation; never reuse a start/plate approval.
+export function approveContinuation(store, { job, action, words }) {
+  wordsRequired(words);
+  requireThat(['resume','ams'].includes(action), 'Choose resume or ams.');
+  return atomic(store, () => {
+    const current = checkpoint(store);
+    requireThat(current && !status(store).stale, 'Need a fresh recorded pause.');
+    const target = allowAction(store, { job }, current.report, action, current.report);
+    const approval = randomUUID(), expiresAt = new Date(Date.now() + 5 * 60000).toISOString();
+    requireThat(!store.get('SELECT id FROM events WHERE key=?', 'continue:' + target.pause), 'Already requested for this pause; verify at the printer.');
+    store.event({ job, source: 'operator', kind: 'continuation-approval', key: 'approval:' + approval,
+      message: 'Owner authorized ' + action, data: { ...target, action, words, expiresAt } });
+    return { approval, action, job, expiresAt };
+  });
+}
+
+function claimAction(store, opts, r, action, snapshot) {
+  atomic(store, () => {
+    const target = allowAction(store, opts, r, action, snapshot);
+    if (!target) return;
+    const go = store.get("SELECT job,data,at FROM events WHERE source='operator' AND kind='continuation-approval' AND key=?", 'approval:' + opts.approval);
+    const now = Date.now();
+    requireThat(go && go.job === opts.job && go.data.action === action && Date.parse(go.at) <= now &&
+      Date.parse(go.at) > now - 5 * 60000 && Date.parse(go.data.expiresAt) > now &&
+      Object.entries(target).every(([k,v]) => go.data[k] === v),
+      'Need a fresh approval for this job, pause and action.');
+    wordsRequired(go.data.words);
+    requireThat(store.event({ job: opts.job, source: 'operator', kind: 'continuation-request', key: 'continue:' + target.pause,
+      message: 'Approval consumed before requesting ' + action, data: { approval: opts.approval, action } }),
+      'Continuation approval already used for this pause; verify at the printer.');
+  });
 }
 
 export async function control(store, action, opts, { connect = session, transfer = upload, studio } = {}) {
   const attempt = randomUUID();
   const log = (kind, message, data = {}, severity = 'info') => store.event({ kind, message, source: 'operator',
     job: status(store).job, severity, data: { action, attempt, ...data } });
-  log('control-request', 'Operator requested ' + action);
+  log('control-request', 'Operator requested ' + action, action === 'stop' ? { words: opts.words } : {});
   try {
+    if (action === 'stop') wordsRequired(opts.words);
     requireThat(opts.pin, 'Pin the printer fingerprint for control. Use watch --once first on a trusted LAN.');
     requireThat(['pause', 'stop'].includes(action) || opts.confirmReady === true,
       'Require explicit authorization and --confirm-ready after checking physical readiness.');
     requireThat(!opts.route || ['lan', 'studio'].includes(opts.route), 'Choose lan or studio.');
     const requireFull = !['pause', 'stop'].includes(action);
-    const result = await connect({ ...opts, requireFull, onReport: frame => record(store, frame, undefined, attempt) }, async channel => {
+    const sending = ['send','start'].includes(action);
+    let marker;
+    const onReport = frame => {
+      if (sending && marker === undefined && fullStatus(frame.print)) marker = checkpoint(store)?.idleWatch ?? null;
+      record(store, frame, undefined, attempt);
+    };
+    const result = await connect({ ...opts, requireFull, onReport }, async channel => {
       if (requireFull) fresh(channel);
-      if (['send', 'start'].includes(action)) return start(store, opts, channel, log, transfer);
+      if (sending) return start(store, opts, channel, log, transfer, marker);
       const r = channel.report;
       const packet = request(action, opts.value);
-      allowAction(store, opts, r, action, channel.snapshot);
       const sequence = nextId();
       if (opts.route === 'studio') {
         const invoke = studio ?? (await import('./studio.mjs')).studio;
+        claimAction(store, opts, r, action, channel.snapshot);
         await invoke(action, { job: r.subtask_id, title: r.subtask_name, printer: 'Carl', value: opts.value });
       } else {
         requireThat(unsigned(r) && (!requireFull || unsigned(channel.snapshot)), blocked);
+        claimAction(store, opts, r, action, channel.snapshot);
         (packet.print ?? packet.system).sequence_id = sequence;
         channel.publish(packet);
       }
