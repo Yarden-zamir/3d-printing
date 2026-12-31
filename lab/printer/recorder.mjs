@@ -10,6 +10,7 @@ const task = r => r?.subtask_id && String(r.subtask_id) !== '0' ? String(r.subta
 const load = store => store.get("SELECT meta FROM printer_state WHERE id='carl'")?.meta ?? {};
 const save = (store, meta) => store.put('printer_state', { id: 'carl', meta });
 const digest = s => createHash('sha256').update(s).digest('hex').slice(0, 20);
+export const watchPeer = pin => digest(pin.replaceAll(':', '').toUpperCase());
 const source = 'printer';
 
 export function atomic(store, work) {
@@ -30,6 +31,7 @@ export function status(store, now = Date.now()) {
   const stale = !m.connected || ageSeconds == null || ageSeconds > 90;
   return { printer: 'Carl', provenance: source, observedAt: m.at ?? null, ageSeconds, stale,
     connected: !stale, job: m.job ?? null, pausedSince: m.pausedSince ?? null,
+    pendingStart: m.pendingStart ? { slice: m.pendingStart.slice, at: m.pendingStart.at } : null,
     observedPauseSeconds: m.pausedSince ? m.interval : null,
     ...stateOf(m.report) };
 }
@@ -65,13 +67,13 @@ export function disconnected(store, at = new Date().toISOString(), message = 'St
     const m = load(store);
     if (!m.connected || at < m.at) return;
     store.event({ job: m.job, at, source, kind: 'disconnect', message, severity: 'warning', key: 'carl:offline:' + at });
-    save(store, { ...m, connected: false, gap: true, lastEdge: at });
+    save(store, { ...m, connected: false, gap: true, idleWatch: null, lastEdge: at });
   });
 }
 
 // A checkpoint, its events and the job are one transaction. Retry with the original
 // observation timestamp. A command ACK, orphan terminal state or stale replay never opens a job.
-export function record(store, frame, at = new Date().toISOString(), stream = null) {
+export function record(store, frame, at = new Date().toISOString(), stream = null, watchPin = null) {
   const p = frame?.print;
   if (p?.command !== 'push_status') return false;
   at = new Date(at).toISOString();
@@ -80,15 +82,26 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
     if (at < (m.lastEdge ?? m.at)) return false;
     const previous = stateOf(m.report);
     let report = mergeReport(m.report, p);
-    if (at === m.at && !changed(m.report, report)) return false;
+    if (!watchPin && at === m.at && !changed(m.report, report)) return false;
     // Two one-shot queries are not proof that we observed the interval between them.
     // Conservatively mark an active job incomplete when observers change, even if they overlap.
     const lost = m.at && (!m.connected || seconds(m.at, at) > 90 || m.job && m.stream !== stream);
+    // Only a pinned continuous watch can witness idle. A control connection or
+    // one-shot query can invalidate that history but can never create or extend it.
+    if (lost || report.gcode_state !== 'IDLE' || (m.idleWatch && seconds(m.idleWatch.at, at) > 90)) m.idleWatch = null;
+    if (watchPin && stream) {
+      const peer = watchPeer(watchPin);
+      if (m.idleWatch?.stream !== stream || m.idleWatch.peer !== peer) m.idleWatch = null;
+      if (!m.idleWatch && p.gcode_state === 'IDLE') m.idleWatch = { stream, peer, since: at, count: 0 };
+      if (m.idleWatch) { m.idleWatch.at = at; m.idleWatch.count++; }
+    }
     let job = m.job && store.get('SELECT * FROM jobs WHERE id=?', m.job);
     const events = [];
     const emit = (kind, message, data = {}, severity = 'info', code = null) => {
       const id = job?.id ?? null;
-      const e = { job: id, at, kind, message, data, source, severity, code, key: ['carl', id, at, kind, code].join(':') };
+      // Coalesced MQTT frames can pause, resume and pause again in one millisecond.
+      const key = ['carl', id, at, kind, code ?? data.occurrence].join(':');
+      const e = { job: id, at, kind, message, data, source, severity, code, key };
       if (store.event(e)) events.push(e);
     };
     if (lost) {
@@ -118,6 +131,7 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
       m.gap = false;
       m.pausedSince = null;
       m.paused = 0;
+      m.pauseCount = 0;
       m.boundTask = null;
       m.boundFile = null;
       m.boundLayers = null;
@@ -142,6 +156,9 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
         (spaghettiAlert(c) ? ': possible spaghetti detected' : ''), context, 'error', c);
     for (const c of previous.codes) if (!opening && !s.codes.includes(c)) emit('cleared', 'Code no longer reported', context, 'info', c);
     if (job && (running || ended)) {
+      if (running && m.pendingStart && task(report) === m.pendingStart.subtask &&
+          (report.subtask_name === m.pendingStart.title || report.gcode_file === m.pendingStart.file))
+        m.pendingStart = null;
       m.boundTask ??= task(report);
       m.boundFile ||= report.gcode_file;
       m.boundLayers ??= s.layers;
@@ -150,7 +167,8 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
       if (next === 'paused' && !m.pausedSince) {
         m.pausedSince = at;
         m.interval = 0;
-        emit('pause', 'Printer paused', context, 'warning');
+        m.pauseCount = (m.pauseCount ?? 0) + 1;
+        emit('pause', 'Printer paused', { ...context, occurrence: m.pauseCount }, 'warning');
       } else if (m.pausedSince && next !== 'paused') {
         m.paused += m.interval;
         emit(ended ? 'pause-end' : 'resume', ended ? 'Job ended while paused' : 'Printer resumed',

@@ -44,7 +44,7 @@ export async function watch(store, opts, { connect = session, capture, output = 
   const camera = frames(store, opts, capture ?? (await import('./media.mjs')).snapshot);
   let failures = 0;
   const onReport = stream => frame => {
-    const events = record(store, frame, undefined, stream);
+    const events = record(store, frame, undefined, stream, opts.once ? null : opts.pin);
     if (!events) return;
     if (!opts.once) {
       camera.observe(events);
