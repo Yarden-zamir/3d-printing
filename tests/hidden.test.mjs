@@ -20,8 +20,9 @@ test('page text from a row is escaped at any depth, and a list is not a way arou
   assert.equal(String(html`${{ text: bad, toString: () => bad }}`), safe, 'an object that looks like markup is text');
 });
 test('4. the store names the archive records of a hidden print and a hidden design', (t) => {
-  const store = openStore(temp(t));
+  let store;
   t.after(() => store.close());
+  store = openStore(temp(t));
   store.put('designs', { id: 'd', title: 'D' });
   store.put('versions', { id: 'd/1', design: 'd', label: '1', status: 'chosen' });
   const list = [{ id: 'a' }, { id: 'b' }, { id: 'c', job: 'job-c' }, { id: 'open' }];

@@ -206,6 +206,7 @@ test('2. words with something private are agreed to and published in the same cl
 test('3. the page takes only values of the listed forms from a row', () => {
   const bad = '"><img src=x onerror=alert(1)>', r = readRow(JSON.stringify({ type: 'print', title: 'Fox', extra: bad, grams: bad, layers: '12', filaments: 5, settings: { pattern: bad, layer: 0.2 }, source: { url: 'javascript:alert(1)', title: 'A' }, plans: bad, checks: [{ name: 'peg', value: bad }, 7] }));
   assert.deepEqual(r, { type: 'print', title: 'Fox', layers: 12, settings: { layer: 0.2 }, source: { title: 'A' }, checks: [{ name: 'peg' }] });
+  for (const url of ['javascript://x.example/%0aalert(1)', 'http://x.example/a', 'data:text/html,x', 'https://me:pw@x.example/']) assert.equal(readRow({ type: 'print', title: 'Fox', source: { title: 'A', url } }).source.url, undefined, url);
   assert.deepEqual(readRow({ type: 'now', percent: bad, layer: 3, layers: bad }), { type: 'now', layer: 3 }); for (const v of ['{', '5', 'null', '{"type":"constructor"}', { type: 'other' }]) assert.equal(readRow(v), null);
 });
 test('5. a hide that lands during a pass, also a first one, wins at once', async t => {
