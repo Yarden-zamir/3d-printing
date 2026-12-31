@@ -110,7 +110,7 @@ def test_pieces_go_in_one_at_a_time(tmp_path):
     pair = snap(tmp_path, {"cup": two, "plug": (both, soft)})[1]["detail"]["snaps"]
     assert [r["piece"] for r in pair] == ["1 of 2", "2 of 2"]
     for r in pair:
-        assert abs(r["push_in"]["nominal"] / single[0]["push_in"]["nominal"] - 1) < 0.2
+        assert abs(r["push_in"]["low"] / single[0]["push_in"]["low"] - 1) < 0.2  # low friction, because more friction may lock this plug
 
 
 def test_equal_buttons_are_tested_once(tmp_path):

@@ -532,7 +532,7 @@ def snaps(v, rep, full):
             rep.problem(65 if r["strength_used"] > 1 else 45, "strength.snap", who, f"the snap may use {r['strength_used']:.0%} of the strength" + (f", {r['strength_used_tightest']:.0%} in a tight print" if r["strength_used_tightest"] > 1.05 * r["strength_used"] else ""), "Make the springy arm longer or thinner, or lower the ridge.", at, r["strength_used_tightest"] - 1)
         p = r["push_in"]
         if p["high"] is None or p["high"] > THUMB:
-            lock = "it can lock itself"
+            lock = "no steady force found, friction may lock it"
             low, mid, top = (lock if p[w] is None else f"{p[w]:.0f} N" for w in ("low", "nominal", "high"))
             rep.problem(50 if p["nominal"] is None or p["nominal"] > THUMB else 30, "strength.snap", who, f"risk of a hard push: {low} at low friction, {mid} at middle friction, {top} at high friction. A thumb gives about {THUMB} N", "Lower the ridge or give it a flatter ramp, or plan for a clamp. Only a printed sample gives the force.", at)
     top = max(ok, key=lambda r: r["strength_used"], default=None)

@@ -125,6 +125,40 @@ class Field:
     def __init__(self, mesh):
         self.scene = o3d.t.geometry.RaycastingScene()
         self.scene.add_triangles(o3d.core.Tensor(mesh.vertices.astype("f")), o3d.core.Tensor(mesh.faces.astype("uint32")))
+        self.box = np.array(mesh.bounds, float)
+
+    @cached_property
+    def rough(self):
+        """Distance at the middle of each cell of a box grid. No point of a cell differs from it by more than half its diagonal."""
+        size = self.box[1] - self.box[0]
+        h = max(float((size.prod() / 400000) ** (1 / 3)), float(size.max()) / 300, 1e-3)
+        n = np.maximum(np.ceil(size / h).astype(int), 1)
+        x = np.stack(np.meshgrid(*(self.box[0][i] + (np.arange(n[i]) + 0.5) * h for i in range(3)), indexing="ij"), -1)
+        return self(x), n, h, h * 3**0.5 / 2 + 0.001
+
+    def deepest(self, p, row, rows):
+        """Greatest depth of the points of each row. The rough grid leaves only points that can be the deepest of their row."""
+        d, n, h, off = self.rough
+        i = np.clip(((p - self.box[0]) / h).astype(int), 0, n - 1)
+        rough = -d[i[:, 0], i[:, 1], i[:, 2]]
+        out = np.zeros(rows)
+        least = np.zeros(rows)
+        np.maximum.at(least, row, rough - off)
+        k = np.flatnonzero((rough + off > 0) & (rough + off >= least[row]))
+        near = rough[k] <= off  # only close to the skin the grid cannot tell inside from outside
+        if near.any():
+            near[near] = self.scene.compute_occupancy(o3d.core.Tensor(np.asarray(p[k[near]], "f")), nsamples=3).numpy() == 0
+            k = k[~near]
+        k = k[np.argsort(-rough[k])]
+        _, first = np.unique(row[k], return_index=True)  # the likely deepest point of each row
+        far = lambda i: self.scene.compute_distance(o3d.core.Tensor(np.asarray(p[i], "f"))).numpy()
+        if len(k):
+            out[row[k[first]]] = far(k[first])
+            k = np.delete(k, first)
+            k = k[rough[k] + off > out[row[k]]]
+        if len(k):
+            np.maximum.at(out, row[k], far(k))
+        return out
 
     def __call__(self, p):
         p = np.asarray(p, "f")

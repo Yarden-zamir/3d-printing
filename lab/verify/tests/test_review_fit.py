@@ -247,3 +247,13 @@ def test_part_that_hangs_on_an_edge(tmp_path, force, want):
 def test_load_that_misses_the_part_gives_no_tipping_pass(tmp_path):
     c = status(run("motion", version(tmp_path, {"block": box(20, 20, 8)}, loads=[PUSH[0] | {"at": [300, 0, 4]}])), "motion.tip")
     assert c["status"] == "unknown" and c["detail"]["reason"] == "missing"
+
+
+def test_fast_depth_is_the_exact_depth(tmp_path):
+    """The rough grid only leaves out points that cannot be the deepest of their row."""
+    v = version(tmp_path, {"a": box(30, 20, 8) - rod(4, 20) + rod(1.5, 12, (10, 0, 0))})
+    f, rng = v.parts["a"].field, np.random.default_rng(4)
+    p, row = rng.uniform(*f.box, (40000, 3)), rng.integers(0, 300, 40000)
+    plain = np.zeros(300)
+    np.maximum.at(plain, row, f.depth(p))
+    assert np.allclose(f.deepest(p, row, 300), plain, atol=1e-6)

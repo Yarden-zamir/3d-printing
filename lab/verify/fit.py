@@ -171,21 +171,28 @@ class Mover:
         points = lambda ps, box: [np.vstack([cloud(p, w, n // len(ps) + 300)[0] for w in (box, far)]) for p in ps]
         self.own = points(self.M, (rl - 1, rh + 1))
         self.other = points(self.R, (lo - 1, hi + 1))
+        self.sides = [(r, np.vstack(self.own), 1) for r in self.R] + [(m, np.vstack(self.other), -1) for m in self.M]
 
-    def depth(self, T):
-        """T: shifts (n, 3). Returns the greatest press of each."""
+    def depth(self, T, stop=np.inf):
+        """T: shifts (n, 3). Returns the greatest press of each. It gives up a way as soon as one shift presses more than
+        `stop`: the shifts after it stay 0, and the greatest value already says that this way is worse."""
         T = np.atleast_2d(T)
-        worst = np.full(len(T), -np.inf)
-        for part, cl, s in [(r, np.vstack(self.own), 1) for r in self.R] + [(m, np.vstack(self.other), -1) for m in self.M]:
-            lo, hi = part.mesh.bounds
-            q = cl[None] + s * T[:, None]
-            inside = ((q > lo) & (q < hi)).all(2)
-            if not inside.any():
-                continue
-            d = np.zeros(inside.shape)
-            d[inside] = part.field.depth(q[inside])
-            worst = np.maximum(worst, np.where(inside, d, -np.inf).max(1))
-        return np.maximum(worst, 0)
+        worst = np.zeros(len(T))
+        for i in range(0, len(T), 8):
+            t = T[i : i + 8]
+            for part, cl, s in self.sides:
+                lo, hi = part.mesh.bounds
+                near = np.flatnonzero(((cl + s * t.min(0) < hi) | (cl + s * t.max(0) < hi)).all(1) & ((cl + s * t.min(0) > lo) | (cl + s * t.max(0) > lo)).all(1))
+                if not len(near):
+                    continue
+                q = cl[near][None] + s * t[:, None]
+                inside = ((q > lo) & (q < hi)).all(2)
+                row, _ = np.nonzero(inside)
+                if len(row):
+                    worst[i : i + 8] = np.maximum(worst[i : i + 8], part.field.deepest(q[inside], row, len(t)))
+            if worst[i : i + 8].max() > stop:
+                break
+        return worst
 
     def out(self, d):
         """Distance along d until the boxes part."""
@@ -240,7 +247,7 @@ def polish(mover, d, step=0.5, reach=6.0):
         for t in np.linspace(0, 2 * np.pi, 8, endpoint=False):
             e = best + np.tan(np.radians(angle)) * (np.cos(t) * a + np.sin(t) * b)
             e /= np.linalg.norm(e)
-            q = mover.depth(s[:, None] * e).max()
+            q = mover.depth(s[:, None] * e, score).max()
             if q < score - 1e-4:
                 best, score = e, q
     return best
@@ -261,15 +268,16 @@ def escape(v, move, rest, budget=0, step=0.25):
         for e in (dirs[i], *((polish(m, dirs[i]),) if 0.02 < first < (1.5 if n else 3) else ())):
             L = m.out(e)
             t = np.concatenate([np.arange(step, min(8, L), step), np.arange(min(8, L), L, 2 * step)])
-            q = m.depth(t[:, None] * e).max()
-            if q < best[0] - 1e-3:
-                best = (float(q), t[:, None] * e)
+            q = m.depth(t[:, None] * e, best[0])
+            if q.max() < best[0] - 1e-3:
+                best, near = (float(q.max()), t[:, None] * e), q
         if best[0] < 0.02:
             break
     if best[0] > 0.02 and budget:
-        best = wander(m, dirs, budget, best[0]) or best
+        found = wander(m, dirs, budget, best[0])
+        if found:
+            best, near = found, m.depth(found[1])
     if best[0] <= PRESS:  # measure the chosen way again with all points, or a small snap ridge is missed
-        near = m.depth(best[1])
         k = np.unique(np.concatenate([np.argsort(-near)[:12], np.arange(min(12, len(near)))]))
         best = (float(Mover(v, move, rest, 30000).depth(best[1][k]).max()), best[1])
     return best
