@@ -51,6 +51,9 @@ CREATE TABLE IF NOT EXISTS files (
   id INTEGER PRIMARY KEY, subject TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, sha TEXT NOT NULL, bytes INTEGER NOT NULL,
   meta TEXT NOT NULL DEFAULT '{}', at TEXT NOT NULL, UNIQUE (subject, role, name)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS printer_state (
+  id TEXT PRIMARY KEY, meta TEXT NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS spools (
   id TEXT PRIMARY KEY, brand TEXT, material TEXT NOT NULL, color TEXT, hex TEXT, slot TEXT, remaining_g REAL,
   measured_at TEXT, provenance TEXT NOT NULL DEFAULT '{}', meta TEXT NOT NULL DEFAULT '{}'
@@ -64,7 +67,7 @@ CREATE INDEX IF NOT EXISTS events_job ON events(job, at);
 CREATE INDEX IF NOT EXISTS files_subject ON files(subject);
 `;
 const JSONS = new Set(['meta', 'assembly', 'provenance', 'filaments', 'settings', 'strategy', 'data', 'detail']);
-const KEYS = { designs: 'id', versions: 'id', slices: 'id', jobs: 'id', checks: 'id', spools: 'id' };
+const KEYS = { designs: 'id', versions: 'id', slices: 'id', jobs: 'id', checks: 'id', spools: 'id', printer_state: 'id' };
 const now = () => new Date().toISOString();
 const decode = row => row && Object.fromEntries(Object.entries(row).map(([k, v]) => [k, JSONS.has(k) ? JSON.parse(v) : v]));
 const encode = (k, v) => v === undefined ? null : JSONS.has(k) ? JSON.stringify(v) : typeof v === 'boolean' ? Number(v) : v;

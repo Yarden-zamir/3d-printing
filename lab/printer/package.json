@@ -1,0 +1,12 @@
+{
+  "name": "print-lab-printer",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "basic-ftp": "6.2.8",
+    "mqtt-packet": "10.0.0"
+  }
+}
