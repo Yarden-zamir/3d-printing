@@ -56,8 +56,8 @@ function match(store, report, state) {
     }
   }
   if (!name || !state.layers) return null;
-  const rows = store.all("SELECT s.* FROM slices s JOIN files f ON f.subject=s.id AND f.role='gcode' AND f.sha=s.file WHERE f.name=? AND s.layers=?", name, state.layers);
-  return rows.length === 1 ? { slice: rows[0], method: 'calculated: unique filename and layer count; not byte verification' } : null;
+  const rows = store.all("SELECT s.id FROM slices s JOIN files f ON f.subject=s.id AND f.role='gcode' AND f.sha=s.file WHERE f.name=? AND s.layers=?", name, state.layers);
+  return rows.length === 1 ? { candidate: { id: rows[0].id, method: 'calculated: filename and layer count only; bytes unverified' } } : null;
 }
 
 export function disconnected(store, at = new Date().toISOString(), message = 'Status stream disconnected') {
@@ -98,12 +98,18 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
     const running = Object.hasOwn(active, report.gcode_state);
     const ended = Object.hasOwn(terminal, report.gcode_state);
     // A temporary zero subtask ID must not transfer an old job's permission to its successor.
-    const switched = m.boundTask && task(p) && m.boundTask !== task(p);
+    // A panel print can have subtask 0 and be further along than the previous task.
+    // Compare against the last known identity even when the first deltas omit or clear it.
+    const file = m.boundFile || m.report?.gcode_file;
+    const layers = m.boundLayers ?? previous.layers;
+    const switched = (m.boundTask && task(p) && m.boundTask !== task(p)) ||
+      (m.gap && file && report.gcode_file && file !== report.gcode_file) ||
+      (m.gap && layers && number(p.total_layer_num, 1) && layers !== +p.total_layer_num);
     const restarted = lost && running && number(p.layer_num) != null && previous.layer > +p.layer_num + 1 &&
       number(p.mc_percent) != null && previous.percent > +p.mc_percent;
     if (job && (switched || restarted || report.gcode_state === 'IDLE')) {
       emit('lost', 'No matching terminal report; outcome and end time unknown.', {}, 'warning');
-      store.put('jobs', { id: job.id, status: 'unknown', paused_s: null });
+      store.put('jobs', { id: job.id, status: 'unknown', paused_s: null, meta: { ...job.meta, gap: true } });
       job = null;
     }
     const opening = running && !job;
@@ -113,6 +119,8 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
       m.pausedSince = null;
       m.paused = 0;
       m.boundTask = null;
+      m.boundFile = null;
+      m.boundLayers = null;
       m.lastSample = null;
       const id = 'job-carl-' + digest(at + ':' + task(report));
       // Never claim that a mid-print first observation was the start.
@@ -135,6 +143,8 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
     for (const c of previous.codes) if (!opening && !s.codes.includes(c)) emit('cleared', 'Code no longer reported', context, 'info', c);
     if (job && (running || ended)) {
       m.boundTask ??= task(report);
+      m.boundFile ||= report.gcode_file;
+      m.boundLayers ??= s.layers;
       const next = ended ? (s.codes.includes('0300400C') ? 'cancelled' : terminal[s.state]) : active[s.state];
       if (m.pausedSince && !lost) m.interval += seconds(m.at, at);
       if (next === 'paused' && !m.pausedSince) {
@@ -163,15 +173,17 @@ export function record(store, frame, at = new Date().toISOString(), stream = nul
         emit('finish', 'Printer reported ' + s.state, context, next === 'finished' ? 'info' : 'error');
         if (s.camera.timelapse !== true || s.camera.recording !== true)
           emit('recording-check', 'Verify saved footage on both storage volumes; recording indicators alone do not confirm a saved file.', s.camera, 'warning');
-        provenance.ended_at = 'calculated: first terminal report';
+        provenance.ended_at = m.gap ? 'unknown: first terminal report after a gap is only an upper bound' : 'calculated: first terminal report';
         provenance.actual_s = job.started_at && !m.gap ? 'calculated: wall time including pauses' : null;
       }
-      store.put('jobs', { id: job.id, status: next, title: s.title ?? job.title,
+      store.put('jobs', { id: job.id, status: next, title: m.gap ? job.title : s.title ?? job.title,
         slice: slice?.id, version: slice?.version, estimated_s: slice?.seconds, filaments: slice?.filaments,
         layer: s.layer, layers: s.layers, percent: s.percent,
         paused_s: m.gap || m.partial ? null : m.paused + (m.pausedSince ? m.interval : 0),
-        ended_at: ended ? at : null, actual_s: ended && job.started_at && !m.gap ? seconds(job.started_at, at) : null,
-        meta: { ...job.meta, observedPausedSeconds: m.paused + (m.pausedSince ? m.interval : 0), lastReport: at, camera: s.camera, gap: m.gap, partial: m.partial },
+        ended_at: ended && !m.gap ? at : null, actual_s: ended && job.started_at && !m.gap ? seconds(job.started_at, at) : null,
+        meta: { ...job.meta, sliceCandidate: matchInfo?.candidate ?? null,
+          endedAtUpperBound: ended && m.gap ? at : null,
+          observedPausedSeconds: m.paused + (m.pausedSince ? m.interval : 0), lastReport: at, camera: s.camera, gap: m.gap, partial: m.partial },
         provenance });
       if (ended) job = null;
     }
