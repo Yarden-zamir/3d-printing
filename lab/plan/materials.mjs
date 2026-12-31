@@ -18,7 +18,8 @@ export const grades = {
   },
   tpu: {
     ...profile('TPU', 'Bambu TPU for AMS @BBL P2S', 'tpu-for-ams'),
-    drying: 'Must dry first and keep dry during printing. Use only TPU for AMS on this route, not generic soft TPU.',
+    drying: 'Must dry first and keep dry during printing. AMS 2 Pro (65 °C maximum) cannot fully dry it. Use TPU for AMS, not generic TPU or TPU 95A.',
+    ams_source: product('ams-2-pro'),
   },
 };
 
@@ -36,16 +37,17 @@ function grade(s) {
 
 export function resolveSpool(part, spools) {
   const material = norm(part.material).replace(/^bambulab|^bambu|^esun/, '');
+  const brand = norm(part.material).match(/^(esun|bambu)/)?.[0];
   const color = norm(part.color);
   const matches = spools.filter(s => {
     const k = grade(s);
-    return k && s.slot && (!part.spool || s.id === part.spool) && /^#[\da-f]{6}$/i.test(s.hex)
+    return k && (!brand || norm(s.brand).startsWith(brand)) && /^A[1-4]$/i.test(s.slot) && (!part.spool || s.id === part.spool) && /^#[\da-f]{6}$/i.test(s.hex)
       && (material === norm(grades[k].family) || aliases[k].includes(material) || (!material && part.spool))
       && (color ? [norm(s.hex), norm(s.color)].includes(color) : part.spool);
   });
   if (matches.length !== 1) throw Error(part.id + ': unknown, incompatible or ambiguous loaded spool; specify part.spool, grade and matching colour. Generic TPU is not AMS-safe.');
   const s = matches[0];
-  if (spools.filter(x => x.slot === s.slot).length !== 1) throw Error(s.slot + ': conflicting loaded spools');
+  if (spools.filter(x => norm(x.slot) === norm(s.slot)).length !== 1) throw Error(s.slot + ': conflicting loaded spools');
   const k = grade(s);
   return { id: s.id, slot: s.slot, brand: s.brand, material: s.material, hex: s.hex.toUpperCase(),
     measured_at: s.measured_at, remaining_g: s.remaining_g, grade: k, ...grades[k] };

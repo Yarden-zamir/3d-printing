@@ -7,7 +7,7 @@ import { openStore } from '../store.mjs';
 import { withSlot } from '../slots.mjs';
 import { audit } from './audit.mjs';
 import { validate } from './checks.mjs';
-import { feedback, rank, shortlist, summarize } from './compare.mjs';
+import { designLimits, feedback, rank, shortlist, summarize } from './compare.mjs';
 import { groupsFor, interfaces, resolveSpool } from './materials.mjs';
 import { hash, limits, recipe, slice, studio, tool } from './studio.mjs';
 
@@ -42,7 +42,8 @@ export function prepare(v, brief, spools, store, s) {
   const same_grade = new Set(materials.map(m => m.grade)).size === 1;
   const combine = same_grade && Boolean(policy.compare_assembled);
   const hashes = { assembly:hash(a), brief:hash(brief ?? ''), meshes };
-  return { id:v.id, policy, purpose, ignored, parts, loads, materials, groups, same_grade, combine, hashes, radius:s.clearance.radius };
+  return { id:v.id, policy, purpose, ignored, parts, loads, materials, groups, same_grade, combine, hashes,
+    limits:designLimits(v,purpose), radius:s.clearance.radius };
 }
 
 const sourceHash = () => hash(['studio.mjs','label.py','audit.mjs','checks.mjs','layout.py','plan.mjs','../slice-file.mjs'].map(f =>
@@ -127,6 +128,8 @@ export async function plan(store, version, { limit = 6 } = {}) {
     const cache = new Map(v.slices.filter(p => p.strategy.cache_key).map(p => [p.strategy.cache_key,p]));
     const jobs = new Map(), src = sourceHash();
     for (const c of selected) {
+      const planned = c.plates.flatMap(p => p.objects.flatMap(o => o.ids)).sort();
+      if (hash(planned) !== hash(input.parts.map(p => p.id).sort())) throw Error('Packing omitted or duplicated a part');
       c.keys = c.plates.map(plate => {
         const r = recipe(s,plate,input,c.settings,c.mode,folder);
         const key = hash([src,r.meta]);
@@ -153,8 +156,11 @@ export async function plan(store, version, { limit = 6 } = {}) {
         } catch(e) { job.reason = e.message; }
       }
     }));
-    const plans = [];
+    const plans = [], seen = new Set();
     for (const c of selected) {
+      const signature = hash(c.keys);
+      if (seen.has(signature)) continue;
+      seen.add(signature);
       const error = c.keys.map(k => jobs.get(k).reason).find(Boolean);
       try {
         if (error) throw Error(error);
@@ -164,10 +170,11 @@ export async function plan(store, version, { limit = 6 } = {}) {
     }
     const explanation = rank(plans);
     const report = {
-      version, purpose:input.purpose, recommended:plans[0]?.id ?? null, explanation, plans,
+      version, purpose:input.purpose, limits:input.limits, recommended:plans[0]?.id ?? null, explanation, plans,
       rejected:[...new Map(rejected.map(x => [JSON.stringify(x),x])).values()],
       materials:input.materials, interfaces:interfaces(input.materials), excluded:input.ignored, feedback:calibration,
       advice:advice(input,rejected,history,plans),
+      selection:'Minimize material transitions including plate handoffs. Prefer the Pareto frontier; within 3% time and 0.5 g waste prefer a previously finished recipe and fewer manual steps. Do not replace a good print for an estimate inside this margin.',
       search:{ orientations:layout.screened, groups:layout.groups, generated, selected:selected.length, unique_plates:jobs.size,
         cache_hits:[...jobs.values()].filter(j => j.plateResult?.cached).length },
       provenance:{ seconds:'slicer estimate', grams:'calculated', waste_g:'calculated', predictions:'calculated',

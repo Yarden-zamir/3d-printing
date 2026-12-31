@@ -81,7 +81,7 @@ function settings(s, q, mode) {
     curr_bed_type: bed, print_sequence: mode === 'by object' ? mode : 'by layer',
     enable_support: q.support ? '1' : '0', brim_type: 'no_brim', layer_height: String(q.layer),
     initial_layer_print_height: String(Math.max(.2, q.layer)), wall_loops: String(q.walls),
-    sparse_infill_density: q.infill + '%', sparse_infill_pattern: 'gyroid',
+    sparse_infill_density: q.infill + '%', sparse_infill_pattern: q.pattern,
     flush_into_infill: q.flush === 'infill' ? '1' : '0', flush_into_support: '0',
   };
   if (q.layer >= .24) changes.top_shell_layers = '4';
@@ -119,7 +119,8 @@ export function recipe(s, plate, input, q, mode, folder) {
 }
 
 function requireMatch(ok, why) { if (!ok) throw Error('Handoff refused: ' + why); }
-export function checkPackage(path, meta) {
+export function checkPackage(path, manifest) {
+  const { slicer:version, sha256, gcode_sha256, audit, checks, limitations, ...meta } = manifest;
   const z = readZip(path);
   const read = k => z.get(k)?.().toString('utf8');
   const models = [...z.keys()].filter(k => /\.model$/i.test(k));
@@ -137,8 +138,9 @@ export function checkPackage(path, meta) {
     && gcode.includes('; print_sequence = ' + settings.print_sequence), 'print sequence changed');
   requireMatch(settings.printer_settings_id === machine && settings.curr_bed_type === bed && plate.bed_type === 'textured_plate'
     && settings.timelapse_type === '0' && /^ *M1002 judge_flag timelapse_record_flag/m.test(gcode), 'wrong machine, bed or timelapse');
+  const { slicer, ...embedded } = JSON.parse(read('Metadata/print_plan.json'));
   requireMatch(JSON.stringify(settings.different_settings_to_system) === JSON.stringify(meta.labels)
-    && hash(JSON.parse(read('Metadata/print_plan.json'))) === hash(meta), 'lost override labels or recipe');
+    && hash(embedded) === hash(meta), 'lost override labels or recipe');
   for (const [i, { name, overrides }] of meta.profiles.entries()) {
     const roll = i > 0 && i <= meta.order.length;
     requireMatch((i === 0 ? settings.print_settings_id : roll ? settings.filament_settings_id[i-1] : settings.printer_settings_id) === name, 'profile changed');
@@ -148,9 +150,14 @@ export function checkPackage(path, meta) {
     }
   }
   const facts = readSliceFile(path);
-  requireMatch(facts.slicer && facts.plates.length === 1 && facts.plates[0].filaments.length === meta.order.length, 'missing plate or filament');
-  requireMatch(plate.bbox_objects?.length === (meta.objects.filter(o => o.bounds[0][2] < .1).length) || meta.assembly, 'missing objects on plate');
-  return { facts, sha: hash(readFileSync(path)), gcode_sha256: hash(g) };
+  requireMatch(facts.slicer && slicer === facts.slicer && facts.plates.length === 1 &&
+    facts.plates[0].filaments.length === meta.order.length, 'wrong slicer version, missing plate or filament');
+  const objects = plate.bbox_objects?.filter(o => o.name !== 'wipe_tower');
+  const together = meta.assembly?.plates[0].objects.some(o => o.assemble_index[0] > 0);
+  requireMatch(objects?.length === (together ? 1 : meta.objects.length), 'missing objects on plate');
+  const sha = hash(readFileSync(path)), toolpath = hash(g);
+  if (sha256) requireMatch(sha === sha256 && toolpath === gcode_sha256 && version === slicer, 'changed output');
+  return { facts, sha, gcode_sha256: toolpath };
 }
 
 export async function slice(s, r, plate, folder, work) {
