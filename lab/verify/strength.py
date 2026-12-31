@@ -1,5 +1,7 @@
 """Strength checks: stress, bend and safety factor for the declared loads, the best and worst print direction, snaps, soft parts, drops."""
 
+from itertools import combinations
+
 import numpy as np
 
 import fe
@@ -22,19 +24,35 @@ def cell(parts, nodes):
     return h
 
 
-def thickness(part):
-    """Typical wall: the 10% thinnest places."""
-    from mesh import walls
+def sizes(parts, nodes, scale=1.0):
+    """Mesh per part: (element size, lattice or not). The lattice shrinks until it holds 97% of the volume. Where that takes
+    too many nodes, as in big thin plates, fTetWild meshes the part. A coarse run has `scale` 1.45."""
+    base, out = cell(parts, nodes) * scale, {}
+    for p in parts:
+        h = min(base, float(p.mesh.extents.min()) / 1.6)
+        while True:
+            P, T = p.lattice(h)
+            if abs(np.linalg.det(P[T][:, 1:] - P[T][:, :1]).sum() / 6 / p.mesh.volume - 1) < 0.03 * scale:
+                out[p.id] = (h, True)
+                break
+            if 8 * len(P) > max(1.6 * nodes, 64000):
+                out[p.id] = (float(np.clip(base, p.wall, 2.07 * p.wall * scale)), False)
+                break
+            h /= 1.25
+    fe.wild_ahead([fe.wild_plan(p, out[p.id][0], p.wall) for p in parts if not out[p.id][1]])
+    return out
 
-    t = walls(part, 3000)[2]
-    t = t[np.isfinite(t)]
-    return float(np.percentile(t, 10)) if len(t) else float(part.mesh.extents.min())
+
+def gap(A, B):
+    """Least distance between two parts, from evenly spread points of both."""
+    return min(B.field(A.samples(4000)[0]).min(), A.field(B.samples(4000)[0]).min())
 
 
 def linked(v, start):
     """Printed parts that can pass a load on: they touch, or a moving joint joins them."""
-    pairs = [p for p in near_pairs(v, 0.6)]
+    pairs = [(a, b) for a, b in near_pairs(v, 0.6) if a in v.printed and b in v.printed and gap(v.parts[a], v.parts[b]) < 0.6]
     pairs += [(j["parent"], j["child"]) for j in v.assembly.get("joints", [])]
+    pairs += [tuple(p) for p in screwed(v, v.printed)]
     ok = {k for k, p in v.printed.items() if p.good and p.material and p.material.e_xy}
     seen, todo = [], [start]
     while todo:
@@ -49,17 +67,17 @@ def linked(v, start):
 
 
 def screwed(v, ids):
-    """Pairs of printed parts that share a steel part: the screw holds them, so they do not part."""
-    out = set()
+    """Pairs of printed parts that share a steel part, with these steel parts: the screw holds them together near it."""
     touch = {}
     for a, b in near_pairs(v, 0.3):
         for x, y in ((a, b), (b, a)):
             m = v.parts[x].material
-            if m and m.key == "steel":
+            if m and m.key == "steel" and y in ids and v.parts[y].field(v.parts[x].samples(1500)[0]).min() < 0.3:
                 touch.setdefault(x, set()).add(y)
-    for ks in touch.values():
-        ks = sorted(ks & set(ids))
-        out |= {frozenset((a, b)) for i, a in enumerate(ks) for b in ks[i + 1 :]}
+    out = {}
+    for x, ks in touch.items():
+        for a, b in combinations(sorted(ks), 2):
+            out.setdefault(frozenset((a, b)), []).append(v.parts[x].field)
     return out
 
 
@@ -82,8 +100,8 @@ def holds(v, load, ids, rep):
 def scene(v, ids, h, load, held, e="nominal", up=None, infill=None, bond=False):
     ties = screwed(v, ids)
     if bond:
-        ties |= {frozenset((a, b)) for a in ids for b in ids if a < b and v.parts[a].material_name != v.parts[b].material_name}
-    bodies = [Body(v.parts[k], h[k], e, None if up is None else up.get(k), infill) for k in ids]
+        ties |= {frozenset((a, b)): True for a, b in combinations(ids, 2) if v.parts[a].material_name != v.parts[b].material_name}
+    bodies = [Body(v.parts[k], *h[k], e, None if up is None else up.get(k), infill) for k in ids]
     by = {b.part.id: b for b in bodies}
     S = Scene(bodies, ties=ties)
     n = 0
@@ -106,12 +124,24 @@ def scene(v, ids, h, load, held, e="nominal", up=None, infill=None, bond=False):
     b = by[load["part"]]
     q, w = b.near(np.asarray(load["at"], float), float(load.get("radius", 5)))
     f = S.load(b, q, w, np.asarray(load["force_n"], float))
+    if "hold" in load:
+        S.guide(b, q, load["force_n"])
     u, info = S.solve(f)
     return S, by, u, info, (b, q)
 
 
+def own_bend(P, U):
+    """Movement of the nodes without the part's own shift and small turn."""
+    c = P - P.mean(0)
+    R = np.zeros((len(P), 3, 6))
+    R[:, :, :3] = np.eye(3)
+    R[:, 0, 4], R[:, 0, 5], R[:, 1, 3], R[:, 1, 5], R[:, 2, 3], R[:, 2, 4] = c[:, 2], -c[:, 1], -c[:, 2], c[:, 0], c[:, 1], -c[:, 0]
+    R = R.reshape(-1, 6)
+    return U - (R @ np.linalg.lstsq(R, U.ravel(), rcond=None)[0]).reshape(-1, 3)
+
+
 def judge(S, by, u, loaded):
-    """Per part: the most used place, away from holds and from the point of the push."""
+    """Per part: the most used place, away from holds, from the point of the push and from the spots where parts press on each other."""
     out = {}
     for k, b in by.items():
         U = S.of(b, u)
@@ -128,6 +158,10 @@ def judge(S, by, u, loaded):
         if loaded[0] is b:
             q = b.mesh.P[loaded[1]]
             skip |= np.linalg.norm(P - q.mean(0), axis=1) < np.linalg.norm(q - q.mean(0), axis=1).max() + 0.6 * b.h
+        if len(S.pressed):
+            from scipy.spatial import cKDTree
+
+            skip |= cKDTree(S.pressed).query(P)[0] < 0.8 * b.h
         if skip.all():
             skip[:] = False
         along, across, mises, pull = index(s, b.up, m.s_xy[1], (m.s_z or m.s_xy)[1])
@@ -136,9 +170,10 @@ def judge(S, by, u, loaded):
         lo = max(index(s[i], b.up, m.s_xy[0], (m.s_z or m.s_xy)[0])[:2])
         hi = max(index(s[i], b.up, m.s_xy[2], (m.s_z or m.s_xy)[2])[:2])
         move = np.linalg.norm(U.reshape(-1, 3), axis=1)
+        own = np.linalg.norm(own_bend(b.mesh.P, U.reshape(-1, 3)), axis=1)
         out[k] = {
             "share": float(share[i]), "factor": [1 / max(x, 1e-9) for x in (lo, share[i], hi)], "at": P[i], "kind": "across layers" if across[i] > along[i] else "along layers",
-            "stress_mpa": float(mises[i]), "pull_across_mpa": float(pull[i]), "strain_pct": float(100 * mises[i] / b.E), "bend_mm": float(move.max()), "bend_at": b.mesh.P[move.argmax()],
+            "stress_mpa": float(mises[i]), "pull_across_mpa": float(pull[i]), "strain_pct": float(100 * mises[i] / b.E), "move_mm": float(move.max()), "bend_mm": float(own.max()) if len(by) > 1 and not fixed.any() else float(move.max()),
             "nodes": P, "shares": share, "s": s, "skip": skip, "move": U.reshape(-1, 3)[: b.mesh.corners], "h": b.h, "volume_error": b.volume_error,
         }
     return out
@@ -220,17 +255,15 @@ def statics(v, rep, loads, full):
         if not ids:
             rows.append({"load": name, "status": "unknown", "why": "no material values or no closed mesh"})
             continue
-        most = 6 if full else 3
+        most = 8 if full else 5
         if len(ids) > most:
             rep.assume(f"{name}: only the {most} parts nearest to the load bend: {', '.join(ids[:most])}. The rest is left out.")
             ids = ids[:most]
         held = [("point", *load["hold"][:2], load["hold"][2])] if "hold" in load else holds(v, load, ids, rep)
         parts = [v.parts[k] for k in ids]
         runs = []
-        base = cell(parts, NODES[full])
         for scale in (1.45, 1.0):  # two sizes: the change between them belongs to the result
-            h = {k: min(base * scale, max(v.parts[k].mesh.extents.min() / 1.6, 0.4)) for k in ids}
-            got = scene(v, ids, h, load, held)
+            got = scene(v, ids, sizes(parts, NODES[full], scale), load, held)
             if got is None:
                 break
             runs.append((got, judge(got[0], got[1], got[2], got[4])))
@@ -254,7 +287,7 @@ def statics(v, rep, loads, full):
         if not info["settled"] and row["status"] == "pass":
             row["status"] = "warn"
         if full and not fly:
-            row.update(extras(v, ids, {a: x["h"] * 1.3 for a, x in runs[-1][1].items()}, load, held, k, w))
+            row.update(extras(v, ids, sizes(parts, NODES[False]), load, held, k, w))
         rows.append(row)
         for a, x in r.items():
             if a not in shown or shown[a][0] < x["share"]:
@@ -358,7 +391,7 @@ def drop(v, rep, height=1000.0):
         far = p.mesh.vertices - p.mesh.center_mass
         i = np.linalg.norm(far, axis=1).argmax()
         d = -far[i] / np.linalg.norm(far[i])  # the floor pushes the farthest corner to the middle
-        b = Body(p, min(cell([p], 14000), p.mesh.extents.min() / 1.6))
+        b = Body(p, *sizes([p], 14000)[k])
         area = b.mesh.node_area()
         q = b.mesh.P
         hold = (area > 0) & ((q - p.mesh.center_mass) @ d > 0.6 * ((q - p.mesh.center_mass) @ d).max())

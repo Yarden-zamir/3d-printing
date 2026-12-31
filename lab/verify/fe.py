@@ -3,8 +3,13 @@
 The mesh is cut from a body-centred lattice where the distance field changes sign (isosurface stuffing). It takes any closed
 STL, it cannot fail on a bad triangle, and a finer mesh is one number. Sharp edges become a chamfer of up to one cell."""
 
+import hashlib
 import os
+import subprocess
+import sys
+import time
 from importlib.metadata import files
+from pathlib import Path
 
 import numpy as np
 import scipy.sparse as sp
@@ -111,6 +116,64 @@ def stuff(field, bounds, h, warp=0.28):
     P, T = caps(P, T, field, h)
     u, inv = np.unique(T, return_inverse=True)
     return P[u], inv.reshape(-1, 4)
+
+
+CACHE = Path(__file__).resolve().parents[2] / ".local" / "verify" / "tets"
+
+
+def wild_job(job):
+    """One part through fTetWild. Runs in its own process, so it takes plain arrays."""
+    import pytetwild
+
+    file, V, F, edge, eps, threads = job
+    P, T = pytetwild.tetrahedralize(V, F, edge_length_fac=edge, epsilon=eps, optimize=True, quiet=True, num_threads=threads)[:2]
+    P, T = np.asarray(P, float), np.asarray(T, int)
+    x = P[T]
+    vol = np.linalg.det(x[:, 1:] - x[:, :1]) / 6
+    T[vol < 0] = T[vol < 0][:, [1, 0, 2, 3]]
+    u, inv = np.unique(T[vol != 0], return_inverse=True)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    part = file.with_suffix(f".{os.getpid()}.npz")
+    np.savez(part, P=P[u], T=inv.reshape(-1, 4))
+    os.replace(part, file)
+
+
+def wild_plan(part, edge, wall, threads=4):
+    m = part.solid.simplify(min(0.03 * wall, 0.12)).to_mesh()
+    V, F = np.asarray(m.vert_properties[:, :3], float), np.asarray(m.tri_verts, int)
+    size = np.linalg.norm(np.ptp(V, axis=0))
+    key = hashlib.sha256(V.tobytes() + F.tobytes() + np.array([edge, wall, 3]).tobytes()).hexdigest()[:24]
+    return CACHE / f"{key}.npz", V, F, min(edge / size, 0.2), min(0.04 * wall, 0.2) / size, threads
+
+
+def wild(part, edge, wall):
+    """Few, well fitting tetrahedra for thin walls (fTetWild). A quadratic element bends right with one layer in the wall."""
+    job = wild_plan(part, edge, wall)
+    if not job[0].exists():
+        wild_job(job)
+    z = np.load(job[0])
+    return z["P"], z["T"]
+
+
+def wild_ahead(jobs):
+    """Mesh several parts at the same time, on the four processors of this run."""
+    jobs = [j for j in {j[0]: j for j in jobs}.values() if not j[0].exists()]
+    if len(jobs) < 2:
+        return
+    CACHE.mkdir(parents=True, exist_ok=True)
+    todo, busy = [(*j[:-1], 1) for j in jobs], []
+    while todo or busy:
+        while todo and len(busy) < 4:
+            file, V, F, edge, eps, _ = todo.pop()
+            job = file.with_suffix(".job.npz")
+            np.savez(job, to=str(file), V=V, F=F, edge=edge, eps=eps)
+            busy.append((job, subprocess.Popen([sys.executable, __file__, str(job)])))
+        for job, p in [x for x in busy if x[1].poll() is not None]:
+            busy.remove((job, p))
+            job.unlink(missing_ok=True)
+            if p.returncode:
+                raise RuntimeError("fTetWild could not mesh a part")
+        time.sleep(0.05)
 
 
 def skin(T):
@@ -328,3 +391,8 @@ def stress(mesh, C, u):
     """Stress of the solid material at the integration points: xx yy zz xy yz xz."""
     U = u.reshape(-1, 3)[mesh.T].reshape(len(mesh.T), -1)
     return np.stack([np.einsum("ij,ejk,ek->ei", C, bmatrix(mesh.dN[:, q]), U, optimize=True) for q in range(4)], 1)
+
+
+if __name__ == "__main__":  # one meshing job, started by wild_ahead
+    z = np.load(sys.argv[1])
+    wild_job((Path(str(z["to"])), z["V"], z["F"], float(z["edge"]), float(z["eps"]), 1))

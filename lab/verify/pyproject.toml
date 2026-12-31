@@ -3,11 +3,11 @@ name = "print-verify"
 version = "0.1.0"
 description = "Virtual test bench for printed parts: mesh, fit, motion and strength"
 requires-python = "==3.12.*"
-dependencies = ["numpy", "scipy", "trimesh", "manifold3d", "shapely", "networkx", "rtree", "mapbox-earcut", "open3d", "pypardiso", "mujoco"]
+dependencies = ["numpy", "scipy", "trimesh", "manifold3d", "shapely", "networkx", "rtree", "mapbox-earcut", "open3d", "pypardiso", "pytetwild", "pyvista"]
 
 [dependency-groups]
 dev = ["pytest", "ruff"]
-trial = ["python-fcl", "libigl", "pytetwild", "pyvista", "scikit-fem", "pyamg", "tetgen", "gmsh", "wildmeshing"]
+trial = ["python-fcl", "libigl", "mujoco", "scikit-fem", "pyamg", "tetgen", "gmsh", "wildmeshing"]
 
 [tool.uv]
 package = false
