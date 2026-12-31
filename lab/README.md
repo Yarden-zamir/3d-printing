@@ -32,7 +32,7 @@ File roles: source, step, mesh, glb, render, video, report, project, gcode, phot
 
 ## Heavy work
 
-Run slicers, meshers and simulations through `node lab/slots.mjs <command>` or `withSlot` from the same file. It allows four at once over all agents.
+Run slicers, meshers and simulations through `node lab/slots.mjs <command>` or `withSlot` from the same file. It allows four at once over all agents. A rebuild that Yarden starts in Print Lab has its own fifth slot, so it never waits behind them. Use at most two slots at a time for one long batch, and limit its threads.
 
 ## Owners
 

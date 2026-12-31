@@ -62,7 +62,8 @@ export async function rebuild(store, { version, values, note = null }, { seconds
   try {
     for (const f of sources) { const bytes = readFileSync(store.pathOf(f.sha)); if (createHash('sha256').update(bytes).digest('hex') !== f.sha) throw new Refused(`The stored source ${f.name} is damaged.`); writeFileSync(join(folder, f.name), bytes); }
     writeFileSync(join(folder, 'parameters.json'), JSON.stringify(next));
-    await withSlot(() => run(command(p.entry, folder), folder, seconds));
+    // Its own slot: a person is waiting, and the agents may hold the four shared ones for many minutes.
+    await withSlot(() => run(command(p.entry, folder), folder, seconds), { first: 47815, slots: 1 });
     if (!existsSync(join(folder, 'assembly.json'))) throw new Refused('The build wrote no assembly.json.');
     let assembly; try { assembly = JSON.parse(readFileSync(join(folder, 'assembly.json'), 'utf8')); } catch { throw new Refused('The assembly.json of the build is damaged.'); }
     if (!Array.isArray(assembly?.parts) || !assembly.parts.length) throw new Refused('The build made no part.');
