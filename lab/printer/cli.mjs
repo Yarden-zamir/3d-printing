@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../store.mjs';
 import { status, history, problems, materials, diagnose, explain } from './index.mjs';
-import { control } from './control.mjs';
+import { approveContinuation, control } from './control.mjs';
 import { watch } from './watch.mjs';
 import { simulate } from './simulate.mjs';
 
@@ -17,19 +17,20 @@ const help = {
   live: ['watch [--once] [--frames seconds] [--budget-mb 512]', 'snapshot [--job id]',
     'storage list', 'storage get --path <listed path> [--job id]'],
   connection: '--host <private IPv4> --code-file <private JSON path> [--pin <SHA256>]',
-  control: ['pause', 'stop', 'resume --job id', 'light on|off', 'speed 1..4 --job id', 'ams retry --job id',
+  control: ['pause', 'stop --words "owner quote"', 'approve resume|ams --job id --words "owner quote" (offline)',
+    'resume --job id --approval id', 'light on|off', 'speed 1..4 --job id', 'ams retry --job id --approval id',
     'send --slice id --approval id --map A1,A2'],
   safeguards: 'Control also requires --pin, and --confirm-ready except for stop and pause. Never retries. Optional --route studio.',
 };
 const output = obj => console.log(JSON.stringify(obj));
 async function main() {
-  const flags = ['host','code-file','pin','job','slice','layer','shift-mm','symptom','path','frames','budget-mb','route','map','approval'];
+  const flags = ['host','code-file','pin','job','slice','layer','shift-mm','symptom','path','frames','budget-mb','route','map','approval','words'];
   const { positionals: [verb, arg, ...extra], values } = parseArgs({
     allowPositionals: true, options: Object.fromEntries([...flags.map(k => [k, { type: 'string' }]),
       ...['once','confirm-ready','help'].map(k => [k, { type: 'boolean' }])]),
   });
   if (!verb || values.help) return help;
-  if (extra.length || arg != null && !['explain','storage','speed','light','ams'].includes(verb)) throw Error('Unexpected arguments.');
+  if (extra.length || arg != null && !['explain','storage','speed','light','ams','approve'].includes(verb)) throw Error('Unexpected arguments.');
   const opts = { ...values, codeFile: values['code-file'], shiftMm: values['shift-mm'] == null ? undefined : +values['shift-mm'],
     layer: values.layer == null ? undefined : +values.layer, confirmReady: values['confirm-ready'], budgetMb: values['budget-mb'], value: arg };
   if (verb === 'simulate') return simulate(mkdtempSync(join(tmpdir(), 'printer-simulation-')));
@@ -42,6 +43,7 @@ async function main() {
       case 'materials': return materials(store, opts);
       case 'explain': return await explain(store, arg);
       case 'diagnose': return diagnose(store, opts);
+      case 'approve': return approveContinuation(store, { ...opts, action: arg });
       case 'watch': {
         const controller = new AbortController();
         process.once('SIGINT', () => controller.abort());
