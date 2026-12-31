@@ -17,7 +17,8 @@ const number = v => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v 
 const yes = v => (typeof v === 'boolean' ? v : v === '1' ? true : v === '0' ? false : undefined);
 const one = (...of) => v => (of.includes(v) ? v : undefined);
 const time = v => (typeof v === 'string' && /^\d{4}-\d\d-\d\d(T[\d:.]+(Z|[+-]\d\d:\d\d))?$/.test(v) && Number.isFinite(Date.parse(v)) ? v : undefined);
-const slug = v => (typeof v === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(v) && !isPrivate(v) ? v : undefined);
+// The date in an ID is not a phone number.
+const slug = v => (typeof v === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(v) && !isPrivate(v.replace(/(?<!\d)20\d\d-\d\d-\d\d(?!\d)/g, 'day')) ? v : WITHHELD);
 const hex = v => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined);
 const link = v => { try { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.password && !u.search && !u.port ? u.href : WITHHELD; } catch { return undefined; } };
 const picture = v => (typeof v === 'string' && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(v) && v.length < 220e3 ? v : undefined);

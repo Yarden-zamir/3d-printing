@@ -32,7 +32,7 @@ const pageless = linkedKeys.filter((key) => !published.has(key));
 const photoKeys = linkedKeys.filter((key) => published.has(key) && log.some((p) => key in p.outcomes && p.media.length));
 const testOut = resolve('test-results');
 mkdirSync(testOut, { recursive: true });
-execFileSync(process.execPath, ['tools/build.mjs'], {
+if (!process.env.SITE_BUILT) execFileSync(process.execPath, ['tools/build.mjs'], {
   env: { ...process.env, REHEARSE: 'local' },
   stdio: 'inherit',
 });

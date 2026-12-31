@@ -1,23 +1,38 @@
 // One site for everybody: the same pages for a visitor and for the owner, behind the real rules of kitshn.
-//   node tests/lab.mjs                 a made-up store
+//   node tests/lab.mjs [role]          a made-up store. Without a role all four run side by side
 //   LAB_COPY=<folder> node tests/lab.mjs   a copy of the real store, for pictures only
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright';
 import { start, base } from './serve.mjs';
 import { openStore } from '../lab/store.mjs';
-import { archive, preview, sync } from '../lab/web/sync.mjs';
+import { archive, dense, preview, sync } from '../lab/web/sync.mjs';
+import { apply } from '../lab/web/orders.mjs';
+import { copies } from '../lab/web/pictures.mjs';
+import { project as deskRows } from '../lab/web/desk.mjs';
+import { project as publicRows, wordsOf } from '../lab/web/public.mjs';
 
 const real = process.env.LAB_COPY, out = resolve('test-results/lab');
 mkdirSync(out, { recursive: true });
-if (!process.env.LAB_BUILT) execFileSync(process.execPath, ['tools/build.mjs'], { env: { ...process.env, REHEARSE: 'local' }, stdio: 'inherit' });
+const ROLES = ['owner', 'anonymous', 'view', 'use'], role = process.argv[2];
+if (role && !ROLES.includes(role)) throw Error('Unknown role ' + role);
+if (!process.env.SITE_BUILT) execFileSync(process.execPath, ['tools/build.mjs'], { env: { ...process.env, REHEARSE: 'local' }, stdio: 'inherit' });
+if (!role) {
+  // Each role has its own ports and its own temporary folder, so none can touch the local database of another.
+  const codes = await Promise.all(ROLES.map((r, i) => new Promise((done) => {
+    const temp = mkdtempSync(join(tmpdir(), 'print-lab-role-'));
+    spawn(process.execPath, [import.meta.filename, r], { stdio: 'inherit', env: { ...process.env, SITE_BUILT: '1', SITE_PORT: String(8921 + i * 2), TEMP: temp, TMP: temp, TMPDIR: temp } }).on('exit', (code) => { rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); done(code); });
+  })));
+  process.exit(codes.some(Boolean) ? 1 : 0);
+}
 const origin = base('archive'), OWNER = 'local-owner', { statics, released } = archive();
 const record = JSON.parse(readFileSync('data/prints.json')).find((p) => p.weight);
 
+const FOX = 'job-2026-12-30-fox';
 const home = mkdtempSync(join(tmpdir(), 'print-lab-site-'));
 if (real) cpSync(real, home, { recursive: true });
 const store = openStore(home);
@@ -26,12 +41,12 @@ if (!real) {
   store.put('versions', { id: 'fox/a', design: 'fox', label: 'A', status: 'chosen' });
   const file = store.attach('x', 'log', Buffer.from('a sliced file'), { name: 'a.gcode' }).sha;
   store.put('slices', { id: 'slice-a', label: 'One plate', file, version: 'fox/a', seconds: 3600, grams: 20, purge_g: 1.5, changes: 2, settings: { layer_height: '0.2', wall_loops: '3', sparse_infill_density: '10%' } });
-  store.put('jobs', { id: 'fox-one', title: 'Small fox', printer: 'Carl', status: 'finished', slice: 'slice-a', version: 'fox/a', started_at: '2026-12-30T10:00:00Z', ended_at: '2026-12-30T11:00:00Z', actual_s: 3700, grams: 20, outcome: 'Made for Dana.', story: 'Dana came by.', filaments: [{ index: 1, material: 'PETG', hex: '#161616', grams: 20 }] });
+  store.put('jobs', { id: FOX, title: 'Small fox', printer: 'Carl', status: 'finished', slice: 'slice-a', version: 'fox/a', started_at: '2026-12-30T10:00:00Z', ended_at: '2026-12-30T11:00:00Z', actual_s: 3700, grams: 20, outcome: 'Made for Dana.', story: 'Dana came by.', filaments: [{ index: 1, material: 'PETG', hex: '#161616', grams: 20 }] });
   store.put('jobs', { id: 'archived', title: record.title, printer: 'Carl', status: 'finished', started_at: record.date, meta: { public: record.id } });
-  store.event({ job: 'fox-one', kind: 'note', message: 'A private note', source: 'me' });
+  store.event({ job: FOX, kind: 'note', message: 'A private note', source: 'me' });
   const photo = join(home, 'photo.png');
   assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x480', '-frames:v', '1', photo]).status, 0);
-  store.attach('fox-one', 'photo', readFileSync(photo), { name: 'secret-name.png' });
+  store.attach(FOX, 'photo', readFileSync(photo), { name: 'secret-name.png' });
   store.ask({ id: 'q1', text: 'Which color next?', options: ['Black', 'Orange'], by: 'a planner' });
 }
 const live = { value: null };
@@ -78,7 +93,7 @@ async function shot(page, name, full = true) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name} is wider than the screen`);
   await page.screenshot({ path: join(out, name + '.png'), fullPage: full });
 }
-const first = real ? process.env.LAB_PRINT : 'fox-one';
+const first = real ? process.env.LAB_PRINT : FOX;
 const views = async (width, who) => {
   const page = await open(width, 'print/' + first), size = width < 600 ? 'phone' : 'desktop';
   await page.locator('.lab-grid').waitFor();
@@ -90,10 +105,10 @@ const views = async (width, who) => {
   return page;
 };
 
-let online = [];
 try {
+  if (role === 'owner') {
   // The owner, with the PC on.
-  var stop = await start('archive', 'owner');
+  const stop = await start('archive', 'owner');
   try {
     let pc = run();
     await pc.pass();
@@ -104,7 +119,7 @@ try {
     if (!real) {
       const words = JSON.stringify(lab.body);
       for (const secret of ['Dana', 'private note', 'secret-name', OWNER]) assert.ok(!words.includes(secret), 'Public: ' + secret);
-      const page = await open(390, 'print/fox-one');
+      const page = await open(390, 'print/' + FOX);
       await page.locator('.desk').waitFor();
       const press = (text) => page.locator('.desk button', { hasText: new RegExp(`^${text}$`) }).click();
       const state = (text) => page.locator('.desk-state li').filter({ hasText: text }).first();
@@ -124,13 +139,13 @@ try {
       await page.waitForFunction(() => [...document.querySelectorAll('.desk-state li')].filter((l) => /Waiting/.test(l.innerText)).length === 3);
       await settle();
       assert.ok((await query('lab')).body.rows.some((r) => r.data.includes('Dana came by')));
-      assert.equal((await query('lab_pictures', { print: 'fox-one' })).body.rows.length, 1);
+      assert.equal((await query('lab_pictures', { print: FOX })).body.rows.length, 1);
       assert.ok(!JSON.stringify((await query('lab')).body).includes('Smooth'));
       await page.locator('figure[data-lab-picture] img').waitFor();
       console.log('Owner: result, note, words and picture work from the phone');
 
       // One order, sent twice. The reply of the first was lost.
-      const order = { kind: 'note', subject: 'fox-one', note: 'Counted once' };
+      const order = { kind: 'note', subject: FOX, note: 'Counted once' };
       assert.equal((await http('POST', 'data/orders?id=twice', order)).code, 201);
       const again = await http('POST', 'data/orders?id=twice', order);
       assert.deepEqual([again.code, again.body.error.code], [409, 'exists']);
@@ -138,16 +153,16 @@ try {
       await pc.pass(); await pc.pass(); pc = run(); await pc.pass();
       assert.equal(store.all("SELECT * FROM events WHERE message='Counted once'").length, 1);
       // Two tabs that saw the same page. The second must look again.
-      for (const [id, value] of [['tab-a', 'fits'], ['tab-b', 'loose']]) assert.equal((await http('POST', 'data/orders?id=' + id, { kind: 'fit', subject: 'fox-one', value })).code, 201);
+      for (const [id, value] of [['tab-a', 'fits'], ['tab-b', 'loose']]) assert.equal((await http('POST', 'data/orders?id=' + id, { kind: 'fit', subject: FOX, value })).code, 201);
       // Another controller writes a valid order.
-      put([{ collection: 'orders', id: 'foreign', data_json: JSON.stringify({ kind: 'hide', subject: 'fox-one' }), version: 1, created_by: 'someone-else', created_at: Date.now(), updated_at: Date.now(), revision: 'r' + 'a'.repeat(32) }]);
+      put([{ collection: 'orders', id: 'foreign', data_json: JSON.stringify({ kind: 'hide', subject: FOX }), version: 1, created_by: 'someone-else', created_at: Date.now(), updated_at: Date.now(), revision: 'r' + 'a'.repeat(32) }]);
       // No printer order exists, also when somebody invents one.
-      for (const kind of ['print', 'pause', 'resume', 'stop']) await http('POST', 'data/orders?id=x-' + kind, { kind, subject: 'fox-one' });
+      for (const kind of ['print', 'pause', 'resume', 'stop']) await http('POST', 'data/orders?id=x-' + kind, { kind, subject: FOX });
       await pc.pass();
       const receipt = async (id) => (await http('GET', 'data/desk/order-' + id)).body.data;
       assert.deepEqual([(await receipt('tab-a')).state, (await receipt('tab-b')).state], ['done', 'refused']);
       assert.match((await receipt('foreign')).message, /Not written by Yarden/);
-      assert.equal(store.isHidden('fox-one'), false);
+      assert.equal(store.isHidden(FOX), false);
       for (const kind of ['print', 'pause', 'resume', 'stop']) assert.equal((await receipt('x-' + kind)).state, 'refused');
       await go(page, 'desk'); await page.reload();
       await state('Not written by Yarden').waitFor();
@@ -155,7 +170,7 @@ try {
 
       // The PC goes off. The order waits and says since when.
       await pc.stop();
-      await go(page, 'print/fox-one'); await page.reload();
+      await go(page, 'print/' + FOX); await page.reload();
       await page.getByText(/PC offline since/).first().waitFor();
       await page.locator('.desk button', { hasText: /^Warping$/ }).click();
       await page.locator('.desk-state .off').waitFor();
@@ -164,16 +179,16 @@ try {
       await page.locator('.desk button', { hasText: /^Hide this print$/ }).click();
       await page.locator('.desk button', { hasText: /^Confirm/ }).click();
       await page.waitForFunction(() => !document.querySelector('.lab-grid'));
-      assert.ok(!(await query('lab')).body.rows.some((r) => r.id === 'fox-one'));
-      assert.equal((await query('lab_pictures', { print: 'fox-one' })).body.rows.length, 0);
+      assert.ok(!(await query('lab')).body.rows.some((r) => r.id === FOX));
+      assert.equal((await query('lab_pictures', { print: FOX })).body.rows.length, 0);
       pc = run(); await pc.pass();
-      assert.equal(store.isHidden('fox-one'), true);
-      assert.ok(!(await query('lab')).body.rows.some((r) => r.id === 'fox-one'), 'a hidden print does not come back');
-      await go(page, 'desk/fox-one'); await page.reload();
+      assert.equal(store.isHidden(FOX), true);
+      assert.ok(!(await query('lab')).body.rows.some((r) => r.id === FOX), 'a hidden print does not come back');
+      await go(page, 'desk/' + FOX); await page.reload();
       await page.locator('.desk button', { hasText: /^Show this print$/ }).click();
       await page.locator('.desk-state li').filter({ hasText: 'Waits for the PC' }).first().waitFor();
       await pc.pass();
-      assert.ok((await query('lab')).body.rows.some((r) => r.id === 'fox-one'));
+      assert.ok((await query('lab')).body.rows.some((r) => r.id === FOX));
       console.log('PC off: the order waits, hiding works at once, and both arrive when it returns');
       // A record in the archive leaves the page too.
       await http('POST', 'data/orders?id=hide-old', { kind: 'hide', subject: 'archived' });
@@ -194,25 +209,30 @@ try {
       assert.ok(!JSON.stringify((await query('lab_now')).body).includes('secret'));
     }
     for (const width of [390, 1440]) await (await views(width, 'owner')).close();
-    for (const c of ['prints', 'pictures', 'desk']) for (const r of (await http('GET', `data/${c}?limit=10`)).body.rows) online.push({ ...r, collection: c });
-    let cursor = (await http('GET', 'data/prints?limit=10')).body.cursor;
-    while (cursor) { const page = (await http('GET', `data/prints?limit=10&cursor=${encodeURIComponent(cursor)}`)).body; online.push(...page.rows.map((r) => ({ ...r, collection: 'prints' }))); cursor = page.cursor; }
   } finally {
     await stop();
   }
 
+  } else {
   // Everybody else sees the same rows and nothing more.
-  const seed = online.map((r) => ({ collection: r.collection, id: r.id, data_json: JSON.stringify(r.data), version: r.version, created_by: 'secret-writer', created_at: r.createdAt, updated_at: r.updatedAt, revision: r.revision }));
+  if (!real) {
+    const pictures = copies(store, { released }), decide = (value, base) => apply(store, { id: value.slice(0, 30), data: { kind: 'publish', subject: first, value, base }, createdBy: OWNER, createdAt: Date.now(), version: 1 }, { owner: OWNER, pictures });
+    assert.equal(decide('words', wordsOf(store.get('SELECT * FROM jobs WHERE id=?', first))).state, 'done');
+    assert.equal(decide('picture:' + pictures.of(first)[0].sha).state, 'done');
+  }
+  const open_ = publicRows(store, { statics }), own = deskRows(store, { pictures: copies(store, { released }), statics }), at = Date.now();
+  const online = Object.entries({ prints: open_.prints, pictures: open_.pictures, desk: own.desk, previews: own.previews }).flatMap(([collection, rows]) => [...rows].map(([id, data]) => ({ collection, id, data: dense(data) })));
+  const seed = online.map((r, i) => ({ collection: r.collection, id: r.id, data_json: JSON.stringify(r.data), version: 1, created_by: 'secret-writer', created_at: at + i, updated_at: at + i, revision: 'r' + String(i).padStart(32, '0') }));
   const answers = [];
-  for (const role of ['anonymous', 'view', 'use']) {
-    stop = await start('archive', role);
+  {
+    const stop = await start('archive', role);
     try {
       put(seed);
       const id = online.find((r) => r.collection === 'desk').id;
       for (const [method, path, data] of [
         ...['desk', 'orders', 'previews', 'prints', 'pictures'].map((c) => ['GET', 'data/' + c]),
         ['GET', 'data/desk/' + id],
-        ['POST', 'data/orders?id=mine', { kind: 'hide', subject: 'fox-one' }], ['POST', 'data/orders', { kind: 'hide', subject: 'fox-one' }],
+        ['POST', 'data/orders?id=mine', { kind: 'hide', subject: FOX }], ['POST', 'data/orders', { kind: 'hide', subject: FOX }],
         ['POST', 'data/prints?id=fake', { type: 'print', title: 'Fake' }], ['PATCH', 'data/desk/' + id, { title: 'x' }],
         ['DELETE', 'data/prints/' + online.find((r) => r.collection === 'prints').id], ['POST', 'data/desk', { type: 'receipt' }],
       ]) {
@@ -248,7 +268,8 @@ try {
       await stop();
     }
   }
-  writeFileSync(join(out, 'access.json'), JSON.stringify(answers, null, 1));
+  writeFileSync(join(out, `access-${role}.json`), JSON.stringify(answers));
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

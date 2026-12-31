@@ -174,7 +174,7 @@ function logCard(p) {
     photo = m?.poster || m?.file,
     film = timelapse(p);
   return `<article class="log">
-    <a href="#print/${p.id}" class="photo${!m ? ' render' : m.id === 'illustration' ? ' illustration' : ''}" ${p.lab?.pictures?.length && !photo ? ` data-lab-picture="${esc(p.id)}"` : ''} aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}${m?.by ? `<span class="picture-label">Photo by ${esc(m.by)}</span>` : ''}</a>
+    <a href="#print/${p.id}" class="photo${!m ? ' render' : m.id === 'illustration' ? ' illustration' : ''}" ${p.lab?.pictures?.length && !photo ? ` data-lab-picture="${esc(p.lab.id)}"` : ''} aria-label="View ${esc(p.title)}">${photo ? `<img loading="lazy" src="/${photo}" alt="${esc(m.caption)}">` : art(byId.get(Object.keys(p.outcomes)[0]))}${m?.by ? `<span class="picture-label">Photo by ${esc(m.by)}</span>` : ''}</a>
     <div><div class="meta">${printResult(p)} ${labDate(p.date)}</div>
     <h3><a href="#print/${p.id}">${esc(p.title)}</a></h3><p>${esc(p.summary)}</p>
     <div class="record-links"><a class="text-link" href="#print/${p.id}">View print ${icon('arrow')}</a>
@@ -384,7 +384,7 @@ async function fillPictures() {
     const id = spot.dataset.labPicture;
     const list = await labPictures(id).catch(() => []);
     if (!spot.isConnected || !list.length) continue;
-    const alt = 'Our print, ' + findPrint(id)?.title;
+    const alt = 'Our print, ' + prints.find((p) => p.lab?.id === id)?.title;
     const image = (x) => {
       const img = new Image(x.width, x.height);
       img.src = x.data;
@@ -553,7 +553,7 @@ function printPage(p, id) {
   main.innerHTML =
     back('prints', 'Print history') +
     `<section class="detail print-detail">
-    <div><figure${!media && p.lab?.pictures?.length ? ` data-lab-picture="${esc(p.id)}"` : ''} class="feature${!media ? ' render' : media.id === 'illustration' ? ' illustration' : ''}">${
+    <div><figure${!media && p.lab?.pictures?.length ? ` data-lab-picture="${esc(p.lab.id)}"` : ''} class="feature${!media ? ' render' : media.id === 'illustration' ? ' illustration' : ''}">${
       !media
         ? art(byId.get(entries[0][0]))
         : media.file.endsWith('.mp4')

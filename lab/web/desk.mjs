@@ -11,7 +11,7 @@ const QUIET = ['layer', 'ams', 'camera', 'temperature', 'cleared'];
 export const rowId = id => id.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 64);
 
 function job(store, j, pictures, statics) {
-  const design = j.version?.split('/')[0] ?? null, words = wordsOf(j), files = store.filesOf(j.id), record = statics.has(j.meta.public) ? j.meta.public : null;
+  const design = j.version?.split('/')[0] ?? null, files = store.filesOf(j.id), record = statics.has(j.meta.public) ? j.meta.public : null, words = record ? null : wordsOf(j); // the archive tells the story of its own records
   const sha = item => store.get('SELECT sha FROM published WHERE subject=? AND item=?', j.id, item)?.sha ?? null, planned = ['planned', 'preparing'].includes(j.status);
   const has = roles => files.some(f => roles.includes(f.role)), chosen = JSON.parse(store.marksOf(j.id).public?.value ?? '[]') ?? [];
   return {
@@ -19,7 +19,7 @@ function job(store, j, pictures, statics) {
     hidden: store.isHidden(j.id), design_hidden: store.isHidden(design), result: resultOf(store, j.id), fit: fitOf(store, j.id), defects: defectsOf(store, j.id),
     words: words && { sha: words, summary: clean(j.outcome), story: clean(j.story), public: sha('words') === words, changed: sha('words') !== null && sha('words') !== words },
     pictures: pictures.of(j.id).map(p => ({ id: rowId(`${j.id.slice(0, 40)}-${p.sha.slice(0, 12)}`), sha: p.sha, public: sha(`picture:${p.sha}`) !== null })),
-    film: has(['timelapse', 'video']) ? (chosen.some(f => ['timelapse', 'video'].includes(f.role)) ? 'chosen' : 'private') : null, model: j.version && store.filesOf(j.version).some(f => ['mesh', 'glb'].includes(f.role)) ? 'private' : null,
+    film: !record && has(['timelapse', 'video']) ? (chosen.some(f => ['timelapse', 'video'].includes(f.role)) ? 'chosen' : 'private') : null, model: j.version && store.filesOf(j.version).some(f => ['mesh', 'glb'].includes(f.role)) ? 'private' : null,
     events: store.all(`SELECT * FROM events WHERE job=? AND kind NOT IN (${QUIET.map(() => '?').join(',')}) ORDER BY julianday(at) DESC,id DESC LIMIT 25`, j.id, ...QUIET).map(event).map(e => ({ at: e.at, kind: e.kind, severity: e.severity, text: clean(e.message) })),
     advice: planned && j.slice ? (a => a && { by: a.standing?.title ?? a.by, alarm: a.alarm, p: a.p, range: a.range, basis: a.basis && { failed: a.basis.failed, prints: a.basis.prints }, look: a.look.map(clean), tests: a.standing.tests.map(t => ({ test: t.test, finished: t.finished, false_alarms: t.false_alarms, failed: t.failed, caught: t.caught })) })(advice(store, [j.slice])[j.slice]) : null,
   };

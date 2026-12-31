@@ -54,6 +54,10 @@ test('names that carry something private are withheld and named', () => {
   assert.equal(row({ type: 'print', title: 'Defy stand: right stand & 25° shelf' }).title, 'Defy stand: right stand & 25° shelf');
   assert.equal(shaped(FIELDS.print.source, { url: 'http://example.com' }), undefined); assert.equal(shaped(FIELDS.print.source, { url: 'https://example.com/a?token=1' }), undefined); assert.equal(row({ type: 'print', filaments: [{ hex: 'red;}' , material: 'PLA' }] }).filaments[0].hex, undefined);
 });
+test('a date in an ID is no phone number, and a lost ID is reported', () => {
+  const id = 'job-2026-12-28-defy-right-stand'; assert.equal(row({ type: 'picture', print: id }).print, id); assert.equal(row({ type: 'now', print: id }).print, id);
+  for (const bad of ['job-442079460958', 'job-2026-12-28-442079460958']) { const lost = []; assert.equal(row({ type: 'now', print: bad, layer: 1 }, lost).print, undefined); assert.deepEqual(lost, ['print']); }
+});
 test('the first pass writes facts and no free words, and a second pass writes nothing', async t => {
   const { site, make } = lab(t), run = make(); await run.pass();
   const a = site.get('prints', 'job-a').data, all = publicText(site);

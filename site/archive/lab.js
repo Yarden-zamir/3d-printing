@@ -100,8 +100,9 @@ function labBar(parts, total, label) {
 }
 // Only what the sliced file states. A missing part of the waste is named, never counted as zero.
 const labWasted = (r) => {
-  const w = r.waste || {};
-  return { sum: (w.purge || 0) + (w.tower || 0) + (w.support || 0), known: ['purge', 'tower', 'support'].filter((k) => w[k] !== undefined), missing: ['purge', 'tower', 'support'].filter((k) => w[k] === undefined) };
+  const w = r.waste || {}, total = (w.purge || 0) + (w.tower || 0) + (w.support || 0), gap = ['purge', 'tower', 'support'].some((k) => w[k] === undefined);
+  // Zero from one part while another part is unknown says nothing about the whole.
+  return { text: gap ? (total ? 'at least ' + labGrams(total) : '') : labGrams(total), gap, sum: (w.purge || 0) + (w.tower || 0) + (w.support || 0), known: ['purge', 'tower', 'support'].filter((k) => w[k] !== undefined), missing: ['purge', 'tower', 'support'].filter((k) => w[k] === undefined) };
 };
 const LAB_WASTE = { purge: ['Color changes', '#e94722'], tower: ['Prime tower', '#d99a2b'], support: ['Supports', '#6c7f9c'] };
 const LAB_PATTERN = (v) => esc(v || '').replace(/[-_]/g, ' ');
@@ -161,7 +162,7 @@ export function labDetails(p, lab) {
       ${labRows(used.map((f) => [`${f.hex ? `<svg class="lab-dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill="${esc(f.hex)}"/></svg>` : ''}${esc(labMaterial(f.material) || 'Filament')}`, labGrams(f.grams)]))}<p class="sub">${r.grams_from === 'measured' ? 'Weighed.' : r.grams_from === 'estimate' ? 'Slicer estimate, not weighed.' : 'Source of the weight not recorded.'}</p></section>`
     : '';
   const waste = r.waste && w.known.length
-    ? `<section class="lab-card"><h3>Waste</h3><p class="lab-big">${labGrams(w.sum)}${r.grams ? ` <small>${labPercent(w.sum / r.grams)} of the filament</small>` : ''}</p>${r.grams ? labBar([[Math.max(0, kept), '#167442'], ...w.known.map((k) => [r.waste[k], LAB_WASTE[k][1]])], r.grams, 'Kept and wasted filament') : ''}
+    ? `<section class="lab-card"><h3>Waste</h3><p class="lab-big">${w.text ? w.text[0].toUpperCase() + w.text.slice(1) : 'Not known'}${r.grams && !w.gap ? ` <small>${labPercent(w.sum / r.grams)} of the filament</small>` : ''}</p>${r.grams && !w.gap ? labBar([[Math.max(0, kept), '#167442'], ...w.known.map((k) => [r.waste[k], LAB_WASTE[k][1]])], r.grams, 'Kept and wasted filament') : ''}
       ${labRows([...w.known.map((k) => [LAB_WASTE[k][0], labGrams(r.waste[k])]), ['Filament changes', r.waste.changes]])}${w.missing.length ? `<p class="sub">Not recorded: ${w.missing.map((k) => LAB_WASTE[k][0].toLowerCase()).join(', ')}.</p>` : ''}</section>`
     : '';
   const checks = (r.checks || []).filter((c) => c.name);
@@ -179,7 +180,7 @@ export function labCompare(prints, lab, chosen) {
   const link = (id) => '#compare/' + (chosen.includes(id) ? chosen.filter((x) => x !== id) : [...shown.map((p) => p.id), id].slice(-4)).join('+');
   const lines = [
     ['Result', labState], ['Date', (p) => labDate(p.date)], ['Planned time', (p) => labTime(p.lab.seconds?.planned)], ['Real time', (p) => labTime(p.lab.seconds?.real)],
-    ['Filament', (p) => p.lab.grams && labGrams(p.lab.grams)], ['Material', (p) => esc(p.material)], ['Waste', (p) => (p.lab.waste && labWasted(p.lab).known.length ? labGrams(labWasted(p.lab).sum) + (labWasted(p.lab).missing.length ? ' at least' : '') : '')], ['Filament changes', (p) => p.lab.waste?.changes],
+    ['Filament', (p) => p.lab.grams && labGrams(p.lab.grams)], ['Material', (p) => esc(p.material)], ['Waste', (p) => (p.lab.waste && labWasted(p.lab).known.length ? labWasted(p.lab).text : '')], ['Filament changes', (p) => p.lab.waste?.changes],
     ['Layers', (p) => p.lab.layers], ['Layer height', (p) => p.lab.settings?.layer && p.lab.settings.layer + ' mm'], ['Walls', (p) => p.lab.settings?.walls], ['Infill', (p) => p.lab.settings?.infill !== undefined && `${p.lab.settings.infill}% ${LAB_PATTERN(p.lab.settings.pattern)}`],
     ['Supports', (p) => (p.lab.settings?.support === undefined ? '' : p.lab.settings.support ? 'Yes' : 'None')], ['Fit', (p) => esc(p.lab.fit)],
   ];
@@ -192,8 +193,8 @@ export function labWaste(prints, lab) {
   const sum = all.reduce((n, p) => n + labWasted(p.lab).sum, 0), grams = all.reduce((n, p) => n + p.lab.grams, 0), most = Math.max(...all.map((p) => p.lab.grams), 1);
   return `<section class="block page"><div class="heading"><h1>Where filament goes</h1></div>${labTabs('waste', lab)}
     <p class="lead">${all.length ? `At least ${labGrams(sum)} of ${labGrams(grams)} was wasted in ${labMany(all.length, 'print')} with a sliced file.` : 'No print has a sliced file yet.'}</p>
-    <p class="lab-key"><span><svg class="lab-dot" viewBox="0 0 10 10"><rect width="10" height="10" fill="#167442"/></svg>In the part</span>${Object.values(LAB_WASTE).map(([n, c]) => `<span><svg class="lab-dot" viewBox="0 0 10 10"><rect width="10" height="10" fill="${c}"/></svg>${n}</span>`).join('')}</p>
-    <ul class="lab-waste">${all.map((p) => { const w = labWasted(p.lab); return `<li><a href="#print/${esc(p.id)}">${esc(p.title)}</a><b>${labGrams(w.sum)} <small>of ${labGrams(p.lab.grams)}</small></b>${labBar([[p.lab.grams - w.sum, '#167442'], ...w.known.map((k) => [p.lab.waste[k], LAB_WASTE[k][1]])], most, `${labGrams(w.sum)} wasted of ${labGrams(p.lab.grams)}`)}<small>${labMany(p.lab.waste.changes ?? 0, 'filament change')}${w.missing.length ? '. Not recorded: ' + w.missing.map((k) => LAB_WASTE[k][0].toLowerCase()).join(', ') : ''}</small></li>`; }).join('')}</ul>
+    <p class="lab-key"><span><svg class="lab-dot" viewBox="0 0 10 10"><rect width="10" height="10" fill="#167442"/></svg>In the part</span><span><svg class="lab-dot" viewBox="0 0 10 10"><rect width="10" height="10" fill="#a9aca2"/></svg>Part and unrecorded waste</span>${Object.values(LAB_WASTE).map(([n, c]) => `<span><svg class="lab-dot" viewBox="0 0 10 10"><rect width="10" height="10" fill="${c}"/></svg>${n}</span>`).join('')}</p>
+    <ul class="lab-waste">${all.map((p) => { const w = labWasted(p.lab); return `<li><a href="#print/${esc(p.id)}">${esc(p.title)}</a><b>${w.text || 'Not known'} <small>of ${labGrams(p.lab.grams)}</small></b>${labBar([[p.lab.grams - w.sum, w.gap ? '#a9aca2' : '#167442'], ...w.known.map((k) => [p.lab.waste[k], LAB_WASTE[k][1]])], most, `${w.text || 'Unknown amount'} wasted of ${labGrams(p.lab.grams)}`)}<small>${labMany(p.lab.waste.changes ?? 0, 'filament change')}${w.missing.length ? '. Not recorded: ' + w.missing.map((k) => LAB_WASTE[k][0].toLowerCase()).join(', ') : ''}</small></li>`; }).join('')}</ul>
     ${rest ? `<p class="sub">${labMany(rest, 'other print')} left no sliced file, so the waste is unknown.</p>` : ''}<p class="sub">Slicer estimates. Nothing was weighed.</p></section>`;
 }
 const LAB_TEST = { before: 'Before the print', blind: 'Blind, after the print', known: 'Outcome was known', baseline: 'Simple rule to compare with' };

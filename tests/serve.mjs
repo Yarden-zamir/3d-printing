@@ -6,7 +6,9 @@ import { once } from 'node:events';
 import { setTimeout as pause } from 'node:timers/promises';
 
 // The built site behind the real rules of kitshn, on this computer only.
-const ports = { archive: 8911, comments: 8912 };
+// Another pair of ports lets roles run side by side. The built page looks for the comments at 8912.
+const first = Number(process.env.SITE_PORT || 8911);
+const ports = { archive: first, comments: first + 1 };
 export const base = (app) => 'http://127.0.0.1:' + ports[app];
 const types = {
   '.bin': 'application/octet-stream',
