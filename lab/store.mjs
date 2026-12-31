@@ -6,7 +6,8 @@ import { closeSync, existsSync, mkdirSync, openSync, readSync, renameSync, rmSyn
 import { homedir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 
-export const HOME = process.env.LAB_HOME || join(homedir(), '.print-lab');
+// Read at each opening, so that a test that sets LAB_HOME late cannot reach the real store.
+export const HOME = () => process.env.LAB_HOME || join(homedir(), '.print-lab');
 export const STATUS = {
   version: ['draft', 'candidate', 'chosen', 'rejected', 'superseded'],
   check: ['pass', 'warn', 'fail', 'unknown'],
@@ -51,6 +52,9 @@ CREATE TABLE IF NOT EXISTS files (
   id INTEGER PRIMARY KEY, subject TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, sha TEXT NOT NULL, bytes INTEGER NOT NULL,
   meta TEXT NOT NULL DEFAULT '{}', at TEXT NOT NULL, UNIQUE (subject, role, name)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS printer_state (
+  id TEXT PRIMARY KEY, meta TEXT NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS spools (
   id TEXT PRIMARY KEY, brand TEXT, material TEXT NOT NULL, color TEXT, hex TEXT, slot TEXT, remaining_g REAL,
   measured_at TEXT, provenance TEXT NOT NULL DEFAULT '{}', meta TEXT NOT NULL DEFAULT '{}'
@@ -60,16 +64,22 @@ CREATE TABLE IF NOT EXISTS approvals (
   id TEXT PRIMARY KEY, slice TEXT NOT NULL REFERENCES slices(id), sha TEXT NOT NULL, words TEXT NOT NULL, plate_clear INTEGER NOT NULL CHECK (plate_clear IN (0,1)),
   at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, job TEXT REFERENCES jobs(id)
 ) STRICT;
+-- What Yarden decided while looking. Rows are only added; the newest row per subject and kind counts.
+CREATE TABLE IF NOT EXISTS marks (
+  id INTEGER PRIMARY KEY, subject TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('favourite','verdict','public','comment')),
+  value TEXT, note TEXT, by TEXT NOT NULL, at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS marks_subject ON marks(subject, kind);
 CREATE INDEX IF NOT EXISTS events_job ON events(job, at);
 CREATE INDEX IF NOT EXISTS files_subject ON files(subject);
 `;
 const JSONS = new Set(['meta', 'assembly', 'provenance', 'filaments', 'settings', 'strategy', 'data', 'detail']);
-const KEYS = { designs: 'id', versions: 'id', slices: 'id', jobs: 'id', checks: 'id', spools: 'id' };
+const KEYS = { designs: 'id', versions: 'id', slices: 'id', jobs: 'id', checks: 'id', spools: 'id', printer_state: 'id' };
 const now = () => new Date().toISOString();
 const decode = row => row && Object.fromEntries(Object.entries(row).map(([k, v]) => [k, JSONS.has(k) ? JSON.parse(v) : v]));
 const encode = (k, v) => v === undefined ? null : JSONS.has(k) ? JSON.stringify(v) : typeof v === 'boolean' ? Number(v) : v;
 
-export function openStore(home = HOME) {
+export function openStore(home = HOME()) {
   mkdirSync(join(home, 'files'), { recursive: true });
   const db = new DatabaseSync(join(home, 'lab.db'));
   db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;');
@@ -147,13 +157,34 @@ export function openStore(home = HOME) {
     if (r.changes !== 1) throw Error('No valid go: it is missing, used, expired, for another file, or the plate was not confirmed empty.');
     return get('SELECT * FROM approvals WHERE id=?', id);
   }
+  // favourite: '1' or null. verdict: chosen, rejected or null, and also changes the status of the version.
+  // public: a JSON list of {role,name,sha}, so a file that changes later is no longer selected.
+  // comment: a remark, with the place on the model as JSON {part,at:[x,y,z]} in part coordinates, or null for the whole.
+  function mark(subject, { kind, value = null, note = null, by }) {
+    if (!by?.trim()) throw Error('Say who decided this.');
+    if (kind === 'verdict' && ![null, 'chosen', 'rejected'].includes(value)) throw Error(`Unknown verdict: ${value}`);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (kind === 'verdict') {
+        const v = get('SELECT * FROM versions WHERE id=?', subject);
+        if (!v) throw Error(`Unknown version: ${subject}`);
+        if (value === 'chosen') db.prepare("UPDATE versions SET status='superseded' WHERE design=? AND status='chosen' AND id<>?").run(v.design, subject);
+        if (value || ['chosen', 'rejected'].includes(v.status)) db.prepare('UPDATE versions SET status=? WHERE id=?').run(value ?? 'candidate', subject);
+      }
+      db.prepare('INSERT INTO marks (subject,kind,value,note,by,at) VALUES (?,?,?,?,?,?)').run(subject, kind, value, note, by, now());
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    return marksOf(subject);
+  }
+  const marksOf = subject => Object.fromEntries(all('SELECT kind,value,note,by,at FROM marks WHERE subject=? AND kind<>\'comment\' ORDER BY id', subject).map(({ kind, ...m }) => [kind, m]));
+  const commentsOf = subject => all("SELECT id,value AS place,note,by,at FROM marks WHERE subject=? AND kind='comment' ORDER BY id", subject).map(c => ({ ...c, place: c.place && JSON.parse(c.place) }));
   const filesOf = subject => all('SELECT * FROM files WHERE subject=? ORDER BY role,name', subject);
   const checksOf = subject => all('SELECT * FROM checks WHERE subject=? ORDER BY name', subject);
   return {
-    home, db, all, get, put, keep, attach, event, check, approve, consumeApproval, pathOf, filesOf, checksOf,
+    home, db, all, get, put, keep, attach, event, check, approve, consumeApproval, mark, marksOf, commentsOf, pathOf, filesOf, checksOf,
     size: sha => statSync(pathOf(sha)).size,
-    version: id => { const v = get('SELECT * FROM versions WHERE id=?', id); return v && { ...v, files: filesOf(id), checks: checksOf(id), slices: all('SELECT * FROM slices WHERE version=? ORDER BY created_at', id), jobs: all('SELECT * FROM jobs WHERE version=? ORDER BY started_at', id) }; },
-    design: id => { const d = get('SELECT * FROM designs WHERE id=?', id); return d && { ...d, versions: all('SELECT * FROM versions WHERE design=? ORDER BY created_at,id', id) }; },
+    version: id => { const v = get('SELECT * FROM versions WHERE id=?', id); return v && { ...v, marks: marksOf(id), comments: commentsOf(id), files: filesOf(id), checks: checksOf(id), slices: all('SELECT * FROM slices WHERE version=? ORDER BY created_at', id), jobs: all('SELECT * FROM jobs WHERE version=? ORDER BY started_at', id) }; },
+    design: id => { const d = get('SELECT * FROM designs WHERE id=?', id); return d && { ...d, versions: all('SELECT * FROM versions WHERE design=? ORDER BY created_at,id', id).map(v => ({ ...v, marks: marksOf(v.id) })) }; },
     job: id => { const j = get('SELECT * FROM jobs WHERE id=?', id); return j && { ...j, files: filesOf(id), events: all('SELECT * FROM events WHERE job=? ORDER BY at,id', id), checks: checksOf(id) }; },
     close: () => db.close(),
   };
