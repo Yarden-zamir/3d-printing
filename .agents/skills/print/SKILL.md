@@ -34,6 +34,7 @@ Choose orientation, split and colors before you add detail. They fix strength, w
 ## 3. Draft, check, show
 
 - Model with `model-for-print`. Default: a Python source built by `node lab/model/draft.mjs <source> --design … --label … --reason … --changes …`. It makes named parts, four pictures and a stored version in one step; `lab/model/README.md` has examples, `lab/model/PARTS.md` the tested screw, pivot and button shapes with their limits. Add `--cad` when Yarden needs a STEP file.
+- To change an existing design, read its stored source and parts first and edit that source. Do not model it again from the description: fresh agents who did so changed parts that had to stay. Compare the parts that should be unchanged with the parent version.
 - Every draft is a new version with parent, reason, changes, parts, joints, mates and loads. For a model from another tool use `node lab/cli.mjs version put`. Never overwrite one. Then give Yarden its link: `http://127.0.0.1:4860/#bench/<version, / as %2F>`.
 - Check mesh, fit, movement and strength. Report what a check cannot show. A part that must fit a known object is checked against its measured size. Print a fit sample only when a wrong size would waste a long print and no earlier print answers it.
 - Offer several directions when looks decide. Yarden chooses.
