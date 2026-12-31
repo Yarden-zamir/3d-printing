@@ -16,7 +16,7 @@ function fixture(t) {
   const store = openStore(join(root, 'private'));
   t.after(() => { store.close(); rmSync(root, { recursive: true, force: true }); });
   const code = 'Q' + randomBytes(4).toString('hex').slice(1), codeFile = join(root, 'device.json');
-  writeFileSync(codeFile, '\ufeff' + JSON.stringify({ serial: 'fixture', accessCode: code }) + '\r\n');
+  writeFileSync(codeFile, '\ufeff' + JSON.stringify({ serial: '22ETESTFIXTURE1', accessCode: code }) + '\r\n');
   const opts = { host: '192.168.10.1', codeFile, pin: 'ab'.repeat(32) };
   const sim = { code, opts, store, connections: [], writes: 0 };
   t.mock.method(tls, 'connect', ({ host, port, minVersion }) => {

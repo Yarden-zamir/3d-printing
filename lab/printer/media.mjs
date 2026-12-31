@@ -2,8 +2,8 @@
 import childProcess from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { closeSync, openSync, readFileSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { isIPv4 } from 'node:net';
+import { closeSync, openSync, statfsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { credentials, tlsOptions } from './lan.mjs';
 import { join } from 'node:path';
 import tls from 'node:tls';
 
@@ -41,24 +41,16 @@ function reader(socket) {
 }
 
 async function withPrinter(store, { host, codeFile, job, pin, path }, port, run) {
-  check(isIPv4(host) && /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host),
-    'Use the printer’s private LAN IPv4 address.');
-  check(pin == null || (typeof pin === 'string' && /^(?:[\da-f]{64}|(?:[\da-f]{2}:){31}[\da-f]{2})$/i.test(pin)),
-    'Expected a SHA-256 fingerprint in hex.');
+  const { serial, accessCode: code } = credentials({ host, codeFile, pin });
   check(job == null || (typeof job === 'string' && store.job(job)), 'Unknown job.');
-  let code;
-  try {
-    const file = statSync(codeFile);
-    if (file.isFile() && file.size <= 4096) code = JSON.parse(readFileSync(codeFile, 'utf8').trim()).accessCode;
-  } catch { /* Never forward filesystem errors or file contents. */ }
-  check(typeof code === 'string' && /^[a-z0-9]{8}$/i.test(code), 'Supply a JSON file with an eight-character accessCode.');
-  check(!job?.includes(code) && (path == null || (typeof path === 'string' && !path.includes(code))), 'Invalid media request.');
+  const privateText = value => value.includes(serial) || value.includes(code);
+  check(!privateText(job ?? '') && (path == null || (typeof path === 'string' && !privateText(path))), 'Invalid media request.');
 
   let socket, deadline;
   const service = port === 322 ? 'RTSPS camera (check LAN Only Liveview)' : 'storage tunnel';
   try {
     // The printer uses a device certificate, not a publicly trusted hostname.
-    socket = tls.connect({ host, port, minVersion: 'TLSv1.2', rejectUnauthorized: false });
+    socket = tls.connect({ host, port, ...tlsOptions });
     const timeout = () => socket.destroy(new MediaError(`P2S ${service} timed out.`));
     socket.setTimeout(15000, timeout);
     deadline = setTimeout(timeout, port === 322 ? 25000 : 1200000);
@@ -68,7 +60,7 @@ async function withPrinter(store, { host, codeFile, job, pin, path }, port, run)
       check(actual?.replaceAll(':', '').toLowerCase() === pin.replaceAll(':', '').toLowerCase(),
         'Printer fingerprint mismatch. No credentials sent.');
     }
-    const result = await run({ socket, ...reader(socket), code, subject: job ?? 'printer/carl' });
+    const result = await run({ socket, ...reader(socket), code, privateText, subject: job ?? 'printer/carl' });
     return { provenance: 'printer', tlsPinned: pin != null, ...result };
   } catch (error) {
     // Parsing exceptions, peer responses and child diagnostics may contain private data.
@@ -132,7 +124,7 @@ function location(path) {
     role: match[2].toLowerCase() === 'timelapse' ? 'timelapse' : 'recording', name: match[3] };
 }
 
-async function list(request, { volume, role }, code) {
+async function list(request, { volume, role }, privateText) {
   const req = { type: role === 'recording' ? 'video' : 'timelapse', api_version: 2, notify: 'DETAIL' };
   if (volume === 'internal') req.storage = 'internal'; // absent, NOT "udisk", selects USB
   const files = [];
@@ -145,7 +137,7 @@ async function list(request, { volume, role }, code) {
     check(files.length + ignored + reply.file_lists.length <= 100000, 'Printer media index too large.');
     for (const entry of reply.file_lists) {
       const path = entry?.path, src = location(path);
-      if (!src || src.volume !== volume || src.role !== role || path.includes(code)) {
+      if (!src || src.volume !== volume || src.role !== role || privateText(path)) {
         ignored++;
         continue;
       }
@@ -194,7 +186,7 @@ export async function storage(store, verb, opts) {
     check(src, 'Supply an exact media path from storage list.');
     return withPrinter(store, opts, 6000, async session => {
       const request = await fileBrowser(session);
-      const { files, error } = await list(request, src, session.code);
+      const { files, error } = await list(request, src, session.privateText);
       check(!error, error);
       const matches = files.filter(f => f.path === opts.path);
       check(matches.length === 1, 'Media path not uniquely present in the current listing.');
@@ -209,7 +201,7 @@ export async function storage(store, verb, opts) {
     while (pending.length) {
       const source = pending.shift();
       try {
-        const { files: entries, ...status } = await list(request, source, session.code);
+        const { files: entries, ...status } = await list(request, source, session.privateText);
         for (const entry of entries) files.push(entry);
         sources.push({ ...source, count: status.error ? null : entries.length, ...status });
       } catch (error) {
@@ -383,7 +375,7 @@ export async function snapshot(store, opts) {
     context[key] = value;
   }
   const { frame, subject, ...result } = await withPrinter(store, opts, 322, async session => {
-    check(!JSON.stringify(context).includes(session.code), 'Invalid snapshot metadata.');
+    check(!session.privateText(JSON.stringify(context)), 'Invalid snapshot metadata.');
     return { ...await camera(session, opts.host), subject: session.subject, age: null };
   });
   const bytes = await jpeg(frame);
