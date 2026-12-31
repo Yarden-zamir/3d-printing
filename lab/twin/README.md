@@ -20,6 +20,18 @@ For loose files: `node lab/slots.mjs uv run lab/twin/predict.py <file.gcode.3mf>
 - **chance**: the share of failures among the real prints of Carl with the same answer, as (failed + 1) / (all + 2), with its 95 % interval. Today that is 1 of 1 and 0 of 5, and those outcomes were known when the rule was chosen. So the interval is very wide.
 - **model score**: sorts places and files. It is not a chance.
 
+## A second opinion: topple
+
+`advise` also asks [topple](https://github.com/Yarden-zamir/topple), if it is installed, and puts its answer beside the prediction. It takes under 0.2 seconds. The plan, the planned print and the toolpath show it.
+
+- **warn**: topple names a place that may sway, tip or start over air. Its own `fail` is also only a warning here.
+- **quiet**: nothing is over its limits. That is not a pass.
+- **unknown**: topple is missing or failed, gave an answer that contradicts itself, or read another number of layers than the slice has. `reason` says which. Everything else works without it.
+
+How far to trust it: its limits were chosen after the one known failure, so the warning on that file proves nothing. It missed the layer shift of the left stand. Judge a tall part alone and not only as part of the plate: read its row in `bodies`, and check a slice with only that part, because parts that touch count as one. It warned about 27 of the 54 slices in the store on 31 December 2026, 22 of them only for walls over air. The Poppy print had that warning and finished.
+
+The answer is a report file on the slice, with the commit and hash of topple. It is not a check and has no track record, and it never goes to the public site. It is looked for in `%LOCALAPPDATA%/topple-tools/topple/topple.exe` (elsewhere `~/.local/share/topple-tools/topple/topple`). `LAB_TOPPLE` names another file, or `off`. `topple.json` beside it holds `{"commit", "sha256"}`. Building it on Windows without admin rights: [TOPPLE-WINDOWS.md](TOPPLE-WINDOWS.md).
+
 ## After a print
 
 ```sh

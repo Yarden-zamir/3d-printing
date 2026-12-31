@@ -13,6 +13,8 @@ It prints its progress and a time forecast to stderr, and the result as JSON to 
 
 The command takes one of the four heavy slots itself. Do not wrap it in `slots.mjs`. It keeps to four processors at low priority and ends its child processes when it ends. It needs Node and uv, nothing else. It never touches a printer.
 
+The bench judges the finished part, not the print. If a tall part or its supports may sway or tip while printing, slice it and read `node lab/twin/cli.mjs advise <slice>`, with the warnings of topple ([lab/twin](../twin/README.md)).
+
 ## What you declare
 
 The bench tests what the version declares. Everything it had to assume is listed in the result under `assumptions`, and a check without its input is `unknown`, never a pass. The `input` check comes first: units other than mm, a joint with a zero axis or a name that does not exist is a `fail` that says what to correct.

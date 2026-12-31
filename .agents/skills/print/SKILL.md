@@ -52,6 +52,7 @@ Choose orientation, split and colors before you add detail. They fix strength, w
 - Compare changes, waste, supports, time and hand work, and say what the chosen plan gives up. Keep walls, infill and layer height that the design needs.
 - Keep a proven plan if the gain is a few minutes or grams.
 - `node lab/twin/cli.mjs advise <slice>` stores a risk forecast. It must exist before the print starts, or it proves nothing later. It is advice with a very short record, not a verdict. Look at each place it names.
+- Its `topple` part is a second opinion on sway, tipping and starts over air. `quiet` is not a pass and `unknown` means nobody looked. Its limits were chosen after the one known failure and it missed the layer shift of the left stand. Read the row of a tall part in `bodies`, and also check a slice with only that part.
 - Look at the sliced layers yourself: first layer, first bridge, thin tall posts, support contact. Read `prepare-carl` for presets.
 
 ## 5. Get the go
