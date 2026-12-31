@@ -286,6 +286,20 @@ export async function testOrbit(browser, base, output) {
     for (let i = 1; i <= 6; i++) await gesture('touchMove', [[x, y - i * 17]]);
     await gesture('touchEnd', []);
     await mobile.waitForFunction((from) => scrollY > from + 12, start);
+    // The swipe has momentum. Left running, it scrolls the next page away from the fixed points below.
+    await mobile.evaluate(
+      () =>
+        new Promise((done) => {
+          let last = scrollY,
+            still = performance.now();
+          const look = (now) => {
+            if (scrollY !== last) [last, still] = [scrollY, now];
+            if (now - still > 300) done();
+            else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }),
+    );
     await mobile.goto(base + '/#model/daybreak');
     await mobile.locator('#zoom[data-frame="cover-0"]').waitFor();
     await mobile.locator('[data-free]').tap();
