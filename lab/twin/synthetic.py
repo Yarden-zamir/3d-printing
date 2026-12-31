@@ -81,7 +81,7 @@ def main(folder):
         made = out / 'run' / name / target.name
         if made.exists(): made.replace(target); return name, 'ok'
         return name, f'failed {r.returncode}: {(r.stdout + r.stderr)[-300:]}'
-    with ThreadPoolExecutor(4) as ex:
+    with ThreadPoolExecutor(2) as ex:
         for r in ex.map(one, todo.items()): print(*r)
 
 

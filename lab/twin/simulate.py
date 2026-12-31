@@ -39,7 +39,8 @@ def run(P: G.Print, progress=None, keep_overlay=True):
     names = P.settings.get('filament_type', ['PLA']); names = names.split(';') if isinstance(names, str) else names
     fam = [M.family(x) for x in names]
     while len(fam) <= P.ext_i[:, 2].max(): fam.append(fam[-1])
-    mats = [M.MATERIALS[f] for f in fam]
+    prof = P.settings.get('filament_settings_id', []); prof = [s.strip(' "') for s in prof.split(';')] if isinstance(prof, str) else prof
+    mats = [M.filament(prof[i] if i < len(prof) else '', names[i] if i < len(names) else names[-1]) for i in range(len(fam))]
     curl_k = np.array([m['curl'] for m in mats])
     prop = lambda key: np.array([m[key] for m in mats])
     E_, Y_, BED_, IF_, RHO_, SOFT_ = map(prop, ('E', 'y', 'bed', 'iface', 'rho', 'soft'))
@@ -95,7 +96,7 @@ def run(P: G.Print, progress=None, keep_overlay=True):
         sl = np.full(len(seg), -1); sl[inbox] = lab[mid_i[inbox] - i0, mid_j[inbox] - j0] - 1
         ok = sl >= 0; dx, dy = seg[:, 3] - seg[:, 0], seg[:, 4] - seg[:, 1]; Ls = np.hypot(dx, dy) + 1e-9
         acc = lambda v: np.bincount(sl[ok], v[ok], count)
-        LL = acc(Ls); txx = acc(dx * dx / Ls) / np.maximum(LL, 1e-9); txy = acc(dx * dy / Ls) / np.maximum(LL, 1e-9)
+        LL = acc(Ls); tt_ = acc(seg[:, G.DT]); txx = acc(dx * dx / Ls) / np.maximum(LL, 1e-9); txy = acc(dx * dy / Ls) / np.maximum(LL, 1e-9)
         empty = LL <= 0; txx[empty] = 0.5; txy[empty] = 0
         cu = np.zeros(count); np.maximum.at(cu, sl[ok], facts[ok, 4])
         openw = acc(np.where(np.isin(info[:, 1], (1, 2, 3)), Ls * facts[:, 0], 0))
@@ -206,12 +207,15 @@ def run(P: G.Print, progress=None, keep_overlay=True):
         T = max(secs, 0.5); perim_ = None
         for c in range(count):
             g = first + c; r = find(g); m = mats[toolmax[c]]; tool = toolmax[c]
-            F = M.FORCE + M.FORCE_CURL * min(cu[c], 1.0)
+            F = M.FORCE + M.FORCE_CURL * min(cu[c], 1.0); D_ = M.drag(LL[c] / max(tt_[c], 1e-6), hh[c], 0.42) if LL[c] > 0 else 0.0
             tt = np.array([[txx[c], txy[c]], [txy[c], 1 - txx[c]]]) * 0.85 + 0.15 * np.eye(2)
-            push = F * np.sqrt(np.einsum('ij,jk,ik->i', DIRS, tt, DIRS))
+            shape = np.sqrt(np.einsum('ij,jk,ik->i', DIRS, tt, DIRS))
             hold = plate[r] if plate[r] is not None else weak[r]; kind = 'plate' if plate[r] is not None else 'support' if weak[r] is not None else 'air'
             C = comp.get(g); give = 0.0
-            if C is not None and kind != 'air': give = F * math.sqrt(max(np.trace(C[:2, :2] @ tt @ C[:2, :2]), 0))
+            if C is not None and kind != 'air':
+                per = math.sqrt(max(np.trace(C[:2, :2] @ tt @ C[:2, :2]), 1e-18)); give = D_ * per
+                F = max(D_, min(F, M.SNAG_REACH / per))      # a soft body bends away before the full snag builds up
+            push = F * shape
             ratio = 0.0; capm = 0.0
             if hold is not None:
                 cap, (hx, hy) = moment_capacity(hold)
@@ -227,7 +231,7 @@ def run(P: G.Print, progress=None, keep_overlay=True):
             fresh = hh[c] / deep; t_mix = heat[g] * (1 - fresh) + hot[tool] * fresh
             heat[g] = zone + (t_mix - zone) * math.exp(-T * loss / max(cap_h, 1e-12))
             nodes.append((g, r, b, z, A[c], cx[c], cy[c], clsmax[c], tool, objmax[c], bond[c] / A[c], wk[c] / A[c], cu[c], give, ratio, neck[0], neck[1], neck[2],
-                          {'plate': 0, 'support': 1, 'air': 2}[kind], heat[g] - m['soft'], T, mass[r], z - zlow[r], openw[c] / max(LL[c], 1e-9), capm, F))
+                          {'plate': 0, 'support': 1, 'air': 2}[kind], heat[g] - m['soft'], T, mass[r], z - zlow[r], openw[c] / max(LL[c], 1e-9), capm, F, D_))
             if bond[c] < 0.03 * A[c] and wk[c] < 0.1 * A[c]: air.append((g, b, z, A[c], cx[c], cy[c], clsmax[c], objmax[c], LL[c], tool))
         layers.append((b, z, secs, float(A.sum()), count))
         if progress and b % 50 == 0: progress(b, len(P.block_z))
@@ -235,4 +239,4 @@ def run(P: G.Print, progress=None, keep_overlay=True):
     final = np.array([find(int(g)) for g in range(len(parent))])
     return dict(nodes=N_, final=final, mass=np.array(mass), hits=hits, free=free, layers=layers, air=air, fam=fam, mats=mats, plate=plate, topz=np.array(topz), joins=joins,
                 top=top, curl=curl, frame_lost=frame.lost, rigid=len(frame.rigid))
-COLS = {k: i for i, k in enumerate('g r b z area x y cls tool obj bond weak curl give tip neck neck_z neck_pair kind hot secs mass rise open cap force'.split())}
+COLS = {k: i for i, k in enumerate('g r b z area x y cls tool obj bond weak curl give tip neck neck_z neck_pair kind hot secs mass rise open cap force drag'.split())}

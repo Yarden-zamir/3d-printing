@@ -1,4 +1,4 @@
-"""Run the predictor over the synthetic corpus, four at a time, and compare with what was planted.
+"""Run the predictor over the synthetic corpus, two at a time, so that other agents keep two slots, and compare with what was planted.
 
   uv run lab/twin/evaluate.py <folder> [name-prefix…]"""
 import json, subprocess, sys
@@ -11,8 +11,8 @@ def main(folder, *only):
     folder = Path(folder).resolve(); expected = json.loads((folder / 'expected.json').read_text()); out = folder / 'twin'
     names = [n for n in expected if (folder / f'{n}.gcode.3mf').exists() and (not only or n.startswith(tuple(only)))]
     def one(part): return subprocess.run(['node', str(ROOT / 'lab/slots.mjs'), 'uv', 'run', str(HERE / 'predict.py'), '--quiet', '--out', str(out), *[str(folder / f'{n}.gcode.3mf') for n in part]], capture_output=True, text=True, encoding='utf8')
-    with ThreadPoolExecutor(4) as ex:
-        for r in ex.map(one, [p for p in (names[i::4] for i in range(4)) if p]):
+    with ThreadPoolExecutor(2) as ex:
+        for r in ex.map(one, [p for p in (names[i::2] for i in range(2)) if p]):
             if r.returncode: print(r.stderr[-1500:])
     right = wrong = 0
     for n in names:

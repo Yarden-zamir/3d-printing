@@ -56,8 +56,11 @@ def test_thin_column(): r, *_ = judge(gcode([[(128, 128, 4, 4)]] * 400)); assert
 
 
 def test_stiffness_of_the_material():
-    part = [[(128, 128, 9, 9)]] * 350
-    assert not found(judge(gcode(part, 'PETG'))[0], 'sways under the nozzle'); assert found(judge(gcode(part, 'TPU'))[0], 'sways under the nozzle')
+    # Same family, other filament: the exact profile decides, never the word TPU.
+    import materials as M
+    M.FILAMENTS['Synthetic soft TPU'] = dict(E=10, sE=0.35); part = [[(128, 128, 9, 9)]] * 350
+    give = lambda name, kind='TPU': found(judge(gcode(part, kind, f'; filament_settings_id = "{name} @BBL P2S"'))[0], 'sways under the nozzle')
+    assert not give('x', 'PETG'); assert not give('Bambu TPU for AMS'); assert give('Synthetic soft TPU')
 
 
 def test_removed_support():

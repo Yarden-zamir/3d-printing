@@ -14,7 +14,7 @@ for k in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMBA_NUM_THREADS'): os.en
 import numpy as np
 import gcode as G, materials as M, simulate as S
 
-VERSION = 'twin-1'
+VERSION = 'twin-2'
 K = S.COLS
 CLASSES = [(0.05, 'very low'), (0.20, 'low'), (0.45, 'possible'), (0.75, 'likely'), (1.01, 'very likely')]
 SERIOUS = 0.25        # below this the answer for a file is "no serious risk"
@@ -46,7 +46,7 @@ def risks_of(P, R):
     order = np.argsort(n[:, K['r']], kind='stable'); m = n[order]; cut = np.flatnonzero(np.diff(m[:, K['r']])) + 1
     for q in np.split(m, cut):
         r = int(q[0, K['r']]); cls = int(np.bincount(q[:, K['cls']].astype(int)).argmax()); body_mass = float(q[:, K['mass']].max())
-        obj = int(q[-1, K['obj']]); fam = R['fam'][int(np.bincount(q[:, K['tool']].astype(int)).argmax())]; rise = float(q[:, K['rise']].max())
+        obj = int(q[-1, K['obj']]); tool = int(np.bincount(q[:, K['tool']].astype(int)).argmax()); fam = R['fam'][tool]; mat = R['mats'][tool]; rise = float(q[:, K['rise']].max())
         def judged(col, limit, spreads, sel=None):
             v = q[:, K[col]] if sel is None else np.where(sel, q[:, K[col]], 0)
             i = int(v.argmax()); p = M.chance(v[i], limit, *spreads); band = q[[i]]
@@ -70,10 +70,10 @@ def risks_of(P, R):
                 ['Add a brim or widen the foot.', 'Join it to a neighbour lower down.', 'Print outer walls slower at this height.'] if kind == 0 else ['Let the support carry a larger area, or start this part on the plate.', 'Turn the part so that it stands on its own foot.'],
                 probs=pr, who=cls, obj=obj, body=r)
         # 2. It sways away from the nozzle.
-        p, t, v, rows, pr = judged('give', M.SWAY, (F['force'], F['E'], F['sway']))
+        p, t, v, rows, pr = judged('give', M.SWAY, (F['drag'], mat['sE'], F['sway']))
         if p >= SHOW:
             put('sways under the nozzle', p, reach(rows), rows, t[K['x']], t[K['y']],
-                f"{fam}. The top gives {v:.2f} mm under {t[K['force']]:.2f} N at {t[K['z']]:.1f} mm; a new line needs a target that stays within about {M.SWAY} mm. Section there: {t[K['area']]:.0f} mm².",
+                f"{fam}. The top gives {v:.2f} mm under a steady {t[K['drag']] * 1000:.0f} mN at {t[K['z']]:.1f} mm; a new line needs a target that stays within about {M.SWAY} mm. Section there: {t[K['area']]:.0f} mm².",
                 ['Make it thicker, tie it to a stiffer body, or print it lying down.', 'Slow this height down.'] + (['Use a stiffer support type or more support walls.'] if cls == 1 else []),
                 probs=pr, who=cls, obj=obj, body=r)
         # 3. It breaks at a narrow or badly bonded section.
@@ -175,7 +175,9 @@ def predict(path, plate=None, quiet=False):
     n = R['nodes']
     cannot = list(CANNOT)
     if changes: cannot.append(f'{changes} filament changes: a jam or a failed cut is possible at each one, and the file does not show how likely.')
-    if 'TPU' in R['fam']: cannot.append('TPU: its stiffness is known only to about a factor of two, so its sway is a wide estimate.')
+    for t_ in sorted(set(int(t) for t in np.unique(P.ext_i[:, 2]))):
+        m = R['mats'][t_]
+        if not m['known']: cannot.append(f"{m['profile']}: no data sheet values for this exact profile. Its stiffness is taken as {m['E']} MPa for {R['fam'][t_]}, good to about a factor of {math.exp(m['sE']):.1f}.")
     if R['frame_lost']: cannot.append(f"{R['frame_lost']} contacts reach a section that was already closed; the give of those spots may be too high.")
     return dict(schema='virtual-carl/1', predictor=VERSION, file=P.name, sha=P.sha, verdict='no serious risk' if not serious else 'at risk', p_fail=round(p, 3), p_range=[round(overall(risks, 'p_low', base / 2), 3), round(overall(risks, 'p_high', base * 2), 3)],
                 class_=label(p), risks=risks, cannot_tell=cannot, base_rate=round(base, 3),
