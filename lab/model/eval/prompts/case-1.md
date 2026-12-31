@@ -1,1 +1,1 @@
-Modify this design, keeping every other feature and part unchanged. Enlarge both bumper pegs to Ø5; do not change the tray holes. This is an intentional one-sided prototype. Report any fit problem; do not fix it or nudge parts apart. Export all parts again.
+New supplied module is 42 mm wide in X, same tolerance. Adapt the case without changing tray height, cushion top height or opening method. Preserve everything unrelated.

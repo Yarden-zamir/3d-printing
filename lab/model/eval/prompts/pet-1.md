@@ -1,1 +1,1 @@
-Modify this design, keeping every other feature and part unchanged. Increase perch peg to Ø9. Do not change the head. This is an intentional one-sided prototype. Report any fit problem; do not fix it or nudge parts apart. Export all parts again.
+Fit the replacement perch's Ø9 peg with the same spread. Only change the hidden socket region within radius 6.5 below z=14. Keep the face and silhouette.

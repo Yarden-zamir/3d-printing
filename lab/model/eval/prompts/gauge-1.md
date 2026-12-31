@@ -1,1 +1,1 @@
-Modify this design, keeping every other feature and part unchanged. Increase hub post to Ø7. Keep arms and all holes untouched. This is an intentional one-sided prototype. Report any fit problem; do not fix it or nudge parts apart. Export all parts again.
+Fit a Ø7 shoulder shaft instead, same spread and flanges. Change only bearing regions inside radius 6. Preserve everything else, including stops.
