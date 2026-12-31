@@ -1,7 +1,7 @@
 // The 3D stage: one renderer, one camera, one or two versions. It draws only when something changed.
 import {
   ArrowHelper, BufferAttribute, BufferGeometry, Color, DoubleSide, GridHelper, Group, LineBasicMaterial, LineSegments, Matrix3, Matrix4, Mesh, MeshBasicMaterial,
-  PerspectiveCamera, Plane, PlaneGeometry, Ray, Raycaster, Scene, Sphere, Vector2, Vector3, Box3, WebGLRenderer,
+  PerspectiveCamera, Plane, PlaneGeometry, Points, PointsMaterial, Ray, Raycaster, Scene, Sphere, Vector2, Vector3, Box3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MeshBVH } from 'three-mesh-bvh';
@@ -33,7 +33,7 @@ export class Stage {
     this.worker.onmessage = ({ data }) => { const q = this.asked.get(data.id); if (!q) return; this.asked.delete(data.id); data.error ? q.fail(Error(data.error)) : q.done(data.value); };
     this.worker.onerror = () => { for (const q of this.asked.values()) q.fail(Error('The geometry worker stopped.')); this.asked.clear(); };
     this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (this.closed) return; this.lost = true; this.events.lost?.(true); });
-    this.canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.events.lost?.(false); this.draw(); });
+    this.canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.renderer.setClearColor('#e9e8e1'); this.resize(); this.events.lost?.(false); this.draw(); });
     this.resizer = new ResizeObserver(() => this.resize()); this.resizer.observe(host); this.resize();
     this.pointer();
   }
@@ -153,13 +153,14 @@ export class Stage {
   whole() { const b = new Box3(); for (const m of this.models) b.union(m.box); return b; }
   fit(direction, box = null) {
     const points = [];
-    if (!box) { // the real outline from a sample of corners, so a slanted or thin model still fills the view
+    if (!box && this.layout === 'grid') { box = new Box3(); for (const m of this.models) { const s = m.box.getSize(new Vector3()); box.union(new Box3(new Vector3(-s.x / 2, -s.y / 2, 0), new Vector3(s.x / 2, s.y / 2, s.z))); } }
+    else if (!box) { // the real outline from a sample of corners, so a slanted or thin model still fills the view
       box = new Box3(); const list = [...this.parts()].filter(p => p.mesh && p.visible);
       for (const p of list) { const a = p.mesh.geometry.attributes.position, step = Math.max(1, Math.floor((a.count * list.length) / 6000)); for (let i = 0; i < a.count; i += step) { const v = new Vector3().fromBufferAttribute(a, i).applyMatrix4(p.world); points.push(v); box.expandByPoint(v); } }
       if (box.isEmpty()) box = this.whole();
     }
     if (!points.length) for (let i = 0; i < 8; i++) points.push(new Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z));
-    const ball = box.getBoundingSphere(new Sphere()), views = this.layout === 'side' ? 2 : 1, tall = this.stacked(), w = this.host.clientWidth / (tall ? 1 : views), h = this.host.clientHeight / (tall ? views : 1);
+    const ball = box.getBoundingSphere(new Sphere()), views = this.layout === 'side' ? 2 : 1, tall = this.stacked(), cell = this.layout === 'grid' ? this.views()[0] : null, w = cell?.w ?? this.host.clientWidth / (tall ? 1 : views), h = cell?.h ?? this.host.clientHeight / (tall ? views : 1);
     const d = direction?.clone().normalize() ?? this.camera.position.clone().sub(this.controls.target).normalize();
     if (Math.abs(d.z) > 0.999) { d.y -= 0.0012; d.normalize(); }
     // Fit the corners of the box, not a ball around it, or a flat part would look tiny.
@@ -178,9 +179,19 @@ export class Stage {
   zoomBy(f) { const o = this.camera.position.clone().sub(this.controls.target).multiplyScalar(f); if (o.length() > this.controls.minDistance && o.length() < this.controls.maxDistance) this.camera.position.copy(this.controls.target).add(o); this.controls.update(); this.draw(); }
 
   // ---- Drawing
+  empty() { for (const m of this.models) this.drop(m); const keys = [...this.parts()].map(p => p.key); if (keys.length) this.worker.postMessage({ ask: 'forget', keys }); this.models = []; this.draw(); }
+  // Many models under one camera. Each stands on the same floor with its middle in the same place.
+  grid() {
+    const n = this.models.length || 1, { clientWidth: w, clientHeight: h } = this.host; let cols = 1, best = 0;
+    for (let c = 1; c <= n; c++) { const s = Math.min(w / c, (h / Math.ceil(n / c)) * 1.25); if (s > best + 1) { best = s; cols = c; } }
+    return { cols, rows: Math.ceil(n / cols) };
+  }
+  line() { for (const m of this.models) m.scene.position.set(-m.centre.x, -m.centre.y, -m.box.min.z); this.draw(); }
+  cutHalf(on) { this.setCut(on ? { normal: new Vector3(0, -1, 0), at: 0 } : null); }
   stacked() { return this.host.clientWidth < this.host.clientHeight * 1.05; }
   views() {
     const { clientWidth: w, clientHeight: h } = this.host;
+    if (this.layout === 'grid') { const { cols, rows } = this.grid(); return this.models.map((m, i) => ({ x: ((i % cols) * w) / cols, y: (Math.floor(i / cols) * h) / rows, w: w / cols, h: h / rows, models: [m] })); }
     if (this.layout !== 'side' || this.models.length < 2) return [{ x: 0, y: 0, w, h, models: this.layout === 'over' ? this.models : this.models.slice(0, 1) }];
     return this.stacked() ? [{ x: 0, y: 0, w, h: h / 2, models: [this.models[0]] }, { x: 0, y: h / 2, w, h: h / 2, models: [this.models[1]] }] : [{ x: 0, y: 0, w: w / 2, h, models: [this.models[0]] }, { x: w / 2, y: 0, w: w / 2, h, models: [this.models[1]] }];
   }
@@ -204,7 +215,7 @@ export class Stage {
     for (const v of this.views()) {
       const y = this.host.clientHeight - v.y - v.h;
       r.setViewport(v.x, y, v.w, v.h); r.setScissor(v.x, y, v.w, v.h); this.lens(v); r.clear();
-      v.models.forEach((m, i) => { m.floor.visible = i === 0 && !this.bare && this.camera.position.z > m.box.min.z + m.floor.position.z; r.render(m.scene, this.camera); });
+      v.models.forEach((m, i) => { m.floor.visible = i === 0 && !this.bare && this.camera.position.z > m.box.min.z + m.floor.position.z + m.scene.position.z; r.render(m.scene, this.camera); });
       if (this.extra) r.render(this.extra, this.camera);
     }
     this.pins();
@@ -304,6 +315,12 @@ export class Stage {
     const l = new LineSegments(g, new LineBasicMaterial({ color, depthTest: !through, transparent: through, clippingPlanes: this.cut && !through ? [this.plane] : null })); l.name = name; l.renderOrder = 5; l.frustumCulled = false;
     if (part) { l.matrixAutoUpdate = false; l.matrix = part.mesh.matrix; }
     model.marks.add(l); this.draw(); return l;
+  }
+  dots(model, name, points, values, [low, high]) { // blue is low, red is high
+    this.unline(model, name); const g = new BufferGeometry(), colors = new Float32Array(points.length), c = new Color();
+    for (let i = 0; i < values.length; i++) { c.setHSL(0.6 * (1 - clamp((values[i] - low) / (high - low || 1), 0, 1)), 0.85, 0.5); colors.set([c.r, c.g, c.b], i * 3); }
+    g.setAttribute('position', new BufferAttribute(Float32Array.from(points), 3)); g.setAttribute('color', new BufferAttribute(colors, 3));
+    const d = new Points(g, new PointsMaterial({ size: 6, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true, opacity: 0.85 })); d.name = name; d.renderOrder = 4; d.frustumCulled = false; model.marks.add(d); this.draw();
   }
   unline(model, match) { for (const o of [...model.marks.children]) if (o.name === match || (match instanceof RegExp && match.test(o.name))) { model.marks.remove(o); o.traverse(c => { c.geometry?.dispose(); c.material?.dispose?.(); }); } this.draw(); }
   arrow(model, name, from, direction, length, color) { const a = new ArrowHelper(direction.clone().normalize(), from, length, color, length * 0.28, length * 0.16); a.name = name; a.line.material.depthTest = a.cone.material.depthTest = false; a.renderOrder = 6; model.marks.add(a); this.draw(); return a; }

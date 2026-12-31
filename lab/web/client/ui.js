@@ -14,8 +14,9 @@ export async function api(name, params) {
   if (!r.ok) throw Error(body.error);
   return body;
 }
-export async function mark(body) {
-  const r = await fetch('/api/mark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), out = await r.json();
+export const mark = body => post('mark', body);
+export async function post(name, body) {
+  const r = await fetch(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), out = await r.json();
   if (!r.ok) throw Error(out.error);
   return out;
 }

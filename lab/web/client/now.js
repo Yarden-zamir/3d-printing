@@ -1,4 +1,4 @@
-import { $, ago, api, badge, fill, grams, html, icon, link, picture, swatch, time, value, when } from './ui.js';
+import { $, ago, api, badge, file, fill, grams, html, icon, link, picture, swatch, time, value, when } from './ui.js';
 
 const HEAD = {
   never: ['No live printer yet', 'Nothing has reported to this store. The history below is from earlier prints.'],
@@ -34,7 +34,7 @@ export async function open(main, _, { live }) {
           </dl>${info.job ? html`<a class="text-link" href="${link('job', info.job.id)}">Open this print ${icon('arrow', 16)}</a>` : ''}</div>` : ''}
       </section>
       ${s.link !== 'never' ? html`<section class="now-grid ${old ? 'past' : ''}">
-        <figure class="camera">${s.camera_at && !s.simulated ? html`<img src="/camera?at=${encodeURIComponent(s.camera_at)}" alt="Camera of the printer" />` : html`<div class="no-image">${icon('eye', 26)}<span>${s.simulated ? 'The simulation has no camera.' : 'No camera picture has arrived.'}</span></div>`}${s.camera_at && !s.simulated ? html`<figcaption>${old ? 'Old picture' : 'Picture'} from ${when(s.camera_at)}</figcaption>` : ''}</figure>
+        <figure class="camera">${s.camera_at && !s.simulated ? html`<img src="${s.camera_file ? file(s.camera_file) : `/camera?at=${encodeURIComponent(s.camera_at)}`}" alt="Camera of the printer" />` : html`<div class="no-image">${icon('eye', 26)}<span>${s.simulated ? 'The simulation has no camera.' : 'No camera picture has arrived.'}</span></div>`}${s.camera_at && !s.simulated ? html`<figcaption>${old ? 'Old picture' : 'Picture'} from ${when(s.camera_at)}</figcaption>` : ''}</figure>
         <div><h2>Temperatures</h2><dl>${temp(s.temps?.nozzle, 'Nozzle')}${temp(s.temps?.bed, 'Bed')}${temp(s.temps?.chamber, 'Chamber')}</dl></div>
         <div><h2>Filament</h2><ul class="trays">${(s.trays ?? []).map(t => html`<li class="${t.active ? 'on' : ''}"><b>${t.slot}</b>${swatch(t.hex)}<span>${t.material ? html`${t.color ?? ''} ${t.material}` : html`<em>empty or unknown</em>`}<small>${t.material ? (t.remaining === null || t.remaining === undefined ? 'amount unknown' : `${t.remaining}% left, as the printer reports`) : ''}${t.active ? ' · in use' : ''}</small></span></li>`)}</ul></div>
         <p class="footnote">Pause and stop stay on the printer and in Bambu Studio. This page only reads.</p>

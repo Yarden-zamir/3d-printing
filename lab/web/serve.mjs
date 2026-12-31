@@ -11,9 +11,11 @@ import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { openStore } from '../store.mjs';
 import * as data from './data.mjs';
+import { evaluation, evaluations, pick } from './evals.mjs';
 import { PACK } from './mesh.mjs';
 import { PATHS } from './gcode.mjs';
-import { SCENES, readLive, simulate } from './live.mjs';
+import * as reports from './reports.mjs';
+import { SCENES, fromPrinter, readLive, simulate } from './live.mjs';
 
 const here = import.meta.dirname, repo = resolve(here, '../..');
 const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self'; font-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -67,9 +69,18 @@ export async function start({ port = 4860, simulated = null, home, hosts = (proc
   const store = openStore(home), assets = await bundle(), pack = packer(store.home), listeners = new Set();
   const fake = simulated ? simulate(simulated) : null;
   const printer = await data.optional('printer/index.mjs');
+  // Codes that the printer reports now, each with its explanation from the official list. The lookup is cached and may fail.
+  const meanings = new Map();
+  const meaning = code => { if (!meanings.has(code)) { meanings.set(code, null); Promise.resolve(printer.explain?.(store, code)).then(m => meanings.set(code, m ?? {}), () => meanings.set(code, {})); } return meanings.get(code) ?? {}; };
+  const heard = () => {
+    const s = printer.status(store), job = s?.job && store.get('SELECT * FROM jobs WHERE id=?', s.job), shot = store.get("SELECT id,sha,at FROM files WHERE role='photo' AND name LIKE 'live-%' ORDER BY at DESC,id DESC LIMIT 1");
+    const known = store.all("SELECT code,message,at,data FROM events WHERE kind='problem' AND code IS NOT NULL ORDER BY julianday(at) DESC,id DESC LIMIT 60");
+    const problems = (Array.isArray(s?.codes) ? s.codes : []).map(code => { const m = meaning(code), e = known.find(e => e.code === code); return { severity: 'warning', code, message: m.cause ?? e?.message ?? `The printer reports ${code}`, action: m.fix ?? null, action_from: m.guidance ?? null, at: e?.at ?? null }; });
+    return { ...fromPrinter(s, { problems, startedAt: job?.started_at ?? null, cameraAt: shot?.at ?? null }), camera_file: shot ? { id: shot.id, sha: shot.sha } : null };
+  };
   const live = () => {
     if (fake) return fake();
-    if (typeof printer?.status === 'function') { try { return normalStatus(printer.status(store), store); } catch (e) { return { link: 'never', reason: `The printer module failed: ${e.message}` }; } }
+    if (typeof printer?.status === 'function') { try { return heard(); } catch (e) { return { link: 'never', reason: `The printer module failed: ${e.message}` }; } }
     return readLive(store.home);
   };
   const now = () => {
@@ -79,10 +90,16 @@ export async function start({ port = 4860, simulated = null, home, hosts = (proc
   };
 
   const reads = {
-    now, jobs: () => data.jobs(store), designs: () => data.designs(store), selection: () => data.selection(store),
+    now, jobs: () => data.jobs(store), designs: () => data.designs(store), selection: () => data.selection(store), plans: q => reports.plans(store, q.get('id')), verified: q => ({ report: reports.verified(store, q.get('id')) }), twin: q => reports.twin(store, q.get('slice')), library: () => reports.library(store, data.versionRow), carl: () => reports.carl(store, live()), evaluations: () => evaluations(store), evaluation: q => evaluation(store, Object.fromEntries(q), data.version),
     job: q => data.job(store, q.get('id')), design: q => data.design(store, q.get('id')), version: q => data.version(store, q.get('id')), slice: q => data.slice(store, q.get('id')),
   };
   const writes = {
+    pick({ object, letter, stage, note = null, blind }) {
+      if (note !== null && (typeof note !== 'string' || note.length > 4000)) throw new Refusal(400, 'The note is too long.');
+      const done = typeof object === 'string' && pick(store, { object, letter, stage, note: note?.trim() || null, blind: blind === true });
+      if (!done) throw new Refusal(404, 'This entry is not in the store.');
+      return done;
+    },
     // The one thing the page changes: Yarden's own opinion. It cannot start, stop or send anything.
     mark({ subject, kind, value = null, note = null }) {
       const known = kind === 'public' ? store.get('SELECT id FROM jobs WHERE id=? UNION SELECT id FROM versions WHERE id=?', subject, subject) : store.get('SELECT id FROM versions WHERE id=?', subject);
@@ -176,7 +193,6 @@ export async function start({ port = 4860, simulated = null, home, hosts = (proc
   }, 2000);
   return { url: `http://127.0.0.1:${server.address().port}/`, store, close: () => { clearInterval(timer); for (const l of listeners) l.end(); server.closeAllConnections(); store.close(); return new Promise(r => server.close(r)); } };
 }
-function normalStatus(s) { return s && s.link ? s : { link: 'never', reason: 'The printer module answered in a form that this page does not know.' }; }
 
 // Files come from many tools. A picture or video shows, text reads as plain text, and everything else only downloads.
 function sendFile(req, res, store, id, query, keep) {
