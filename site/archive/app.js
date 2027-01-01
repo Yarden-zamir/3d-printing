@@ -547,11 +547,12 @@ function playable() {
   return [...first, ...own];
 }
 const makerOf = (m) => (sources[m.source].standalone ? 'By ' + sources[m.source].by : m.device);
+const deskPicture = '/play.webp';
 function playTeaser() {
   const m = playable()[0];
   if (!canPlay() || !playful.includes(m?.id)) return '';
   return `<section class="play-teaser" aria-label="Playground">
-    <a href="#play" tabindex="-1" aria-hidden="true"><img src="/play.webp" alt="" width="1200" height="560" loading="lazy" decoding="async"></a>
+    <a href="#play" tabindex="-1" aria-hidden="true"><img src="${deskPicture}" alt="" width="1200" height="560" loading="lazy" decoding="async"></a>
     <div><h2>Play with the prints</h2><p>Lay the dragon over an arm, float it, or drop a brick on it. Every model falls and can break on a simulated desk, and the toys bend.</p>
     <div class="actions"><a class="btn" href="#play">${icon('film', 16)}Open the playground</a></div></div>
   </section>`;
@@ -618,7 +619,9 @@ async function account() {
   if (offline || !box) return;
   const me = await fetch('/_kitshn/me').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const kit = (name) => session().then((k) => k[name]()).catch(() => (box.querySelector('button').textContent = 'Not available now. Try again'));
-  if (!me?.signedIn) {
+  // Without an answer, or when everybody may do everything, the site has no login to offer.
+  if (!me || (!me.signedIn && me.canUse)) return;
+  if (!me.signedIn) {
     box.innerHTML = '<button type="button" class="link">Sign in</button>';
     $('button', box).onclick = () => kit('login');
     return;

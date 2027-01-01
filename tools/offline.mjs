@@ -41,7 +41,7 @@ const styles =
   file('controls.css') +
   file('lab.css') +
   `
-  #discuss,.request,[data-topic],[data-copy],a[href^="#requests"]{display:none!important}
+  #discuss,.request,[data-topic],[data-copy],a[href^="#requests"],a[href^="#play"],#account{display:none!important}
   .tools::after{content:'Offline copy';font-weight:550;color:var(--muted);font-size:14px}
 `;
 const bundled = (name) => file(name).replace(/^import\s+\{[^}]+\}\s+from '\.\/[^']+';$/gm, '');
