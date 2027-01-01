@@ -1,6 +1,6 @@
 # The playground
 
-**Play** in the menu opens the desk with the Flexi Dragon, and **Other model** there changes the print. The home page, the mark on each card and **Play with it** on a model page lead there too. The print lies on the desk in the filaments that the visitor chose. Drag it, lay it on 17 things, let it float, drop a brick on it, pull it apart with two hands. A person of 175 cm stands behind the desk for scale. Nobody needs a login to play. Every model has it. It is a simulation with rough numbers, and the page says so.
+**Play** in the menu opens the desk with the Flexi Dragon, and **Other model** there changes the print. The home page, the mark on each card and **Play with it** on a model page lead there too. The print lies on the desk in the filaments that the visitor chose. Drag it, lay it on 17 things, pin it and pull, drop it from up to 2 m, let a weight fall on it. Everything also works from the keyboard; `?` on the desk lists the keys. A person of 175 cm stands behind the desk for scale. Nobody needs a login to play. Every model has it. It is a simulation with rough numbers, and the page says so.
 
 `#play` and `#play/<id>/<filament>` are its addresses. While the desk is open, the page shows them as `/?play=<id>#play/<id>`: a login in front of a private copy drops the part after `#`, and the query brings the visitor back. `playful` in `app.js` lists the first models, and the first of them opens from the menu.
 
@@ -19,7 +19,15 @@ Run it after the interactive previews of a new or changed model. The build stops
 
 A model in one piece needs no notes. It gets up to 28 convex solids, its real weight, and every place where it could break.
 
-## Notes for a model that bends
+## A model that moves
+
+Most models that move need one command and a look:
+
+```sh
+node tools/play.mjs --suggest <id>   # finds the parts that can move and writes data/play/<id>.json
+```
+
+It knows two kinds: links of a chain, and rings that lie in each other. The ranges come from the shape: the tool turns or slides a part until it runs into its neighbor. Against our own Poppy this gave 24 to 27° where her design stops at 22.5 to 24.5°, so it keeps 15% back. Then run the two commands that it prints, and try the model on the page. A hinge that is fused in the mesh, or parts that we put together only for the picture, still need notes by hand.
 
 `data/play/<id>.json`, in mm and degrees. The frame has z up, the middle of the model at x = y = 0 and its lowest point at z = 0. Use `--look` to read places in it.
 
@@ -27,25 +35,29 @@ A model in one piece needs no notes. It gets up to 28 convex solids, its real we
 | --- | --- |
 | `undo` | Turns that take back the display pose, in order, such as `[["x", -38], ["x", 90]]` |
 | `grams` | Real weight. Without it: the slice estimate, else 0.75 g for each cm³ |
-| `parts` | Name → the middles of its mesh pieces, `{"head": [[x, y, z]]}`. Any other piece joins the nearest part |
+| `parts` | Name → the middles of its mesh pieces, `{"head": [[x, y, z]]}`, or the numbers of the pieces from `--look`. Any other piece joins the nearest part |
 | `joints` | `{"a": "head", "b": "link-1", "at": [x, y, z], "pitch": [-6, 41], "holds": 42}` |
+| `split` | Cuts a piece that holds two blocks: `{"piece": 6, "axis": "x", "at": 0}`. The half above gets the next free number |
+| `ghost` | `true` when parts lie in each other. Their filled solids then do not push each other |
 | `solids` | The most convex solids for each part, 3 unless you say more |
 
-`yaw` turns about z, `pitch` about y, `roll` about x. An axis without a range is locked; a joint without any range is a firm connection. `holds` is the force in N at which it comes apart; see [Strength](#strength) for the value without it. `hang` is the angle at which a limb already hangs when the print is laid over something narrow. Dropped with its arms flat, a toy slides off before they open.
+`yaw` turns about z, `pitch` about y, `roll` about x. `slide` moves along z, in mm, and `drag` is its friction in N. A range can be `"measure"`. An axis without a range is locked; a joint without any range is a firm connection. `holds` is the force in N at which it comes apart; see [Strength](#strength) for the value without it. `hang` is the angle at which a limb already hangs when the print is laid over something narrow. Dropped with its arms flat, a toy slides off before they open.
 
-Two short forms read the links from the mesh, for prints in one piece whose links are separate:
+Three short forms read the parts from the mesh, for prints in one piece whose parts are separate:
 
-- `"links": 36, "find": {"yaw": [-28, 28]}` takes the 36 largest pieces as links and finds the joints where two of them come close. `glue` names pieces that are large and no links, such as horns.
+- `"nested": {"slide": "measure"}` takes rings that lie in each other, from the inside out.
+- `"links": 36, "find": {"yaw": "measure"}` takes the 36 largest pieces as links and finds the joints where two of them come close. `glue` names pieces that are large and no links, such as horns.
 - `"bands": {"along": -43, "width": 11, "yaw": [-9, 9]}` cuts a skin of many loose scales into slices across the body.
 
 | Model | How it moves here |
 | --- | --- |
-| Flexi Dragon, Articulated Axolotl | Each link of the mesh. Joints found, limits estimated from the look |
-| Poppy | Seven side hinges of 22°, as measured on her design. She does not bend over a finger, like the print |
+| Flexi Dragon, Articulated Axolotl | Each link of the mesh. Joints and ranges measured from the shape |
+| Poppy | Side hinges of 22° from her design. Up, down and twist measured |
+| Curved Star | 24 rings that slide about 2.6 mm each, so the handle pushes it 6 cm out to either side |
+| Infinity Cube | Eight blocks on eight hinges, as in the print. Four of them are fused in the mesh, so `split` cuts there |
 | Flexi Pangolin | 15 slices. The print has about 150 loose scales; one body each would be too slow for a phone |
-| Infinity Cube | Four blocks and four links, folding one way. The halves of a block do not turn here |
 | Defy stand | Five parts that hold together until the force is too much. The forces are estimated |
-| Curved Star | Rigid. Its rings slide in the print, which needs exact hollow surfaces |
+| Card Holder | Rigid. We put its parts together only for the picture, so the mesh does not show how they move |
 
 ## Strength
 

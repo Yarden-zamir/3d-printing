@@ -7,7 +7,7 @@ export const DT = 1 / 240,
 // What the joint of a print in one piece holds, in N for each MPa between its layers. The joints that we
 // calculated for our own axolotl hold 35 to 49 N in PETG, and the toy that broke in Yarden's hands was weaker.
 const JOINT = 2,
-  ARM = 1, // cm: how far apart the two sides of a joint carry a bend
+  ARM = 1, // cm: how far apart the two sides of a joint carry a bend, unless the joint has its own `arm`
   SLACK = 0.2, // the share of a knock that is left in a chain of loose links
   PATCH = 0.25; // cm²: where a hard thing meets a print
 const MPA = 1e7, // 1 MPa in g/(cm s²)
@@ -399,6 +399,7 @@ export class Sim {
       b.before = v;
     }
     const pull = this.pulling() ? this.pull() : undefined;
+    this.strainNow = 0;
     if (jolt < 40 * G && !pull) return;
     const { strong } = this.material,
       soft = pull ? 1 : this.material.soft,
@@ -497,7 +498,7 @@ export class Sim {
       const z = j.j.slide && turn(back(j.a.q), add(this.spot(j.b, j.at[1]), at, -1))[2] * 10,
         sliding = j.j.slide && z > j.j.slide[0] + 0.3 && z < j.j.slide[1] - 0.3;
       const force = (f) => (sliding ? Math.hypot(...turn(back(j.a.q), f).slice(0, 2)) : Math.hypot(...f));
-      judge(sum, other, (load) => (force(load.f) + bend(load.m) / ARM) / holds, { joint: j, at });
+      judge(sum, other, (load) => (force(load.f) + bend(load.m) / (j.j.arm / 10 || ARM)) / holds, { joint: j, at });
     }
     // Crushed between a hard thing and the desk: no section is bent, but the walls give way where it hits.
     for (const o of this.bodies) {
@@ -507,6 +508,7 @@ export class Sim {
       const found = this.#nearest(o, hit.at);
       if (found) worst = { share, ...found };
     }
+    this.strainNow = worst.share;
     if (worst.share > this.load) Object.assign(this, { load: worst.share, worst });
     if (this.breaks && worst.share * this.brittle > 1 && this.bodies.length < this.data.parts.length + 40) this.#part(worst);
   }

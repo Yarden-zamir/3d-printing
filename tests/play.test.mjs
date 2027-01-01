@@ -45,7 +45,7 @@ test('play data holds numbers and part names only', () => {
       walk(v);
     }
   })(models.map((m) => read(m.id)));
-  const known = 'v stamp shapes scale pose q t size grams volume weighed pieces parts name at heading hulls cuts seams joints a b yaw pitch roll holds hang'.split(' ');
+  const known = 'v stamp shapes scale pose q t size grams volume weighed pieces parts name at heading hulls cuts seams joints a b yaw pitch roll slide drag arm holds hang split piece axis ghost'.split(' ');
   assert.deepEqual([...keys].filter((k) => !known.includes(k)), []);
 });
 test('pieces are numbered by their first triangle', () => {
@@ -126,21 +126,25 @@ test('a pull breaks the weaker thing, at about the force that it should', async 
   assert.equal(snapped.bodies.length, 2, 'mended');
 });
 // Yarden's real toy broke easily while the first version here hardly broke at all. These keep both ends honest.
-const weight = async (id, plastic, high) => {
+const weight = async (id, plastic, high, piece = 0) => {
   const d = read(id),
     sim = await world(d, plastic),
     steel = LOOSE.find((t) => t.id === 'steel'),
     ball = sim.addThing(steel, [60, 0]);
   sim.place([...SPOTS.table, d.size[2] / 2 + 0.05]);
   run(sim, 0.3);
-  const p = sim.bodies[0].body.worldCom(); // the heaviest part
+  const p = sim.bodies[piece].body.worldCom();
   ball.setTranslation({ x: p.x, y: p.y, z: d.size[2] + steel.z + high }, true);
   ball.setLinvel({ x: 0, y: 0, z: 0 }, true);
   run(sim, 0.7);
   return sim.broken;
 };
 test('1 kg of steel breaks a stiff print that lies on the desk, and not a soft case', async () => {
-  for (const id of ['makerworld-2094802', 'makerworld-3784714', 'makerworld-2825204']) assert((await weight(id, 'petg-esun-hs', 40)) > 0, id);
+  for (const id of ['makerworld-2094802', 'makerworld-3784714']) assert((await weight(id, 'petg-esun-hs', 40)) > 0, id);
+  // A chain gives way, so not every hit breaks it.
+  const hits = [];
+  for (const piece of [0, 3, 6, 9]) hits.push(await weight('makerworld-2825204', 'petg-esun-hs', 40, piece));
+  assert(hits.some(Boolean), hits.join());
   assert.equal(await weight('solstice', 'tpu-ams', 30), 0);
   assert.equal(await weight('makerworld-3784714', 'petg-esun-hs', 1), 0, 'laid on gently');
 });
@@ -156,6 +160,28 @@ test('the joint of a printed toy comes apart in strong hands', async () => {
   sim.grab(b, at).goal = [at[0] + way * 3, at[1], at[2]];
   run(sim, 0.7);
   assert(sim.broken > 0);
+});
+test('nested rings slide to their ends and no further, whoever hangs on them', async () => {
+  const d = read('makerworld-2034355'),
+    sim = await world(d, 'pla');
+  assert(d.joints.every((j) => j.slide[1] > 2 && j.slide[1] < 4), 'measured from the shape');
+  sim.place([0, 0, 40]);
+  const [handle, rim] = [sim.bodies[0], sim.bodies.at(-1)];
+  const apart = () => handle.body.translation().z - rim.body.translation().z;
+  const rest = apart(),
+    room = d.joints.reduce((s, j) => s + j.slide[1], 0) / 10;
+  sim.hold(handle, sim.spot(handle, [0, 0, 3]));
+  run(sim, 2);
+  assert(Math.abs(apart() - rest - room) < 0.3, 'it hangs open like an umbrella');
+  assert(Math.max(...sim.gaps()) < 0.02);
+  assert.equal(sim.broken, 0);
+});
+test('a joint that is measured from the shape is close to the one we designed', () => {
+  // Poppy's own checks: free to 20 degrees, stops at 22.5 to 24.5. Her yaw is written down, the rest is measured.
+  for (const j of read('poppy-axolotl').joints) {
+    assert.deepEqual(j.yaw, [-22, 22]);
+    assert(j.pitch[1] > 4 && j.pitch[1] < 45, String(j.pitch));
+  }
 });
 test('laying a print down never breaks it', async () => {
   for (const [id, plastic] of [['makerworld-2825204', 'petg-esun-hs'], ['makerworld-2207601', 'pla'], ['solstice', 'pla']]) {

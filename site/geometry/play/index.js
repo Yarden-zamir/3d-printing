@@ -1,14 +1,16 @@
 // The playground: one print on a desk, in its own colors. Loaded only after somebody presses Play.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import table from 'play-materials';
 import { decodePart } from '../codec.js';
 import { piecesOf, splitPieces, turn, mul, about } from './pieces.js';
-import { Sim, ready, euler, DT, DEG, FLOOR } from './physics.js';
+import { Sim, ready, DT, DEG, FLOOR } from './physics.js';
 import { THINGS, SPOTS, DESK, LOOSE, TANK, PERSON } from './world.js';
-import { geometry, solid } from './shapes.js';
+import { solid } from './shapes.js';
+import { makeRoom, plastic } from './room.js';
+import { makeMarks } from './marks.js';
+import { icon, HELP, KEYS } from './controls.js';
 import { materialsFrom, materialFor } from './materials.js';
 
 const v3 = (...a) => new THREE.Vector3(...a);
@@ -126,22 +128,33 @@ export async function play(options) {
   const box = document.createElement('dialog');
   box.className = 'play';
   box.setAttribute('aria-label', 'Play with ' + model.name);
-  box.innerHTML = `<canvas aria-label="A simulated desk with the print. The buttons below do everything that a pointer can do."></canvas>
-    <header><div><h2>${esc(model.name)}</h2><p>${source.standalone ? '' : 'From a design by '}${source.url ? `<a href="${esc(source.url)}" target="_blank" rel="noreferrer">${esc(source.by)}</a>` : esc(source.by)} · ${esc(source.license)}</p></div>${options.choices?.length > 1 ? button('choose', 'Other model') : ''}${button('close', 'Close', 'Close the playground')}</header>
+  const tool = (name, text, key) => `<button type="button" data-do="${name}" title="${text}${key ? ` (${key})` : ''}">${icon(name)}<span>${text}</span></button>`;
+  box.innerHTML = `<canvas tabindex="0" aria-label="A simulated desk with the print. Press Space to pick the print up, or the question mark for all keys."></canvas>
+    <header><div><h2>${esc(model.name)}</h2><p>${source.standalone ? '' : 'From a design by '}${source.url ? `<a href="${esc(source.url)}" target="_blank" rel="noreferrer">${esc(source.by)}</a>` : esc(source.by)} · ${esc(source.license)}</p></div>${options.choices?.length > 1 ? button('choose', 'Other model') : ''}${button('help', '?', 'Keys and gestures')}${button('close', 'Close', 'Close the playground')}</header>
     <section class="play-choose" aria-label="Choose a model" hidden></section>
     <p class="play-wait" role="status">Getting the desk ready…</p>
     <section class="play-menu" hidden>
-      <nav role="tablist">${['Put it on', 'Do', 'Material'].map((t, i) => `<button type="button" role="tab" data-tab="${i}" aria-selected="${!i}">${t}</button>`).join('')}</nav>
-      <div class="play-group" data-group="0"></div>
-      <div class="play-group" data-group="1" data-off>
-        ${button('drop', 'Drop from 1 m')}${button('flip', 'Turn over')}${button('hold', 'Hold one end')}${button('steel', 'Drop 1 kg steel on it')}${button('brick', 'Drop a brick on it')}
-        ${button('mend', 'Mend')}${button('slow', 'Slow motion')}${button('pause', 'Pause')}${button('person', 'See the person')}${button('look', 'Find the print')}</div>
-      <div class="play-group" data-group="2" data-off>
-        <div role="group" aria-label="Plastic">${materials.map((m) => `<button type="button" data-material="${m.id}">${m.name}</button>`).join('')}</div>
-        <div role="group" aria-label="Breaking">${[['0', 'Never breaks'], ['1', 'Real strength'], ['6', 'Breaks easily']].map(([k, t]) => `<button type="button" data-break="${k}">${t}</button>`).join('')}</div></div>
-      <p class="play-state" role="status"></p>
+      <nav role="tablist">${['Lay it on', 'Tools', 'Material'].map((t, i) => `<button type="button" role="tab" data-tab="${i}" aria-selected="${!i}">${t}</button>`).join('')}</nav>
+      <div class="play-side">
+        <div class="play-group" data-group="0"><h3>Lay it on</h3><div class="play-things"></div></div>
+        <div class="play-group" data-group="2" data-off><h3>Plastic</h3>
+          <div role="group" aria-label="Plastic">${materials.map((m) => `<button type="button" data-material="${m.id}">${m.name}</button>`).join('')}</div>
+          <h3>Strength</h3>
+          <div role="group" aria-label="Breaking">${[['1', 'Like the real one'], ['4', 'Fragile'], ['0', 'Never breaks']].map(([k, t]) => `<button type="button" data-break="${k}">${t}</button>`).join('')}</div></div>
+      </div>
+      <div class="play-dock">
+        <div class="play-drop" hidden>
+          <label><b>Drop from <output>50 cm</output></b><input type="range" min="0" max="100" value="62" aria-label="Height of the drop"></label>
+          ${button('tilt', 'Tilt')}${button('fall', 'Let it fall')}${button('cancel', 'Back')}
+        </div>
+        <div class="play-group" data-group="1" data-off>
+          ${tool('pin', 'Pin', 'P')}${tool('drop', 'Drop', 'X')}${tool('steel', 'Steel 1 kg', 'B')}${tool('brick', 'Brick 2.5 kg', 'N')}${tool('flip', 'Turn over', 'F')}${tool('mend', 'Mend', 'M')}${tool('slow', 'Slow', 'L')}${tool('pause', 'Pause', 'K')}${tool('look', 'Find it', 'C')}${tool('person', 'Whole room', 'V')}</div>
+        <div class="play-meter"><p class="play-state" role="status"></p><i aria-hidden="true"><b></b></i></div>
+      </div>
     </section>
-    <footer><span class="play-keys"></span><span>A simulation with rough numbers. It promises nothing about strength, fit or grip.</span></footer>`;
+    <output class="play-force" hidden></output>
+    <section class="play-help" aria-label="Keys and gestures" hidden>${HELP}</section>
+    <footer>A simulation with rough numbers. It promises nothing about strength, fit or grip.</footer>`;
   const $ = (s) => box.querySelector(s),
     canvas = $('canvas');
   document.body.append(box);
@@ -167,8 +180,9 @@ export async function play(options) {
   addEventListener('popstate', gone);
   box.addEventListener('cancel', (e) => {
     e.preventDefault();
+    // Escape steps back once: from the shelf, the help or what the hand does, and only then out.
     if (!$('.play-choose').hidden) $('[data-do=choose]').click();
-    else close();
+    else if (!box.playground?.back()) close();
   });
   $('[data-do=close]').onclick = () => close();
   const shelf = $('.play-choose');
@@ -218,50 +232,19 @@ export async function play(options) {
 function stage({ box, $, canvas, data, files, options, calm, small }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   Object.assign(renderer.shadowMap, { enabled: true, type: THREE.PCFShadowMap });
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  const scene = new THREE.Scene(),
-    air = 0xe9e6de;
-  scene.background = new THREE.Color(air);
-  scene.fog = new THREE.Fog(air, 260, 900);
-  const room = new THREE.PMREMGenerator(renderer);
-  scene.environment = room.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.55;
+  // Keeps a filament the color that the visitor chose, also in bright light.
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 0.92;
+  const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(36, 1, 1, 1600);
   cam.up.set(0, 0, 1);
   const orbit = new OrbitControls(cam, canvas);
   Object.assign(orbit, { enableDamping: !calm, maxPolarAngle: 1.56, minDistance: 6, maxDistance: 480, zoomToCursor: !small });
-  const sun = new THREE.DirectionalLight(0xfff1de, 2.6),
-    reach = Math.max(34, ...data.size) + 6;
-  sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(small ? 1024 : 2048);
-  Object.assign(sun.shadow, { bias: -0.0004, normalBias: 0.03 });
-  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 10, far: 260 });
-  scene.add(sun, sun.target);
-
-  // the room
-  const paint = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.72, ...more });
-  const add = (g, m, at, parent = scene) => {
-    const o = new THREE.Mesh(g, m);
-    o.position.set(...at);
-    o.castShadow = o.receiveShadow = true;
-    parent.add(o);
-    return o;
-  };
-  const wood = paint(0xd6c4a6, { roughness: 0.85 });
-  const [hx, hy] = DESK.half,
+  const room = makeRoom(renderer, scene, { small, reach: Math.max(34, ...data.size) + 6 }),
+    { paint, add, shape } = room,
+    marks = makeMarks(scene),
+    [hx, hy] = DESK.half,
     [dx, dy] = DESK.at;
-  add(new THREE.BoxGeometry(hx * 2, hy * 2, 3.6), wood, [dx, dy, -1.8]).castShadow = false;
-  for (const x of [-1, 1]) for (const y of [-1, 1]) add(new THREE.BoxGeometry(6, 6, -FLOOR - 3.6), wood, [dx + x * (hx - 6), dy + y * (hy - 6), (FLOOR - 3.6) / 2]);
-  add(new THREE.CircleGeometry(900, 48), paint(0xcfcac0, { roughness: 1 }), [0, 0, FLOOR]);
-  const shape = (p, m, parent) => {
-    const o = add(geometry(p, 2), m, p.kind === 'rod' ? [0, 0, 0] : p.at, parent);
-    if (p.rot) o.quaternion.copy(euler(...p.rot));
-    return o;
-  };
-  const person = new THREE.Group();
-  person.position.set(...PERSON.at, 0);
-  scene.add(person);
-  for (const p of PERSON.parts) shape(p, paint(p.color, { roughness: 0.9 }), person);
 
   // the print
   const start = materialFor(materials, options.material);
@@ -300,11 +283,8 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     use.splice(-1, 0, { id: 'water', name: 'Water', top: high + 1, turn: 0 });
     SPOTS.water = at;
   }
-  const skins = options.palettes.map((palette) => {
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.48, side: THREE.DoubleSide, vertexColors: palette.length > 1 });
-    if (palette.length < 2) m.color.setRGB(...palette[0].map((c) => c / 255), THREE.SRGBColorSpace);
-    return m;
-  });
+  // Soft plastic is a little duller.
+  const skins = options.palettes.map((palette) => plastic(palette, start.id.startsWith('tpu') ? 0.52 : 0.4));
   const parts = data.parts.map(() => []);
   files.forEach((file, i) => triangles(file, i, options.model.areas ? i : 0, data).forEach((list, k) => list && parts[k].push(list)));
   const span = files.reduce(([lo, hi], f) => {
@@ -365,8 +345,8 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     tell(joint ? 'A joint came apart.' : 'It broke. Mend puts it back together.');
   };
 
-  // the menu
-  const state = { now: 'table', times: 0, slow: false, paused: false, fly: undefined };
+  // ---- where things are ----
+  const state = { now: 'table', times: 0, slow: false, paused: false, fly: undefined, carry: false, piece: 0, choosing: false, aim: undefined, tilt: 0 };
   const tell = (text) => ($('.play-state').textContent = text || '\u00a0');
   const mark = (selector, on) => box.querySelectorAll(selector).forEach((b) => b.setAttribute('aria-pressed', String(on(b))));
   const middle = () => {
@@ -392,29 +372,26 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
   const settle = () => {
     if (calm) for (let i = 0; i < 480; i++) sim.step();
   };
-  function lay(id, lift = 0.1, q) {
-    const t = use.find((x) => x.id === id) || use.at(-1);
-    state.times = state.now === t.id && !q ? state.times + 1 : 0;
-    state.now = t.id;
-    for (const x of LOOSE) put(x.id, [...x.spot, x.z]);
+  const spotOf = (t) => {
     const g = things[t.id]?.position,
       [x, y] = g ? [g.x, g.y] : SPOTS[t.id],
       [sx, sy] = t.shift || [0, 0];
-    place([x + sx, y + sy, t.top + lift + data.size[2] / 2], q || about([0, 0, 1], t.turn + (state.times * Math.PI) / 2), state.times % 2 || q ? 0 : t.hang);
+    return [x + sx, y + sy];
+  };
+  const thing = (id) => use.find((x) => x.id === id) || use.at(-1);
+  function lay(id, again = true) {
+    const t = thing(id);
+    state.times = state.now === t.id && again ? state.times + 1 : state.now === t.id ? state.times : 0;
+    state.now = t.id;
+    leave();
+    for (const x of LOOSE) put(x.id, [...x.spot, x.z]);
+    const [x, y] = spotOf(t);
+    place([x, y, t.top + 0.1 + data.size[2] / 2], about([0, 0, 1], t.turn + (state.times * Math.PI) / 2), state.times % 2 ? 0 : t.hang);
     settle();
-    mark('[data-thing]', (b) => b.dataset.thing === t.id);
-    look(v3(x + sx, y + sy, t.top * 0.6 + (calm ? 0 : lift * 0.3)), close + lift * 1.1);
+    look(v3(x, y, t.top * 0.6), close);
     tell('');
+    refresh();
   }
-  $('[data-group="0"]').innerHTML = use.map((t) => `<button type="button" data-thing="${t.id}">${t.name}</button>`).join('');
-  box.querySelectorAll('[data-thing]').forEach((b) => (b.onclick = () => lay(b.dataset.thing)));
-  box.querySelectorAll('[data-tab]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        box.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
-        box.querySelectorAll('[data-group]').forEach((x) => x.toggleAttribute('data-off', x.dataset.group !== b.dataset.tab));
-      }),
-  );
   function put(id, [x, y, z]) {
     const b = sim.things[id],
       still = { x: 0, y: 0, z: 0 };
@@ -423,131 +400,264 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     b.setLinvel(still, true);
     b.setAngvel(still, true);
   }
-  // A curled or broken print has nothing in its middle. So aim at one of its pieces, more often at a heavy one.
-  function above() {
-    let pick = Math.random() * sim.mass();
-    const o = sim.bodies.find((x) => (pick -= x.grams) <= 0) || sim.bodies[0],
-      s = o.cells.map((i) => sim.solids[o.part][i]).sort((a, b) => b.grams - a.grams)[0];
-    return v3(...sim.spot(o, s.at));
+
+  // ---- the hand ----
+  const heaviest = (o) => sim.spot(o, o.cells.map((i) => sim.solids[o.part][i]).sort((a, b) => b.grams - a.grams)[0].at);
+  function letGo() {
+    sim.release();
+    state.carry = false;
+    wake();
   }
-  const throwOn = (id) => {
-    const t = LOOSE.find((x) => x.id === id),
-      at = above(),
-      high = Math.max(...sim.bodies.map((o) => o.body.worldCom().z)) + data.size[2] + t.z + 30;
-    put(id, [at.x, at.y, high]);
-    look(at, close * 1.3);
+  // End whatever goes on, before the print is laid down anew.
+  function leave() {
+    letGo();
+    state.choosing = false;
+    state.aim = undefined;
+    marks.ruler();
+    $('.play-drop').hidden = true;
+  }
+  function pick(next) {
+    if (state.aim) return;
+    if (state.carry && !next) {
+      letGo();
+      return tell('Let go.');
+    }
+    if (next) state.piece++;
+    else {
+      // The piece nearest to the middle of the view.
+      const far = (o) => Math.hypot(...['x', 'y'].map((k) => v3(...heaviest(o)).project(cam)[k]));
+      state.piece = sim.bodies.reduce((best, o, i) => (far(o) < far(sim.bodies[best]) ? i : best), 0);
+    }
+    const o = sim.bodies[state.piece % sim.bodies.length],
+      at = heaviest(o);
+    sim.grab(o, at).goal = [at[0], at[1], at[2] + (next ? 0 : 5)];
+    state.carry = true;
+    state.fly = undefined;
+    tell('In your hand. Arrows carry it, R and Y lift and lower, P pins it, Space lets go.');
+    wake();
+  }
+  const pinAt = (o, point, normal) => {
+    marks.addPin(sim.hold(o, point), normal);
+    tell(sim.pins.length > 1 ? `${sim.pins.length} pins. Pull between them, or tap a pin to take it out.` : 'Pinned. Pull another part to bend or tear it. Tap the pin to take it out.');
   };
-  let chooseEnd = false;
+
+  // ---- the drop ----
+  const tilts = [[0, 0], [0, 1.35], [0.75, 0.6], [Math.PI, 0]];
+  const height = () => Math.round(5 * 40 ** ($('.play-drop input').value / 100));
+  function aim(what) {
+    if (state.aim === what) return fall();
+    if (!state.aim || what === 'print' || state.aim === 'print') lay(state.now, false);
+    Object.assign(state, { aim: what, target: undefined });
+    $('.play-drop').hidden = false;
+    tell(matchMedia('(pointer: coarse)').matches ? 'Set the height, then let it fall.' : 'Arrows set the height, T ' + (what === 'print' ? 'tilts it' : 'moves it') + ', Enter lets it fall.');
+    $('[data-do=tilt]').textContent = what === 'print' ? 'Tilt' : 'Other spot';
+    hang();
+    refresh();
+  }
+  // Show what would fall, at its height, with the ruler beside it.
+  function hang(fly = true) {
+    const h = height();
+    $('.play-drop output').textContent = h < 100 ? `${h} cm` : `${(h / 100).toFixed(1)} m`;
+    let from;
+    if (state.aim === 'print') {
+      const t = thing(state.now),
+        [x, y] = spotOf(t),
+        [a, b] = tilts[state.tilt % tilts.length],
+        q = mul(about([0, 0, 1], t.turn), mul(about([0, 1, 0], b), about([1, 0, 0], a)));
+      const half = [0, 1, 2].reduce((s, k) => s + Math.abs(turn(q, [0, 1, 2].map((i) => (i === k ? data.size[k] / 2 : 0)))[2]), 0);
+      place([x, y, t.top + h + half], q);
+      from = [x, y, t.top];
+    } else {
+      const t = LOOSE.find((x) => x.id === state.aim);
+      if (!state.target) {
+        // A curled print has nothing in its middle. So aim at one of its pieces, more often at a heavy one.
+        let n = Math.random() * sim.mass();
+        state.target = heaviest(sim.bodies.find((o) => (n -= o.grams) <= 0) || sim.bodies[0]);
+      }
+      from = state.target;
+      put(t.id, [from[0], from[1], from[2] + data.size[2] / 2 + t.z + h]);
+    }
+    // Stand the ruler beside the fall, where it hides nothing.
+    marks.ruler([from[0] + Math.min(14, data.size[0] / 2 + 3), from[1] + 3, from[2]], from[2] + h);
+    if (fly) look(v3(from[0], from[1], from[2] + h * 0.45), close * 0.75 + h * 1.9);
+    wake();
+  }
+  function fall() {
+    if (!state.aim) return;
+    state.aim = undefined;
+    marks.ruler();
+    $('.play-drop').hidden = true;
+    tell('');
+    for (const o of sim.bodies) o.body.wakeUp();
+    const at = state.target || spotOf(thing(state.now));
+    look(v3(at[0], at[1], 3), close * 1.2);
+    refresh();
+  }
+
+  // ---- the tools ----
   const does = {
-    drop: () => lay('table', 100, mul(about([0, 0, 1], Math.random() * 6), about([0.6, 0.8, 0], 0.5 + Math.random()))),
+    pin: () => {
+      if (sim.hand?.o.cells.length) {
+        const g = sim.hand;
+        // Put it in from where the eye is, so it does not hide inside the print.
+        const at = v3(...sim.spot(g.o, g.local)),
+          way = at.clone().sub(cam.position).normalize(),
+          seen = sim.find(cam.position.toArray(), way.toArray());
+        if (seen?.o === g.o) pinAt(g.o, cam.position.clone().addScaledVector(way, seen.far).toArray(), seen.normal);
+        else pinAt(g.o, at.toArray());
+        if (state.carry) letGo();
+      } else {
+        state.choosing = !state.choosing;
+        tell(state.choosing ? 'Tap the print where the pin should go.' : '');
+      }
+    },
+    unpin: () => {
+      sim.unpin(sim.pins.at(-1));
+      tell(sim.pins.length ? `${sim.pins.length} left.` : 'No pins left.');
+    },
+    drop: () => aim('print'),
+    steel: () => aim('steel'),
+    brick: () => aim('brick'),
+    tilt: () => {
+      if (!state.aim) return;
+      state.tilt++;
+      state.target = undefined;
+      hang(false);
+    },
+    fall,
+    cancel: () => lay(state.now, false),
     flip: () => {
+      leave();
       const at = middle(),
         t = THINGS.find((x) => x.id === state.now);
       place([at.x, at.y, Math.max(at.z, t?.top || 0) + data.size[2] / 2 + 2], mul(about([0, 0, 1], t?.turn || 0), about([1, 0, 0], Math.PI)));
       settle();
     },
-    hold: () => {
-      if (sim.pin) {
-        sim.unpin();
-        chooseEnd = false;
-      } else chooseEnd = !chooseEnd;
-      tell(chooseEnd ? 'Tap the end that should stay. Then pull the other end.' : '');
-    },
-    steel: () => throwOn('steel'),
-    brick: () => throwOn('brick'),
-    mend: () => {
-      state.times--;
-      lay(state.now);
-    },
+    mend: () => lay(state.now, false),
     slow: () => (state.slow = !state.slow),
     pause: () => (state.paused = !state.paused),
     person: () => look(v3(8, 96, 14), small ? 480 : 330, -1.75, 0.24),
     look: () => look(middle()),
   };
-  for (const [name, f] of Object.entries(does))
-    $(`[data-do=${name}]`).onclick = () => {
+  const run = (name) => {
+    does[name]();
+    refresh();
+    wake();
+  };
+  // After a click the keys belong to the desk again. Someone who walks the buttons with Tab stays on them.
+  const onPress = (b, f) =>
+    (b.onclick = (e) => {
       f();
-      refresh();
-      wake();
+      if (e.detail) canvas.focus({ preventScroll: true });
+    });
+  $('[data-do=pin]').insertAdjacentHTML('afterend', `<button type="button" data-do="unpin" title="Take out the last pin (Backspace)" hidden>${icon('pin')}<span>Take out</span></button>`);
+  for (const name of Object.keys(does)) onPress($(`[data-do=${name}]`), () => run(name));
+  $('.play-drop input').oninput = () => hang();
+  $('.play-things').innerHTML = use.map((t) => `<button type="button" data-thing="${t.id}">${t.name}</button>`).join('');
+  box.querySelectorAll('[data-thing]').forEach((b) => onPress(b, () => lay(b.dataset.thing)));
+  const tab = (n) => {
+    box.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === n)));
+    box.querySelectorAll('[data-group]').forEach((x) => x.toggleAttribute('data-off', x.dataset.group !== n));
+  };
+  box.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => tab(b.dataset.tab)));
+  const card = $('.play-help'),
+    help = (open = card.hidden) => {
+      card.hidden = !open;
+      $('[data-do=help]').setAttribute('aria-expanded', String(open));
     };
+  $('[data-do=help]').onclick = () => help();
+  card.onclick = () => help(false);
   function refresh() {
+    mark('[data-thing]', (b) => b.dataset.thing === state.now);
     mark('[data-do=slow]', () => state.slow);
     mark('[data-do=pause]', () => state.paused);
-    mark('[data-do=hold]', () => chooseEnd || !!sim.pin);
+    mark('[data-do=pin]', () => state.choosing);
+    for (const [name, what] of [['drop', 'print'], ['steel', 'steel'], ['brick', 'brick']]) mark(`[data-do=${name}]`, () => state.aim === what);
+    $('[data-do=unpin]').hidden = !sim.pins.length;
+    canvas.classList.toggle('choosing', state.choosing);
     mark('[data-material]', (b) => b.dataset.material === sim.material.id);
     mark('[data-break]', (b) => b.dataset.break === String(sim.breaks ? sim.brittle : 0));
   }
-  box.querySelectorAll('[data-material]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        sim.material = materials.find((m) => m.id === b.dataset.material);
-        state.times--;
-        lay(state.now);
-        refresh();
-      }),
+  box.querySelectorAll('[data-material]').forEach((b) =>
+    onPress(b, () => {
+      sim.material = materials.find((m) => m.id === b.dataset.material);
+      lay(state.now, false);
+    }),
   );
-  box.querySelectorAll('[data-break]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        sim.breaks = b.dataset.break !== '0';
-        sim.brittle = Number(b.dataset.break) || 1;
-        refresh();
-      }),
+  box.querySelectorAll('[data-break]').forEach((b) =>
+    onPress(b, () => {
+      sim.breaks = b.dataset.break !== '0';
+      sim.brittle = Number(b.dataset.break) || 1;
+      refresh();
+    }),
   );
-  refresh();
-  const touch = matchMedia('(pointer: coarse)').matches;
-  const help = touch
-    ? 'Drag the print to lift it. A second finger turns it. Drag the desk to look around.'
-    : 'Drag the print to lift it. Wheel: nearer or farther. A D W S Q E: turn it. Drag the desk to look around.';
-  $('.play-keys').textContent = help;
 
-  // hands
+  // ---- pointer ----
   const ray = new THREE.Raycaster(),
     spot = new THREE.Vector2(),
     plane = new THREE.Plane(),
     hit = v3(),
     keys = new Set();
   let drag, second;
-  const aim = (e) => {
+  const point = (e) => {
     const r = canvas.getBoundingClientRect();
     spot.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
     ray.setFromCamera(spot, cam);
   };
   const facing = () => cam.getWorldDirection(v3());
+  const onScreen = (at) => {
+    const r = canvas.getBoundingClientRect(),
+      v = at.clone().project(cam);
+    return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
+  };
   function down(e) {
+    canvas.focus({ preventScroll: true });
+    help(false);
     if (drag) {
       // A second finger turns what the first one holds.
       second ||= { id: e.pointerId, x: e.clientX, y: e.clientY };
       e.stopImmediatePropagation();
       return;
     }
-    if (e.button) return;
-    aim(e);
+    if (e.button || state.aim) return;
+    // A pin is small, so a finger may miss its head by a little.
+    const old = sim.pins.find((p) => {
+      const [x, y] = onScreen(v3(...sim.spot(p.o, p.local)).add(v3(0, 0, 1)));
+      return Math.hypot(x - e.clientX, y - e.clientY) < (e.pointerType === 'touch' ? 26 : 15);
+    });
+    if (old) {
+      sim.unpin(old);
+      tell('Pin taken out.');
+      refresh();
+      wake();
+      return e.stopImmediatePropagation();
+    }
+    point(e);
     const { origin: o, direction: d } = ray.ray;
     const found = sim.find(o.toArray(), d.toArray());
     if (!found) return;
-    const point = o.clone().addScaledVector(d, found.far);
+    const at = o.clone().addScaledVector(d, found.far);
     e.stopImmediatePropagation();
-    if (found.o && chooseEnd) {
-      sim.hold(found.o, point.toArray());
-      chooseEnd = false;
-      tell('That end stays. Now pull the other one.');
+    if (found.o && state.choosing) {
+      state.choosing = false;
+      pinAt(found.o, at.toArray(), found.normal);
       refresh();
       wake();
       return;
     }
     state.fly = undefined;
+    state.carry = false;
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add('holding');
     if (found.o || loose[found.thing]) {
-      if (found.o) sim.grab(found.o, point.toArray());
-      else sim.grabThing(found.thing, point.toArray());
-      plane.setFromNormalAndCoplanarPoint(facing().negate(), point);
+      if (found.o) sim.grab(found.o, at.toArray());
+      else sim.grabThing(found.thing, at.toArray());
+      plane.setFromNormalAndCoplanarPoint(facing().negate(), at);
       drag = { id: e.pointerId };
     } else {
       const g = things[found.thing];
-      plane.set(v3(0, 0, 1), -point.z);
-      drag = { id: e.pointerId, thing: found.thing, off: point.clone().sub(g.position), goal: g.position.clone() };
+      plane.set(v3(0, 0, 1), -at.z);
+      drag = { id: e.pointerId, thing: found.thing, off: at.clone().sub(g.position), goal: g.position.clone() };
     }
     wake();
   }
@@ -563,11 +673,14 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
       return;
     }
     if (e.pointerId !== drag.id) return;
-    aim(e);
+    point(e);
     if (!ray.ray.intersectPlane(plane, hit)) return;
     if (drag.thing) drag.goal.set(Math.max(dx - hx, Math.min(dx + hx, hit.x - drag.off.x)), Math.max(dy - hy, Math.min(dy + hy, hit.y - drag.off.y)), 0);
-    else if (sim.hand) sim.hand.goal = [hit.x, hit.y, Math.max(hit.z, hit.x ** 2 + hit.y ** 2 < 200 ** 2 ? 0.3 : FLOOR)];
+    else reachFor(hit);
   }
+  const reachFor = (to) => {
+    if (sim.hand) sim.hand.goal = [to.x, to.y, Math.max(to.z, Math.abs(to.x - dx) < hx && Math.abs(to.y - dy) < hy ? 0.3 : FLOOR + 1)];
+  };
   function up(e) {
     if (e?.pointerId !== undefined && e.pointerId === second?.id) return (second = undefined);
     if (!drag || (e?.pointerId !== undefined && e.pointerId !== drag.id)) return;
@@ -586,18 +699,87 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
       e.preventDefault();
       e.stopImmediatePropagation();
       plane.translate(facing().multiplyScalar(-Math.sign(e.deltaY) * 1.4));
-      if (ray.ray.intersectPlane(plane, hit)) sim.hand.goal = hit.toArray();
+      if (ray.ray.intersectPlane(plane, hit)) reachFor(hit);
     },
     { capture: true, passive: false },
   );
-  box.addEventListener('keydown', (e) => keys.add(e.code));
+
+  // ---- keys ----
+  const turns = { KeyA: [0, -1], KeyD: [0, 1], KeyW: [1, -1], KeyS: [1, 1], KeyQ: [2, -1], KeyE: [2, 1] };
+  const held = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyR', 'KeyY', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'ShiftLeft', 'ShiftRight', ...Object.keys(turns)]);
+  box.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !$('.play-choose').hidden) return;
+    const button = e.target.closest('button'),
+      slider = e.target.matches('input');
+    if (button && (e.code === 'Space' || e.code === 'Enter')) return;
+    if (slider && e.code.startsWith('Arrow')) return;
+    if (e.key === '?') return help();
+    if (held.has(e.code)) {
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+      keys.add(e.code);
+      return wake();
+    }
+    if (e.repeat) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (state.aim) run('fall');
+      else pick();
+    } else if (e.code === 'Enter' && state.aim) run('fall');
+    else if (e.code === 'KeyG') pick(state.carry);
+    else if (e.code === 'Backspace' && sim.pins.length) run('unpin');
+    else if (e.key === '[' || e.key === ']') lay(use.at((use.indexOf(thing(state.now)) + (e.key === ']' ? 1 : -1)) % use.length).id);
+    else if (KEYS[e.code]) run(KEYS[e.code]);
+  });
   box.addEventListener('keyup', (e) => keys.delete(e.code));
-  function twist(dt) {
-    if (!sim.hand || !keys.size) return;
-    const f = facing(),
-      side = v3().crossVectors(f, cam.up).normalize();
-    for (const [key, axis, s] of [['KeyA', v3(0, 0, 1), -1], ['KeyD', v3(0, 0, 1), 1], ['KeyW', side, -1], ['KeyS', side, 1], ['KeyQ', f, -1], ['KeyE', f, 1]])
-      if (keys.has(key)) sim.twist(axis.toArray(), s * 2.2 * dt);
+  const blur = () => keys.clear();
+  addEventListener('blur', blur);
+  const axis = (minus, plus) => Number(keys.has(plus)) - Number(keys.has(minus));
+  function drive(dt) {
+    if (!keys.size) return;
+    const fast = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.6 : 1,
+      f = facing(),
+      side = v3().crossVectors(f, cam.up).normalize(),
+      ahead = v3(f.x, f.y, 0).normalize();
+    const x = axis('ArrowLeft', 'ArrowRight'),
+      y = axis('ArrowDown', 'ArrowUp');
+    if (state.aim) {
+      const input = $('.play-drop input'),
+        v = Math.max(0, Math.min(100, Number(input.value) + (y + x) * 45 * fast * dt));
+      // The slider keeps whole steps, so a slow key adds up here.
+      state.fine = (state.fine ?? 0) + v - Number(input.value);
+      if (Math.abs(state.fine) >= 1) {
+        input.value = Number(input.value) + Math.trunc(state.fine);
+        state.fine -= Math.trunc(state.fine);
+        hang();
+      }
+      return;
+    }
+    if (sim.hand) {
+      for (const [key, [n, s]] of Object.entries(turns)) if (keys.has(key)) sim.twist([v3(0, 0, 1), side, f][n].toArray(), s * 2.2 * fast * dt);
+      const g = sim.hand.goal,
+        speed = 22 * fast * dt;
+      if (x || y || keys.has('KeyR') || keys.has('KeyY'))
+        reachFor(v3(...g).addScaledVector(side, x * speed).addScaledVector(ahead, y * speed).add(v3(0, 0, axis('KeyY', 'KeyR') * speed)));
+      if (state.carry) {
+        // The view goes along, so the print never leaves it.
+        const step = v3(...sim.hand.goal).sub(orbit.target);
+        if (step.length() > close * 0.3) {
+          step.multiplyScalar(Math.min(1, dt * 1.6));
+          orbit.target.add(step);
+          cam.position.add(step);
+        }
+      }
+    } else {
+      state.fly = undefined;
+      const from = cam.position.clone().sub(orbit.target);
+      from.applyAxisAngle(cam.up, -x * 1.5 * fast * dt);
+      const flat = Math.acos(from.z / from.length()),
+        rise = Math.max(0.15, Math.min(1.54, flat - y * 1.1 * fast * dt));
+      from.applyAxisAngle(v3().crossVectors(cam.up, from).normalize(), rise - flat);
+      const zoom = axis('Minus', 'Equal') + axis('NumpadSubtract', 'NumpadAdd');
+      from.setLength(Math.max(orbit.minDistance, Math.min(orbit.maxDistance, from.length() * Math.exp(-zoom * 1.3 * fast * dt))));
+      cam.position.copy(orbit.target).add(from);
+    }
   }
   function slide() {
     if (!drag?.thing) return;
@@ -607,7 +789,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     b.setNextKinematicTranslation({ x: p.x + d.x, y: p.y + d.y, z: 0 });
   }
 
-  // the clock
+  // ---- the clock ----
   let raf,
     last = 0,
     rest = 0,
@@ -627,7 +809,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     cam.aspect = w / h;
     // Keep the print in the free middle, above the menu of a phone or beside that of a desktop.
     if (small) cam.setViewOffset(w, h, 0, h * 0.1, w, h);
-    else cam.setViewOffset(w, h, -w * 0.08, 0, w, h);
+    else cam.setViewOffset(w, h, -w * 0.06, h * 0.04, w, h);
     cam.updateProjectionMatrix();
     wake();
   }
@@ -635,11 +817,14 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     g.position.copy(b.translation());
     g.quaternion.copy(b.rotation());
   };
+  const force = $('.play-force'),
+    bar = $('.play-meter b');
   function frame(t) {
     const dt = Math.min((t - last) / 1000, 0.05);
     last = t;
-    if (!state.paused) {
-      twist(dt);
+    drive(dt);
+    // While somebody sets the height of a drop, time stands still.
+    if (!state.paused && !state.aim) {
       rest += dt * (state.slow ? 0.15 : 1);
       // A slow phone gets slow motion, never a growing backlog.
       const end = performance.now() + 20;
@@ -648,6 +833,10 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
         sim.step();
         rest -= DT;
         if (performance.now() > end) rest = 0;
+      }
+      if (state.carry && !sim.hand) {
+        state.carry = false;
+        tell('It slipped out of the hand.');
       }
     }
     for (const o of sim.bodies) pose(o.look, o.body);
@@ -661,18 +850,24 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
       if (f.t > 1.6) state.fly = undefined;
     }
     const turned = orbit.update();
-    const at = middle();
-    sun.target.position.copy(at);
-    sun.position.copy(at).add(v3(-48, -58, 98));
+    room.follow(state.aim ? orbit.target : middle());
+    const pull = marks.update(sim, cam);
+    force.hidden = !pull;
+    if (pull) {
+      const [x, y] = onScreen(pull.at);
+      force.style.transform = `translate(${x}px, ${y}px)`;
+      force.textContent = `${Math.round(pull.newtons)} N · ${(pull.newtons / 9.81).toFixed(1)} kg`;
+    }
     renderer.render(scene, cam);
-    if (t - shown > 250 && sim.load > 0.02 && !sim.broken) {
+    if (t - shown > 120) {
       shown = t;
-      const share = `${Math.round(Math.min(sim.load * sim.brittle, 99) * 100)}% of what it holds`,
-        pull = sim.pulling() && sim.pull();
-      tell(pull ? `You pull with about ${Math.round(pull.newtons / 5) * 5} N, as if ${(pull.newtons / 9.81).toFixed(1)} kg hung on it. Highest load: about ${share}` : `Highest load so far: about ${share}`);
+      const share = Math.min(1, (pull ? pull.share : sim.load * sim.brittle) || 0);
+      bar.style.width = `${share * 100}%`;
+      bar.dataset.level = share > 0.8 ? 'high' : share > 0.45 ? 'middle' : 'low';
+      $('.play-meter').title = `Highest load so far: about ${Math.round(Math.min(99, sim.load * sim.brittle) * 100)}% of what it holds`;
     }
     // Rest the processor of a phone when nothing moves.
-    quiet = turned || state.fly || drag || !(state.paused || sim.asleep()) ? 0 : quiet + 1;
+    quiet = turned || state.fly || drag || keys.size || !(state.paused || state.aim || sim.asleep()) ? 0 : quiet + 1;
     raf = quiet < 30 ? requestAnimationFrame(frame) : undefined;
   }
   orbit.addEventListener('start', () => {
@@ -688,20 +883,30 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
   document.addEventListener('visibilitychange', hidden);
   canvas.addEventListener('webglcontextlost', () => tell('The graphics stopped. Close and press Play again.'));
 
-  // Begin at the person, then come near. The size of things is clear before the play starts.
+  // Begin far away, then come near. The size of things is clear before the play starts.
   cam.position.set(-150, -250, 120);
   orbit.target.set(6, 90, 10);
   size();
-  lay('table');
-  state.times = 0;
-  if (small) tell(help);
+  lay('table', false);
   $('.play-wait').remove();
   $('.play-menu').hidden = false;
-  box.playground = { sim, cam, orbit, lay, does, things, loose, middle, flying: () => !!state.fly, resting: () => raf === undefined };
+  tell(matchMedia('(pointer: coarse)').matches ? 'Drag the print. A second finger turns it. Drag the desk to look around.' : 'Drag the print, or press Space to pick it up. Press ? for all keys.');
+  canvas.focus({ preventScroll: true });
+  const back = () => {
+    if (!card.hidden) help(false);
+    else if (state.aim) run('cancel');
+    else if (state.choosing) run('pin');
+    else if (state.carry) letGo();
+    else return false;
+    refresh();
+    return true;
+  };
+  box.playground = { sim, cam, orbit, state, lay, does, things, loose, middle, back, pinAt, flying: () => !!state.fly, resting: () => raf === undefined };
   return () => {
     cancelAnimationFrame(raf);
     raf = -1; // nothing may start it again
     watch.disconnect();
+    removeEventListener('blur', blur);
     document.removeEventListener('visibilitychange', hidden);
     orbit.dispose();
     scene.traverse((o) => {
@@ -709,7 +914,6 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
       o.material?.dispose();
     });
     room.dispose();
-    scene.environment.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     sim.world.free();

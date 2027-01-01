@@ -194,7 +194,7 @@ def ranges(job):
         # Room between two rings lets them lean a little.
         far = np.hypot(*(b.points - j["at"])[:, :2].T).max()
         lean = round(float(min(4, np.degrees(np.arctan(0.25 * (j["slide"][1] - j["slide"][0]) / far)))), 1)
-        j.update(roll=[-lean, lean], pitch=[-lean, lean], yaw=[-1, 1])
+        j.update(roll=[-lean, lean], pitch=[-lean, lean], yaw=[-1, 1], arm=round(float(far), 1))
     for kind in ("yaw", "pitch", "roll", "slide"):
         if kind in j and j[kind][1] - j[kind][0] < (0.3 if kind == "slide" else 2):
             del j[kind]

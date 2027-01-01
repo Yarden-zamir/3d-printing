@@ -76,15 +76,22 @@ async function desktop() {
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
   await page.mouse.move(at.x + 20, at.y - 170, { steps: 12 });
-  await page.waitForFunction((z) => document.querySelector('.play').playground.middle().z > z + 2, low[2], { timeout: 20000 });
+  await page.waitForFunction((z) => Math.max(...document.querySelector('.play').playground.sim.bodies.map((o) => o.body.worldCom().z)) > z + 2, low[2], { timeout: 20000 });
   await page.mouse.up();
   await settled(page);
   // Break and mend.
-  await page.locator('[data-do=hold]').click();
-  assert.match(await page.locator('.play-state').innerText(), /Tap the end/);
-  await look(page, ({ sim }) => {
+  // A pin goes in where somebody taps, shows itself, and comes out again.
+  await page.locator('[data-do=pin]').click();
+  assert.match(await page.locator('.play-state').innerText(), /Tap the print/);
+  const spot = await where(page);
+  await page.mouse.click(spot.x, spot.y);
+  assert.equal(await look(page, ({ sim }) => sim.pins.length), 1);
+  assert(await page.locator('[data-do=unpin]').isVisible());
+  await page.locator('[data-do=unpin]').click();
+  assert.equal(await look(page, ({ sim }) => sim.pins.length), 0);
+  await look(page, ({ sim, pinAt }) => {
     sim.brittle = 50;
-    sim.hold(sim.bodies[0], sim.spot(sim.bodies[0], [0, 0, 0]));
+    pinAt(sim.bodies[0], sim.spot(sim.bodies[0], [0, 0, 0]));
     const o = sim.bodies.at(-1),
       p = sim.spot(o, [0, 0, 0]);
     sim.grab(o, p).goal = [p[0], p[1] + 15, p[2]];
@@ -122,6 +129,9 @@ async function phone() {
   assert.equal(await page.locator('[data-group="1"]').isVisible(), false);
   await page.locator('[data-tab="1"]').tap();
   assert(await page.locator('[data-do=drop]').isVisible());
+  await page.locator('[data-do=drop]').tap();
+  for (const b of await page.locator('.play-drop button').all()) assert((await b.boundingBox()).height >= 43.5);
+  await page.locator('[data-do=cancel]').tap();
   await page.locator('[data-tab="0"]').tap();
   await page.locator('[data-thing=ball]').tap();
   assert.equal(await page.locator('[data-thing=ball]').getAttribute('aria-pressed'), 'true');
@@ -134,7 +144,7 @@ async function phone() {
     send = (type, ...points) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
   await send('touchStart', [at.x, at.y]);
   await send('touchMove', [at.x, at.y - 230]);
-  await page.waitForFunction((z) => document.querySelector('.play').playground.middle().z > z + 1, before[2], { timeout: 20000 });
+  await page.waitForFunction((z) => Math.max(...document.querySelector('.play').playground.sim.bodies.map((o) => o.body.worldCom().z)) > z + 1, before[2], { timeout: 20000 });
   await send('touchStart', [at.x, at.y - 230], [at.x + 60, at.y]);
   await send('touchMove', [at.x, at.y - 230], [at.x + 110, at.y]);
   await page.waitForFunction(() => document.querySelector('.play').playground.sim.hand?.rot, null, { timeout: 10000 });
@@ -164,6 +174,54 @@ async function calm() {
 }
 
 // A private copy of the site: every file needs the login cookie. A request without it gets nothing.
+async function keyboard() {
+  const { context, page, errors } = await open('makerworld-2825204');
+  await begin(page);
+  await settled(page);
+  await page.waitForFunction(() => !document.querySelector('.play').playground.flying(), null, { timeout: 30000 });
+  const state = () => look(page, ({ sim, state, middle }) => ({ hand: !!sim.hand, goal: sim.hand?.goal, pins: sim.pins.length, aim: state.aim, z: middle().z }));
+  await page.keyboard.press('Space');
+  const first = await state();
+  assert(first.hand, 'Space picks it up');
+  await page.keyboard.down('KeyR');
+  await page.waitForFunction((z) => document.querySelector('.play').playground.sim.hand?.goal[2] > z + 3, first.goal[2], { timeout: 20000 });
+  await page.keyboard.up('KeyR');
+  await page.keyboard.down('ArrowRight');
+  await page.waitForFunction(([x, y]) => Math.hypot(...document.querySelector('.play').playground.sim.hand.goal.slice(0, 2).map((v, k) => v - [x, y][k])) > 3, first.goal, { timeout: 20000 });
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.press('KeyP');
+  const pinned = await state();
+  assert.deepEqual([pinned.hand, pinned.pins], [false, 1], 'P pins it in the air and lets go');
+  await page.waitForTimeout(800);
+  assert((await state()).z > 3, 'it hangs on its pin');
+  await page.keyboard.press('Backspace');
+  assert.equal((await state()).pins, 0);
+  // A drop: time stands still until Enter.
+  await page.keyboard.press('KeyX');
+  const high = await state();
+  assert.equal(high.aim, 'print');
+  assert(high.z > 40, 'it hangs at its height');
+  assert.match(await page.locator('.play-drop output').innerText(), /cm|m/);
+  await page.keyboard.down('ArrowUp');
+  await page.waitForFunction((z) => document.querySelector('.play').playground.middle().z > z + 10, high.z, { timeout: 20000 });
+  await page.keyboard.up('ArrowUp');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.play').playground.middle().z < 20, null, { timeout: 30000 });
+  // Escape steps back once before it leaves.
+  await page.keyboard.press('Shift+Slash');
+  assert(await page.locator('.play-help').isVisible());
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.play-help').isVisible(), false);
+  await page.keyboard.press('KeyN');
+  assert.equal((await state()).aim, 'brick');
+  await page.keyboard.press('Escape');
+  assert.equal((await state()).aim, undefined);
+  await page.keyboard.press('Escape');
+  await page.locator('.play').waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+  await context.close();
+}
+
 async function gated() {
   const context = await browser.newContext({ viewport: { width: 1100, height: 760 } });
   await context.addCookies([{ name: 'gate', value: 'open', url: base('archive') }]);
@@ -252,6 +310,7 @@ try {
   // Each desk draws in software here. More than three at once starve each other.
   await Promise.all([desktop(), phone(), missing()]);
   await Promise.all([calm(), gated(), doors()]);
+  await keyboard();
   console.log('Playground passed: loading, colors, mouse, touch, breaking, ways in and out, a copy behind a login, calm version and a missing engine.');
 } finally {
   await browser.close();
