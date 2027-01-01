@@ -18,7 +18,7 @@ A record of the archive names its print of the store in `job`. The two are then 
 
 Public by itself: what was printed and when, outcome, time, grams per filament, waste, plate, slicer settings, plans, predictions with their false alarms, fit, checks, the failure test and the print running now.
 
-Public after Yarden presses **Publish**: the words of a print, each picture. A timelapse and a 3D view come with a release and need no choice; the timelapse is a cropped copy that somebody looked at first. Any other film is chosen there and still needs a checked copy and a release.
+Designs, studies, their pages and everything in a release are public by default, see `AGENTS.md`. Public after Yarden presses **Publish** on the Desk: the words that Yarden wrote about a print, and a picture that is only in the store. A timelapse and a 3D view come with a release and need no choice; the timelapse is a cropped copy that somebody looked at first. Any other film is chosen there and still needs a checked copy and a release.
 
 Never: serial numbers, codes, addresses, file paths, account data, prices, full recordings from the USB drive, original model files, visitor requests and contacts, toolpaths of other makers’ designs. The simplified 3D view of a printed design is public, with its designer and license beside it.
 

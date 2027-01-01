@@ -34,7 +34,7 @@ Look first if it has a thread: `t3_thread_list` with `titleContains`. One model,
 ## Sign-off, print, archive
 
 1. **Sign-off** is Yarden's yes to the pictures and film of the exact version. It is not a go to print.
-2. The thread hands over its folder, parts, plate file and assembly steps. Merge `design/<name>`.
+2. The thread hands over its folder, parts, plate file, assembly steps and its page for the site. Merge `design/<name>`. The page goes out with the next release, without a question: public is the default, see `AGENTS.md`. Put several changes in one release, because Yarden approves each one.
 3. **Print** only after a separate go: follow `print`. One print at a time; you alone use Carl.
 4. Afterwards ask how it came out. Put it in the store, send feedback to the model's thread, and give the record to the site thread.
 
