@@ -5,6 +5,8 @@ description: Add a model, a completed print or a failed attempt to Print Lab, in
 
 # Record a print
 
+Finish cherry-picks and rebases before starting checks. Keep the checkout unchanged until all builds and tests exit: even a brief checkout of an older revision can remove media while the build copies it. If interrupted, rerun the full checks on the final tree.
+
 Use the workshop guide in `docs/archive.md`. Give different geometries separate IDs. A new slice of the same mesh stays on the same model. Use a single print record per physical attempt, with an outcome for each model. A completed print stays green after any later failure.
 
 The sync already shows the facts of every stored print, see `docs/one-site.md`. This skill adds the story, credits, reviewed media and 3D. Set `job` in the record to the ID of the print in the store. Only this joins the two, and only then a hide covers the record.

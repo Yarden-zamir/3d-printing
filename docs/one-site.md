@@ -262,7 +262,7 @@ Only `node tools/release.mjs` makes a release, and only on the workshop PC. It s
 8. Run the [checks on the live site](#checks-on-the-live-site).
 9. Set up the [login and the automatic start](#login-and-automatic-start).
 
-Every later release: tests, `node tools/release.mjs`, deploy comments, deploy archive, `node tools/live.mjs`, `pwsh lab/web/autostart.ps1 -Restart`.
+Every later release: tests, `node tools/release.mjs`, deploy comments, deploy archive, `node tools/live.mjs`, `pwsh lab/web/autostart.ps1 -Restart`. If the running watch needs new records or sync rules for the release, also restart it after the tests and before `node tools/release.mjs`. Check the new passes in `LAB_HOME/sync.log` for withheld fields; earlier entries remain in the log.
 
 ### Checks on the live site
 
