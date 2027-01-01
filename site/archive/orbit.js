@@ -19,7 +19,7 @@ async function fetchShape(hash, retry = false) {
   const bytes = local
     ? Uint8Array.from(atob(local.textContent), (c) => c.charCodeAt(0))
     : await bytesOf(
-        cached || (await fetch(path, { credentials: 'omit', signal: AbortSignal.timeout(15000) })),
+        cached || (await fetch(path, { signal: AbortSignal.timeout(15000) })),
       );
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   if (Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, '0')).join('') !== hash) {

@@ -117,7 +117,8 @@ function cut(list, axis, place) {
 const button = (name, text, label) => `<button type="button" data-do="${name}"${label ? ` aria-label="${label}"` : ''}>${text}</button>`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-// options: { model, source, palettes, material, shapes } — shapes are promises of the public parts.
+// options: { model, source, palettes, material, shapes, address, choices, choose, again, closed }
+// shapes are promises of the public parts. `choose(id)` opens another model in place of this one.
 export async function play(options) {
   const { model, source } = options;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -126,7 +127,8 @@ export async function play(options) {
   box.className = 'play';
   box.setAttribute('aria-label', 'Play with ' + model.name);
   box.innerHTML = `<canvas aria-label="A simulated desk with the print. The buttons below do everything that a pointer can do."></canvas>
-    <header><div><h2>${esc(model.name)}</h2><p>${source.standalone ? '' : 'From a design by '}${source.url ? `<a href="${esc(source.url)}" target="_blank" rel="noreferrer">${esc(source.by)}</a>` : esc(source.by)} · ${esc(source.license)}</p></div>${button('close', 'Close', 'Close the playground')}</header>
+    <header><div><h2>${esc(model.name)}</h2><p>${source.standalone ? '' : 'From a design by '}${source.url ? `<a href="${esc(source.url)}" target="_blank" rel="noreferrer">${esc(source.by)}</a>` : esc(source.by)} · ${esc(source.license)}</p></div>${options.choices?.length > 1 ? button('choose', 'Other model') : ''}${button('close', 'Close', 'Close the playground')}</header>
+    <section class="play-choose" aria-label="Choose a model" hidden></section>
     <p class="play-wait" role="status">Getting the desk ready…</p>
     <section class="play-menu" hidden>
       <nav role="tablist">${['Put it on', 'Do', 'Material'].map((t, i) => `<button type="button" role="tab" data-tab="${i}" aria-selected="${!i}">${t}</button>`).join('')}</nav>
@@ -146,28 +148,58 @@ export async function play(options) {
   box.showModal();
   let closed = false,
     stop = () => {};
-  const close = (fromHistory) => {
-    if (closed) return;
+  const end = () => {
     closed = true;
     removeEventListener('popstate', gone);
-    if (!fromHistory && history.state?.play) history.back();
     stop();
     box.close();
     box.remove();
+  };
+  const close = (fromHistory) => {
+    if (closed) return;
+    end();
     options.closed?.();
+    if (!fromHistory && history.state?.play) history.back();
   };
   const gone = () => close(true);
   // The Back button of a phone leaves the playground, not the page.
-  history.pushState({ play: true }, '', location.href);
+  history[options.again ? 'replaceState' : 'pushState']({ play: true }, '', options.address || location.href);
   addEventListener('popstate', gone);
   box.addEventListener('cancel', (e) => {
     e.preventDefault();
-    close();
+    if (!$('.play-choose').hidden) $('[data-do=choose]').click();
+    else close();
   });
   $('[data-do=close]').onclick = () => close();
+  const shelf = $('.play-choose');
+  const shelve = (open) => {
+    shelf.hidden = !open;
+    $('[data-do=choose]').setAttribute('aria-expanded', String(open));
+    $('[data-do=choose]').textContent = open ? 'Keep this one' : 'Other model';
+  };
+  if ($('[data-do=choose]')) {
+    shelve(false);
+    $('[data-do=choose]').onclick = () => {
+      // The pictures load with the first look at the shelf.
+      if (!shelf.firstChild)
+        shelf.innerHTML = options.choices
+          .map((c) => `<button type="button" data-model="${esc(c.id)}" aria-pressed="${c.id === model.id}"><img src="/${esc(c.image)}" alt="" loading="lazy" decoding="async"><b>${esc(c.name)}</b><small>${esc(c.by)}</small></button>`)
+          .join('');
+      shelve(shelf.hidden);
+      if (!shelf.hidden) shelf.querySelector('[aria-pressed=true], button').focus();
+    };
+    shelf.onclick = (e) => {
+      const id = e.target.closest('[data-model]')?.dataset.model;
+      if (!id) return;
+      if (id === model.id) return shelve(false);
+      end();
+      options.choose(id);
+    };
+  }
   try {
     const [data, files] = await Promise.all([
-      fetch('/play/' + model.id + '.json', { credentials: 'omit' }).then((r) => {
+      fetch('/play/' + model.id + '.json') // with the login: a private copy of the site needs it
+        .then((r) => {
         if (!r.ok) throw Error('No play data');
         return r.json();
       }),
@@ -179,7 +211,7 @@ export async function play(options) {
     stop = stage({ box, $, canvas, data, files, options, calm, small });
   } catch (error) {
     console.error(error);
-    if (!closed) $('.play-wait').textContent = 'The playground could not start here. The 3D view of the page still works.';
+    if (!closed) $('.play-wait').textContent = `The playground could not start. Close it and try again. (${String(error?.message || error).slice(0, 120)})`;
   }
 }
 

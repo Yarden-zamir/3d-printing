@@ -1,8 +1,10 @@
 # The playground
 
-**Play with it** on a model page puts the print on a desk, in the filaments that the visitor chose. Drag it, lay it on 17 things, let it float, drop a brick on it, pull it apart with two hands. A person of 175 cm stands behind the desk for scale. Every model has it. It is a simulation with rough numbers, and the page says so.
+**Play** in the menu opens the desk with the Flexi Dragon, and **Other model** there changes the print. The home page, the mark on each card and **Play with it** on a model page lead there too. The print lies on the desk in the filaments that the visitor chose. Drag it, lay it on 17 things, let it float, drop a brick on it, pull it apart with two hands. A person of 175 cm stands behind the desk for scale. Nobody needs a login to play. Every model has it. It is a simulation with rough numbers, and the page says so.
 
-Nothing of it loads before somebody presses the button. Then come `play.js`, `play.css`, the engine `rapier.wasm` and one small file for the model, about 1 MB together. The shape itself is the public one that the page already has. The offline copy has no playground.
+`#play` and `#play/<id>/<filament>` are its addresses. While the desk is open, the page shows them as `/?play=<id>#play/<id>`: a login in front of a private copy drops the part after `#`, and the query brings the visitor back. `playful` in `app.js` lists the first models, and the first of them opens from the menu.
+
+Nothing of it loads before somebody goes there. Then come `play.js`, `play.css`, the engine `rapier.wasm` and one small file for the model, about 1 MB together. The shape itself is the public one that the page already has. The offline copy has no playground.
 
 ## Make the data of a model
 
@@ -53,4 +55,4 @@ These are our own guesses, without a test behind them: a short hit may reach 2.5
 
 ## Tests
 
-`npm test` checks that all data fits its shape, and lays, shakes and drops every model with joints. It fails when a joint opens by 0.6 mm, passes a limit by 8°, never comes to rest or falls through the floor. It also checks the force at which a bar and a joint break. `npm run test:play` uses the page in a browser: what loads and when, colors, mouse, touch, breaking, Back, Escape, reduced motion and a missing engine.
+`npm test` checks that all data fits its shape, and lays, shakes and drops every model with joints. It fails when a joint opens by 0.6 mm, passes a limit by 8°, never comes to rest or falls through the floor. It also checks the force at which a bar and a joint break. `npm run test:play` uses the page in a browser: what loads and when, colors, mouse, touch, breaking, every way in and out, reduced motion, a missing engine, and a private copy that refuses each file without the login.

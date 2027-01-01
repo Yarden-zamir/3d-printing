@@ -1,6 +1,6 @@
 # One site
 
-prints.yarden-zamir.com shows every print to everybody. Yarden signs in on the same pages and gets notes, faults, stock and decisions, also on the phone. It works with the PC off. The local app `lab/web` stays the heavy workbench.
+prints.yarden-zamir.com shows every print to everybody. Yarden signs in at the foot of any page and gets notes, faults, stock and decisions, also on the phone. It works with the PC off. The local app `lab/web` stays the heavy workbench.
 
 | Part | Where | Who reads | Who writes |
 | --- | --- | --- | --- |

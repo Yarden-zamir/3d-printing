@@ -119,7 +119,7 @@ function coverPhoto(m) {
 function tile(m) {
   if (m.printId) return linkedCard(m);
   const source = sources[m.source];
-  const surface = `<div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}" data-spin="${m.id}" title="Drag, swipe or scroll sideways to turn">${interactiveArt(m)}${coverPhoto(m)}<span class="corner">${icon('link')}</span></div>`;
+  const surface = `<div class="art ${m.mm[0] > m.mm[1] ? 'landscape' : ''}" data-spin="${m.id}" title="Drag, swipe or scroll sideways to turn">${interactiveArt(m)}${coverPhoto(m)}${canPlay() ? `<span class="play-mark" title="Play with it">${icon('film', 13)}</span>` : ''}<span class="corner">${icon('link')}</span></div>`;
   if (source.standalone)
     return `<article class="model published-card">
     <a class="record-link" href="#model/${m.id}">${surface}
@@ -190,7 +190,7 @@ function overview() {
   active = 'home';
   const selection = cards.slice(0, 10);
   main.innerHTML =
-    nowBox() + hero() +
+    nowBox() + hero() + playTeaser() +
     `<section class="block home-prints"><div class="heading"><h2>Latest prints</h2><a href="#prints" class="text-link">All ${prints.length} prints ${icon('arrow')}</a></div>
     <div class="logs">${prints.slice(0, 4).map(logCard).join('')}</div></section>
     <section class="block home-catalog">
@@ -539,6 +539,93 @@ function plasticOf(m, item) {
   const made = prints.find((p) => p.outcomes[m.id] === 'printed');
   return made?.material || (m.series === 'Published designs' ? 'PLA' : 'TPU for AMS');
 }
+// Good first ones: they bend, so there is something to do at once. A hidden one is simply not there.
+const playful = ['makerworld-2207601', 'makerworld-1090887', 'poppy-axolotl', 'makerworld-2825204', 'makerworld-545133'];
+function playable() {
+  const first = playful.map((id) => byId.get(id)).filter(Boolean);
+  const own = cards.map((m) => byId.get(m.id)).filter((m) => m && !first.includes(m));
+  return [...first, ...own];
+}
+const makerOf = (m) => (sources[m.source].standalone ? 'By ' + sources[m.source].by : m.device);
+function playTeaser() {
+  const m = playable()[0];
+  if (!canPlay() || !playful.includes(m?.id)) return '';
+  return `<section class="play-teaser" aria-label="Playground">
+    <a href="#play" tabindex="-1" aria-hidden="true"><img src="/play.webp" alt="" width="1200" height="560" loading="lazy" decoding="async"></a>
+    <div><h2>Play with the prints</h2><p>Lay the dragon over an arm, float it, or drop a brick on it. Every model falls and can break on a simulated desk, and the toys bend.</p>
+    <div class="actions"><a class="btn" href="#play">${icon('film', 16)}Open the playground</a></div></div>
+  </section>`;
+}
+// The address of the desk. The part after # stays in the browser, so a login in front of the site loses it. The query comes back.
+const playAddress = (path) => `/?play=${encodeURIComponent(path)}#play/${path}`;
+// The page behind the open desk. Coming back to its address needs no new page.
+let behind;
+function playPage(id, ref) {
+  title('Play');
+  active = 'play';
+  const all = playable();
+  const chosen = id ? byId.get(id) : all[0];
+  const choice = ref && materials.choices.get(ref.split('+')[0]) ? ref : '';
+  if (!canPlay()) {
+    main.innerHTML = '<div class="empty"><h1>Play</h1><p>The playground needs the live site and a browser with WebGL 2.</p><a href="#models">See the models</a></div>';
+    return;
+  }
+  main.innerHTML = `<section class="block page"><div class="heading"><h1>Play</h1></div>
+    <p class="lead">Pick a model and it lands on the desk. Lay it on things, pull it, drop it. It is a simulation.</p>
+    ${id && !chosen ? '<p class="play-missing">This model is not here anymore. Pick another one.</p>' : ''}
+    <div class="play-picks">${all.map((m) => `<a href="#play/${m.id}"><span>${art(m)}</span><b>${esc(m.name)}</b><small>${esc(makerOf(m))}</small></a>`).join('')}</div></section>`;
+  history.replaceState(null, '', '/#play');
+  if (chosen) openPlay(chosen, { item: choice ? selectionFor(materials, chosen, choice) : undefined }).catch(() => {
+    $('.play-picks')?.insertAdjacentHTML('beforebegin', '<p class="play-missing" role="alert">The playground could not load. Check your connection and pick a model again.</p>');
+  });
+}
+const paletteOf = (m, item) => {
+  const choices = item?.items || [item];
+  return (m.areas || [{ paints: [m.tone] }]).map(({ paints }, i) =>
+    (choices[i]?.paints.length ? choices[i].paints : paints).map((hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16))));
+};
+async function openPlay(m, { item, again, closed } = {}) {
+  const ticket = revision;
+  if (!$('link[href="/play.css"]')) {
+    const sheet = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/play.css' });
+    const styled = new Promise((done, failed) => Object.assign(sheet, { onload: done, onerror: failed }));
+    document.head.append(sheet);
+    await styled.catch((error) => {
+      sheet.remove();
+      throw error;
+    });
+  }
+  const { play } = await import('./play.js');
+  if (ticket !== revision) return;
+  if (!again) behind = location.hash;
+  const path = m.id + (item?.id && !['auto', 'custom'].includes(item.id) ? '/' + item.id : '');
+  await play({
+    model: m,
+    source: sources[m.source],
+    palettes: paletteOf(m, item),
+    material: plasticOf(m, item),
+    shapes: m.parts.map(shapeBytes),
+    address: playAddress(path),
+    again,
+    choices: playable().map((x) => ({ id: x.id, name: x.name, by: makerOf(x), image: x.image })),
+    choose: (id) => openPlay(byId.get(id), { again: true, closed }),
+    closed,
+  });
+}
+// Who is signed in, at the foot of every page. Only the visitor's own browser shows it. Playing never asks for it.
+async function account() {
+  const box = $('#account');
+  if (offline || !box) return;
+  const me = await fetch('/_kitshn/me').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const kit = (name) => session().then((k) => k[name]()).catch(() => (box.querySelector('button').textContent = 'Not available now. Try again'));
+  if (!me?.signedIn) {
+    box.innerHTML = '<button type="button" class="link">Sign in</button>';
+    $('button', box).onclick = () => kit('login');
+    return;
+  }
+  box.innerHTML = `<span>${me.name ? 'Signed in as ' + esc(me.name) : 'Signed in'}</span>${me.canControl ? '<a href="#desk">Desk</a>' : ''}<button type="button" class="link">Sign out</button>`;
+  $('button', box).onclick = () => kit('logout');
+}
 async function startPlay(button, m, item) {
   button.disabled = true;
   activeViewer.pause();
@@ -546,21 +633,7 @@ async function startPlay(button, m, item) {
   const before = label.data;
   label.data = 'Loading…';
   try {
-    if (!$('link[href="/play.css"]')) {
-      const sheet = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/play.css' });
-      const styled = new Promise((done, failed) => Object.assign(sheet, { onload: done, onerror: failed }));
-      document.head.append(sheet);
-      await styled;
-    }
-    const { play } = await import('./play.js');
-    await play({
-      model: m,
-      source: sources[m.source],
-      palettes: activeViewer.palettes(),
-      material: plasticOf(m, item),
-      shapes: m.parts.map(shapeBytes),
-      closed: () => button.focus({ preventScroll: true }),
-    });
+    await openPlay(m, { item, closed: () => button.focus({ preventScroll: true }) });
   } catch {
     label.data = 'Play could not load. Try again';
     return;
@@ -1034,6 +1107,9 @@ function router() {
     case 'filaments':
       filamentPage(id);
       break;
+    case 'play':
+      playPage(id, media);
+      break;
     case 'model':
       modelPage(byId.get(id), media);
       break;
@@ -1176,11 +1252,30 @@ try {
   }
   const early = await Promise.race([facts, new Promise((r) => setTimeout(r, 350, null))]);
   if (early) await useFacts(early);
-  const key = new URLSearchParams(location.search).get('discuss');
+  const query = new URLSearchParams(location.search);
+  const key = query.get('discuss');
+  if (query.has('play')) history.replaceState(null, '', '/#play' + (query.get('play') && '/' + query.get('play')));
   if (topics.includes(key)) resume(key);
   router();
   if (topics.includes(key)) openTopic(key);
-  window.addEventListener('hashchange', router);
+  window.addEventListener('hashchange', () => {
+    const stay = behind === location.hash;
+    behind = undefined;
+    if (!stay) router();
+  });
+  // Forward to a desk that was closed. Its address differs before the #, and then there is no hashchange.
+  window.addEventListener('popstate', () => {
+    if (history.state?.play && !$('dialog.play')) router();
+  });
+  // The mark on a card goes straight to the desk, in the color that the card shows.
+  // The card would take the press for the start of a turn.
+  main.addEventListener('pointerdown', (e) => e.target.closest('.play-mark') && e.stopPropagation(), true);
+  main.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || !e.target.closest('.play-mark')) return;
+    e.preventDefault();
+    location.hash = e.target.closest('a').hash.replace('#model/', '#play/');
+  });
+  account();
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) {
       if (recheckAccess) recheckAccess();

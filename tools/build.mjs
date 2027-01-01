@@ -163,6 +163,7 @@ const extra = [
   'picker.js',
   'picker.css',
   'share.jpg',
+  'play.webp',
   'orbit.js',
   'controls.css',
   'choices.js',

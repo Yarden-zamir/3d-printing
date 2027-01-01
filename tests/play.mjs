@@ -53,6 +53,7 @@ const settled = (page) => page.waitForFunction(() => document.querySelector('.pl
 
 async function desktop() {
   const { context, page, errors, loaded } = await open('poppy-axolotl/10601+53200');
+  const address = page.url();
   await page.locator('#play').hover();
   assert.deepEqual(loaded, [], 'nothing of the playground before Play');
   await begin(page);
@@ -95,15 +96,14 @@ async function desktop() {
   await page.locator('[data-do=mend]').click();
   assert.deepEqual(await look(page, ({ sim }) => [sim.broken, sim.bodies.length, sim.joints.length]), [0, 8, 7]);
   // Three ways out. The page behind stays as it was.
-  const address = page.url();
   await page.keyboard.press('Escape');
   await page.locator('.play').waitFor({ state: 'detached' });
-  assert.equal(page.url(), address);
+  await page.waitForURL(address);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'play');
   await begin(page);
   await page.goBack();
   await page.locator('.play').waitFor({ state: 'detached' });
-  assert.equal(page.url(), address);
+  await page.waitForURL(address);
   await begin(page);
   await page.locator('[data-do=close]').click();
   await page.locator('.play').waitFor({ state: 'detached' });
@@ -125,6 +125,7 @@ async function phone() {
   await page.locator('[data-tab="0"]').tap();
   await page.locator('[data-thing=ball]').tap();
   assert.equal(await page.locator('[data-thing=ball]').getAttribute('aria-pressed'), 'true');
+  await page.locator('[data-thing=table]').tap();
   await settled(page);
   // One finger lifts, a second one turns.
   const at = await where(page),
@@ -132,10 +133,10 @@ async function phone() {
     touch = await context.newCDPSession(page),
     send = (type, ...points) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
   await send('touchStart', [at.x, at.y]);
-  await send('touchMove', [at.x, at.y - 90]);
+  await send('touchMove', [at.x, at.y - 230]);
   await page.waitForFunction((z) => document.querySelector('.play').playground.middle().z > z + 1, before[2], { timeout: 20000 });
-  await send('touchStart', [at.x, at.y - 90], [at.x + 60, at.y]);
-  await send('touchMove', [at.x, at.y - 90], [at.x + 110, at.y]);
+  await send('touchStart', [at.x, at.y - 230], [at.x + 60, at.y]);
+  await send('touchMove', [at.x, at.y - 230], [at.x + 110, at.y]);
   await page.waitForFunction(() => document.querySelector('.play').playground.sim.hand?.rot, null, { timeout: 10000 });
   await send('touchEnd');
   assert.equal(await look(page, ({ sim }) => !!sim.hand), false);
@@ -162,11 +163,85 @@ async function calm() {
   await context.close();
 }
 
+// A private copy of the site: every file needs the login cookie. A request without it gets nothing.
+async function gated() {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 760 } });
+  await context.addCookies([{ name: 'gate', value: 'open', url: base('archive') }]);
+  const page = await context.newPage(),
+    refused = [];
+  await page.route('**/*', async (route) => {
+    const sent = (await route.request().allHeaders()).cookie || '';
+    if (sent.includes('gate=open') || /\.woff2$/.test(route.request().url())) return route.continue();
+    refused.push(new URL(route.request().url()).pathname);
+    return route.abort();
+  });
+  await page.goto(base('archive') + '/?play=solstice');
+  await page.waitForFunction(() => document.querySelector('.play')?.playground, null, { timeout: 30000 }).catch(() => {});
+  assert.deepEqual(refused, [], 'asked without the login');
+  assert(await look(page, ({ sim }) => sim.bodies.length));
+  await context.close();
+}
+
+// The doors: menu, home page, card, a link of its own, and another model without leaving the desk.
+async function doors() {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 760 } }),
+    page = await context.newPage(),
+    loaded = [];
+  page.on('request', (r) => own.test(r.url()) && loaded.push(r.url()));
+  const at = () => page.evaluate(() => location.hash),
+    ready = () => page.waitForFunction(() => document.querySelector('.play')?.playground, null, { timeout: 30000 }),
+    gone = () => page.locator('.play').waitFor({ state: 'detached' }),
+    heading = (text) => page.getByRole('heading', { level: 1, name: text }).waitFor();
+  await page.goto(base('archive'));
+  await page.locator('.play-teaser').scrollIntoViewIfNeeded();
+  assert.deepEqual(loaded, [], 'the home page loads nothing of the playground');
+  assert.match(await page.locator('#account').innerText(), /Sign/);
+  await page.locator('nav a[href="#play"]').click();
+  await ready();
+  assert.equal(await at(), '#play/makerworld-2207601');
+  await page.locator('[data-do=choose]').click();
+  const picture = page.locator('[data-model=poppy-axolotl]');
+  assert((await picture.boundingBox()).height > 150, 'the whole picture shows');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.play').count(), 1, 'Escape closes the shelf first');
+  await page.locator('[data-do=choose]').click();
+  await picture.click();
+  await page.waitForFunction(() => document.querySelector('.play')?.playground?.sim.bodies.length === 8, null, { timeout: 30000 });
+  assert.equal(await at(), '#play/poppy-axolotl');
+  await page.goBack();
+  await gone();
+  assert.equal(await at(), '#play');
+  await heading('Play');
+  await page.goBack();
+  await page.locator('.hero').waitFor();
+  await page.goForward();
+  await ready();
+  await page.locator('[data-do=close]').click();
+  await gone();
+  await page.locator('nav a[href="#models"]').click();
+  await page.locator('#results .play-mark').first().click();
+  await ready();
+  await page.locator('[data-do=close]').click();
+  await gone();
+  // From a model page back to the same page, not to a new one.
+  await page.goto(base('archive') + '/#model/solstice');
+  await page.locator('#play').waitFor();
+  await page.evaluate(() => (document.querySelector('#play').dataset.same = 'yes'));
+  await begin(page);
+  assert.equal(await at(), '#play/solstice');
+  await page.goBack();
+  await gone();
+  assert.equal(await page.locator('#play').getAttribute('data-same'), 'yes');
+  await page.goto(base('archive') + '/#play/not-a-model');
+  await page.getByText('not here anymore').waitFor();
+  await context.close();
+}
+
 async function missing() {
   const { context, page } = await open('solstice');
   await page.route('**/rapier.wasm', (r) => r.abort());
   await page.locator('#play').click();
-  await page.getByText('could not start here').waitFor();
+  await page.getByText('could not start').waitFor();
   await page.locator('[data-do=close]').click();
   await page.locator('.play').waitFor({ state: 'detached' });
   assert(await page.locator('#zoom').isVisible());
@@ -174,8 +249,10 @@ async function missing() {
 }
 
 try {
-  await Promise.all([desktop(), phone(), calm(), missing()]);
-  console.log('Playground passed: loading, colors, mouse, touch, breaking, ways out, calm version and a missing engine.');
+  // Each desk draws in software here. More than three at once starve each other.
+  await Promise.all([desktop(), phone(), missing()]);
+  await Promise.all([calm(), gated(), doors()]);
+  console.log('Playground passed: loading, colors, mouse, touch, breaking, ways in and out, a copy behind a login, calm version and a missing engine.');
 } finally {
   await browser.close();
   await stop();
