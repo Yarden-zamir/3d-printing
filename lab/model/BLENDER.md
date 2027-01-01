@@ -1,11 +1,4 @@
----
-name: model-for-print
-description: Design or revise printable models in Blender with bpy, then check the exported geometry, fit, load path and sliced detail. Use for original physical parts and printable reliefs.
----
-
 # Model a part for printing in Blender
-
-If looks matter, first follow “Draft, check, show” in the `print` skill: outlines and pictures from all sides, then Yarden’s choice, then this detail work.
 
 Use one Blender unit per millimeter. Set named dimensions from the brief. Decide how it sits on the bed and where force passes through it. Keep those sections thick and the silhouette simple.
 

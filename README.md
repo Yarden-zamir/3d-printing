@@ -4,8 +4,8 @@
 
 [Current status](docs/status.md) separates user confirmation from live checks and local tests. [Browse filaments](https://prints.yarden-zamir.com/#filaments) or [request a print](https://prints.yarden-zamir.com/#requests).
 
-- [Make a model](.agents/skills/model-for-print/SKILL.md) with the short Blender workflow. The [paired comparison](experiments/modeling/README.md) includes the original sources, measurements and the reasons for choosing it.
-- [Prepare Carl](.agents/skills/prepare-carl/SKILL.md) and check a plate. Requests on the site stay separate from printer controls.
+- [Make a model](.agents/skills/model/SKILL.md), for example with the [short Blender workflow](lab/model/BLENDER.md). The [paired comparison](experiments/modeling/README.md) includes the original sources, measurements and the reasons for choosing it.
+- [Print on Carl](.agents/skills/print/SKILL.md) from a checked plate. Requests on the site stay separate from printer controls.
 - [Update the archive](docs/archive.md) with a model, a completed print or an incident. [Check Daybreak’s physical fit](https://github.com/Yarden-zamir/3d-printing/issues/1) before treating the shell as proven.
 - [Our own designs](designs/README.md) and the [print pipeline](lab/README.md): store, planner, printer tools, checks and the modelling kit.
 - [Read the print lessons](docs/printing.md) and [see the Kitshn recipe](kitshn.recipe.ts).

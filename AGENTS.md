@@ -1,6 +1,17 @@
 # Carl, Bambu Lab P2S
 
-Start every task about a physical part or a print with the `print` skill in `.agents/skills/print`. If your tool cannot call it, read `.agents/skills/print/SKILL.md`. It decides shape, colors and waste before slicing.
+## Who does what
+
+| Task | Skill in `.agents/skills` |
+| --- | --- |
+| Coordinate: start model threads, pass on feedback, print, release, pipeline | `coordinate` |
+| Build or change one model, in its own thread and branch | `model` |
+| Slice, start, watch and record a print on Carl | `print`, the coordinator alone |
+| Put a print or a model on the site | `archive-print` |
+
+Read the `SKILL.md` of your task first, also if your tool cannot call it. Subagents follow the skill of the thread that started them and run at medium effort or lower. A sign-off on a design is not a go to print.
+
+## Carl
 
 For each authorized print on Carl, enable Traditional timelapse in the send options. For a queue integration, set timelapse explicitly and verify it on the queued job. Conditional camera commands in a slice alone cannot enable recording.
 
@@ -13,7 +24,7 @@ Run the raised Pixel 9a cases as separate jobs. Confirm the plate was cleared be
 When Yarden corrects you or decides something, or a step fails in a way that can come back, write the rule down in the same turn, in the file where the next agent meets it:
 
 - a fact about a print, spool or part: the store (`node lab/cli.mjs`)
-- a way to design, plan or print: `.agents/skills/print` or `model-for-print`
+- a way to work: the skill of that task, replacing the rule it changes
 - the public site: `.agents/skills/archive-print` and `docs/archive.md`
 - what holds for the whole project, such as what may be public: this file
 - something a program can check: code or a test, and no prose
