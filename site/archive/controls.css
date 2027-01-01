@@ -934,3 +934,9 @@ main .art.landscape .model-pose.upright {
 .published-actions .repeat {
   margin: 0;
 }
+
+/* Opens the playground. Its own style comes with it. */
+.play-button {
+  width: 100%;
+  margin-top: 12px;
+}

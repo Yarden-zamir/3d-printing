@@ -14,7 +14,7 @@ import { validate, topicsFor } from '../site/shared/core.js';
 import { checkFilaments } from '../site/archive/filaments.js';
 import { linkedDesigns } from './linked-designs.mjs';
 import { leaveOut, listed } from './hidden.mjs';
-import { approvedParts, viewerBundle } from './preview-build.mjs';
+import { approvedParts, playBundle, playData, viewerBundle } from './preview-build.mjs';
 import { viewFiles } from './view-files.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
@@ -115,7 +115,8 @@ for (const s of Object.values(sources))
   ]);
 const fileLimits = json('file-limits');
 safe(fileLimits, ['perFileBytes', 'perRequest', 'perPerson', 'siteBytes', 'formats']);
-const parts = await approvedParts(models, json('previews'));
+const previews = json('previews');
+const parts = await approvedParts(models, previews);
 const data = JSON.stringify({ models, linked, prints, sources, filaments, fileLimits });
 if (/\/Users\/|\.3mf\b|\.gcode|\.stl\b|@[\w-]+\.\w+|:\/\/localhost/i.test(data))
   throw Error('Private data in public manifest');
@@ -188,6 +189,12 @@ for (const f of assets) add(path + '/archive/' + f, 'media/' + f);
 mkdirSync(path + '/archive/shapes');
 for (const [digest, part] of parts) write(path + '/archive/shapes/' + digest + '.bin', part);
 write(path + '/archive/viewer.js', await viewerBundle());
+const playground = await playBundle();
+write(path + '/archive/play.js', playground.script);
+write(path + '/archive/rapier.wasm', playground.engine);
+add(path + '/archive/play.css', 'site/archive/play.css');
+mkdirSync(path + '/archive/play');
+for (const [id, text] of playData(models, previews)) write(path + '/archive/play/' + id + '.json', text);
 write(path + '/archive/catalog.json', data);
 write(path + '/comments/topics.json', JSON.stringify(topics));
 // Outside of both sites. The build step of the recipe refuses this note; only tools/release.mjs writes another one.

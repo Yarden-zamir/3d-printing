@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { build } from 'esbuild';
 import { decodePart } from '../site/geometry/codec.js';
+import { stampOf, strengths } from './play-data.mjs';
 
 export async function viewerBundle(inline = false) {
   const licenses = ['three/LICENSE', 'meshoptimizer/LICENSE.md'].map((p) =>
@@ -62,4 +63,47 @@ export async function verifyExport(catalog, models, manifest) {
   if (JSON.stringify(mapping(catalog)) !== JSON.stringify(mapping(models)))
     throw Error('Rebuild before exporting previews');
   return parts;
+}
+
+// The playground is a bundle of its own, so a page without it stays as light as before. The engine is a
+// separate file: inside the script it would be text and a third larger.
+export async function playBundle() {
+  const engine = 'node_modules/@dimforge/rapier3d-simd-compat/';
+  const license = ['three/LICENSE', 'meshoptimizer/LICENSE.md'].map((p) => readFileSync('node_modules/' + p, 'utf8'));
+  const inline = /module_or_path:\w+\.toByteArray\("[A-Za-z0-9+/=]+"\)\.buffer/;
+  const result = await build({
+    entryPoints: ['site/geometry/play/index.js'],
+    platform: 'browser',
+    bundle: true,
+    write: false,
+    minify: true,
+    target: 'es2022',
+    format: 'esm',
+    banner: { js: '/*!\n' + license.join('\n') + '\nRapier, Dimforge, Apache-2.0, https://rapier.rs\n*/' },
+    plugins: [
+      {
+        name: 'play',
+        setup(b) {
+          b.onResolve({ filter: /^play-materials$/ }, () => ({ path: 'materials', namespace: 'play' }));
+          b.onLoad({ filter: /.*/, namespace: 'play' }, () => ({ contents: JSON.stringify(strengths()), loader: 'json' }));
+          b.onLoad({ filter: /rapier\.mjs$/ }, ({ path }) => {
+            const text = readFileSync(path, 'utf8');
+            if (!inline.test(text)) throw Error('Rapier changed how it loads its engine');
+            return { contents: text.replace(inline, 'module_or_path:"/rapier.wasm"'), loader: 'js' };
+          });
+        },
+      },
+    ],
+  });
+  return { script: result.outputFiles[0].text, engine: readFileSync(engine + 'dist/rapier_wasm3d_bg.wasm') };
+}
+// Play data is made from the public shape alone. It must belong to exactly the shape that the release holds.
+export function playData(models, previews) {
+  return models.map((m) => {
+    const text = readFileSync(`media/play/${m.id}.json`, 'utf8'),
+      data = JSON.parse(text);
+    if (data.stamp !== stampOf(m, previews) || data.shapes.join() !== m.parts.join())
+      throw Error(`Make the play data again: node tools/play.mjs ${m.id}`);
+    return [m.id, text];
+  });
 }

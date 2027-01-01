@@ -33,7 +33,7 @@ async function fetchShape(hash, retry = false) {
   return bytes;
 }
 const recentShapes = new Map();
-function shapeBytes(hash) {
+export function shapeBytes(hash) {
   if (recentShapes.has(hash)) return recentShapes.get(hash);
   const pending = fetchShape(hash);
   recentShapes.set(hash, pending);
@@ -733,6 +733,8 @@ export function modelInspector(surface, model) {
       setPaint(model, state, item);
       view.schedule();
     },
+    palettes: () => state.palettes,
+    pause,
     dispose() {
       pause();
       inSight.disconnect();

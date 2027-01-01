@@ -21,6 +21,7 @@ const types = {
   '.mp4': 'video/mp4',
   '.jpg': 'image/jpeg',
   '.json': 'application/json',
+  '.wasm': 'application/wasm',
 };
 export async function start(app, identity, cwd) {
   const root = resolve(process.env.SITE_OUT || '.local/preview', app);

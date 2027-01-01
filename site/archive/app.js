@@ -3,7 +3,7 @@ import { session, $, esc, stamp, wireForm, removeButton, notice, sameWriter } fr
 import { archive, comments } from './origins.js';
 import { indexFilaments, filamentFields, materialWarning, selectionFor } from './filaments.js';
 import { filamentPicker, modelPicker, shelfMarkup, previewFilaments } from './picker.js';
-import { bindSpins, modelInspector, spinColor } from './orbit.js';
+import { bindSpins, modelInspector, shapeBytes, spinColor } from './orbit.js';
 import { choiceMarkup, setupChoice, closeChoices } from './choices.js';
 import { parseModelLink, renderModelLink } from './request-input.js';
 import { attachFiles, attachmentMarkup, attachedList } from './files.js';
@@ -482,6 +482,7 @@ function modelPage(m, filament) {
       <div class="model-full orbit-surface" tabindex="0" id="zoom" role="group" aria-label="Interactive model. Arrow keys to rotate, plus or minus to zoom, zero to reset.">${interactiveArt(m)}</div>
       <button type="button" data-wide aria-pressed="false" aria-label="Expand on page" title="Expand on page">${icon('expand', 19)}</button>
     </div>
+    ${canPlay() ? `<button type="button" class="btn play-button" id="play">${icon('film')}Play with it</button>` : ''}
     <div class="camera-tools"></div>
     <div class="caption-line"><p class="footnote preview-note">Preview colors are approximate</p><div class="record-links">${sources[m.source].url ? originalLink(sources[m.source]) : ''}${permalink}</div></div>
     ${previewCredits(m)}
@@ -507,11 +508,14 @@ function modelPage(m, filament) {
       $('.pictures figure:nth-child(7) a').focus({ preventScroll: true });
     };
   activeViewer = modelInspector($('#zoom'), m);
+  let chosen;
+  if ($('#play')) $('#play').onclick = (e) => startPlay(e.currentTarget, m, chosen);
   bindSpins(main, byId);
   modelPicker($('#picker'), materials, m, {
     initial: filament === 'custom' ? undefined : filament,
     change: (item, look) => {
       activeViewer.paint(item || look || materials.automatic);
+      chosen = item;
       if (!m.areas) showFitNote(m, item);
       updateRequestLink($('#request-model'), m.id, item);
       // Keep the address in step, so a copied link, a reload and Back all show this filament.
@@ -524,6 +528,46 @@ function modelPage(m, filament) {
       } else if ($('.related')) paintCards($('.related'), item.paints.length ? item.id : 'auto');
     },
   });
+}
+// The playground needs a desk in WebGL2 and its own files. The offline copy has neither the engine nor its data.
+const canPlay = () => window.WebGL2RenderingContext && window.DecompressionStream && !window.PrintLab3D;
+// The plastic: the visitor's choice, else what we printed it in, else that of the series.
+function plasticOf(m, item) {
+  const first = item?.items?.[0] || item;
+  if (first?.group || first?.family) return [first.group, first.name].join(' ');
+  if (m.areas) return materials.choices.get(m.areas[0].filament).name;
+  const made = prints.find((p) => p.outcomes[m.id] === 'printed');
+  return made?.material || (m.series === 'Published designs' ? 'PLA' : 'TPU for AMS');
+}
+async function startPlay(button, m, item) {
+  button.disabled = true;
+  activeViewer.pause();
+  const label = button.lastChild;
+  const before = label.data;
+  label.data = 'Loading…';
+  try {
+    if (!$('link[href="/play.css"]')) {
+      const sheet = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/play.css' });
+      const styled = new Promise((done, failed) => Object.assign(sheet, { onload: done, onerror: failed }));
+      document.head.append(sheet);
+      await styled;
+    }
+    const { play } = await import('./play.js');
+    await play({
+      model: m,
+      source: sources[m.source],
+      palettes: activeViewer.palettes(),
+      material: plasticOf(m, item),
+      shapes: m.parts.map(shapeBytes),
+      closed: () => button.focus({ preventScroll: true }),
+    });
+  } catch {
+    label.data = 'Play could not load. Try again';
+    return;
+  } finally {
+    button.disabled = false;
+  }
+  label.data = before;
 }
 function zoom(url, alt) {
   $('div', light).innerHTML = `<img src="/${url}" alt="${esc(alt)}">`;
