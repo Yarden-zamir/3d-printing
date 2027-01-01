@@ -135,6 +135,15 @@
     "license": "Original design",
     "change": "A calculated study. The force that opens a cap is an assumption. No physical sample yet."
   },
+  "poppy-flame": {
+    "standalone": true,
+    "by": "Yarden’s workshop",
+    "license": "Our own design, no license chosen yet",
+    "title": "Poppy Flame",
+    "device": "Fidget toy",
+    "url": "https://github.com/Yarden-zamir/3d-printing/tree/main/designs/poppy",
+    "change": "A calculated study. No physical sample yet."
+  },
   "plate": {
     "title": "Drop plate",
     "by": "Yarden’s workshop",

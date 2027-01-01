@@ -239,7 +239,37 @@
     "mm": [
       85.6,
       53.98,
-      2.0
+      2
+    ]
+  },
+  {
+    "id": "poppy-flame",
+    "name": "Poppy Flame",
+    "series": "Study",
+    "source": "poppy-flame",
+    "device": "Fidget toy",
+    "variant": "Yarden’s workshop",
+    "description": "A long axolotl with flames for gills, back and tail. Her back curls down over a hand, an arm or a ball, and her arms hang by their own weight. The body comes off the printer in one moving piece. Each red hand is held by a small black flame. Calculated and checked, not printed yet.",
+    "image": "models/poppy-flame.webp",
+    "areas": [
+      {
+        "name": "Body, arms & gill veins",
+        "filament": "esun-petg-hs-black"
+      },
+      {
+        "name": "Flames, face & hands",
+        "filament": "53200"
+      }
+    ],
+    "mm": [
+      134.1,
+      121.55,
+      139.56
+    ],
+    "size": [
+      209.1,
+      96.5,
+      37.8
     ]
   },
   {
