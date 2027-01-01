@@ -44,7 +44,7 @@ export const { FIELDS, WITHHELD, MATERIALS, isPrivate, shaped, readRow } = (() =
   const material = (v) => (!filled(v) ? undefined : v.split(' and ').every((x) => MATERIALS.includes(x)) ? v : WITHHELD);
   const pattern = one('grid', 'line', 'cubic', 'triangles', 'tri-hexagon', 'gyroid', 'honeycomb', 'adaptivecubic', 'alignedrectilinear', '3dhoneycomb', 'hilbertcurve', 'archimedeanchords', 'octagramspiral', 'supportcubic', 'lightning', 'crosshatch', 'zig-zag', 'zigzag', 'crosszag', 'lockedzag', 'rectilinear', 'concentric', 'monotonic', 'monotonicline');
   const bed = one('Cool Plate', 'Cool Plate (SuperTack)', 'Supertack Plate', 'Engineering Plate', 'High Temp Plate', 'Smooth PEI Plate', 'Textured PEI Plate');
-  const unit = one('mm', 'cm', 'mm2', 'mm3', 'mm²', 'mm³', 'g', 'kg', '%', '°', 'deg', '°C', 's', 'min', 'h', 'N', 'Nm', 'MPa', 'GPa', 'mm/s', 'layers', 'parts', 'mm/mm');
+  const unit = one('mm', 'cm', 'mm2', 'mm3', 'mm²', 'mm³', 'g', 'kg', '%', '°', 'deg', '°C', 's', 'min', 'h', 'N', 'Nm', 'MPa', 'GPa', 'mm/s', 'layers', 'parts', 'mm/mm', 'safety factor', 'x strength', 'x load', '° of tilt', '% of what it can bear', '° or mm', 'faults');
 
   const counts = { prints: number, failed: number, caught: number, finished: number, false_alarms: number, other: number, unclear: number };
   const chance = { p: number, range: many(number), basis: { failed: number, prints: number } };

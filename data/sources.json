@@ -120,5 +120,13 @@
     "title": "Poppy the articulated axolotl",
     "device": "Fidget toy",
     "url": "https://github.com/Yarden-zamir/3d-printing/tree/main/designs/axolotl"
+  },
+  "makerworld-3784714": {
+    "standalone": true,
+    "title": "Drax – Guardians of the Galaxy – Figurine",
+    "by": "Cadel",
+    "url": "https://makerworld.com/en/models/3784714",
+    "license": "MakerWorld Standard Digital File License",
+    "device": "Figure"
   }
 }

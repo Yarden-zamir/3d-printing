@@ -152,5 +152,18 @@
     "mm": [114.05, 153.25, 106.31],
     "size": [114.1, 107.3, 150],
     "photo": "approved/draks-front.webp"
+  },
+  {
+    "id": "makerworld-3784714",
+    "name": "Drax",
+    "series": "Published designs",
+    "source": "makerworld-3784714",
+    "device": "Figure",
+    "variant": "Cadel",
+    "description": "A small warrior with a knife in each hand on a round base of rock. The figure and its base are one piece. We printed it in black PETG.",
+    "image": "models/makerworld-3784714.webp",
+    "mm": [49.39, 82.7, 49.59],
+    "size": [49.4, 49.4, 80],
+    "photo": "approved/drax-figure-plate.webp"
   }
 ]
