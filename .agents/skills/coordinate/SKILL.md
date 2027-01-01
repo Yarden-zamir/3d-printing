@@ -18,7 +18,7 @@ You manage. A model is built and reviewed in its own thread. Never edit a model 
 Look first if it has a thread: `t3_thread_list` with `titleContains`. One model, one thread, for its whole life. Else `t3_thread_launch`:
 
 - `title`: the name of the model alone, such as "Poppy".
-- `workspaceStrategy`: `{"type":"worktree","baseRef":"<our newest branch>","branch":"design/<name>","startFromOrigin":false}`.
+- `workspaceStrategy`: `{"type":"worktree","baseRef":"origin/main","branch":"design/<name>","startFromOrigin":true}`.
 - `modelSelection`: `{"instanceId":"claudeAgent","model":"claude-opus-5-6","options":{"effort":"medium"}}`. Never above medium, also for its subagents.
 - `notifyOnCompletion: true`.
 - `message`, as short as this: "Use the `model` skill." Then what is wanted in Yarden's own words, what exists and where, decisions that stand, and your thread ID for reports. Standing rules belong in the skill, not in the message.
