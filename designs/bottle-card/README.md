@@ -1,6 +1,6 @@
 # Bottle card
 
-A bottle opener with the size and look of a bank card: 85.6 × 53.98 mm, corners of 3.18 mm, a chip and a number. Calculated, not printed yet.
+A bottle opener with the size and look of a bank card: 85.6 × 53.98 mm, corners of 3.18 mm, a chip, and the words “In case of emergency, open beer”. Calculated, not printed yet.
 
 **2.0 mm, 10.5 g, in Bambu PLA Basic.** That is as thin as it gets for every cap that we assume. Only the thickness is not that of a card, 0.76 mm: no plastic in the workshop carries the load at that.
 
@@ -17,7 +17,7 @@ PLA Basic is the choice: the card is bent, and it has the highest bending streng
 
 The straight side of the window lies on top of the cap, the round side sits under its skirt, and the hand lifts the end with about 13 N. The window ends at the middle of the cap: the shorter the way from the press point to the skirt, the less the card bends. The round side follows the cap, so about five teeth share the load. Its edge is 1.1 mm thin, so it gets under the skirt.
 
-- `card.py [thickness] [--plain]`: the shape, `out/card.stl`. The number is 0.33 l at 4.9 %. It carries no name or mark of a real card.
+- `card.py [thickness] [--plain]`: the shape, `out/card.stl`. It carries no number, name or mark of a real card.
 - `check3d.py <thickness> [cell]`: the card in our 3D solver with the loads in balance. Run `card.py --plain` first. At 1.8 mm and 86 N: 59 MPa along the layers and 38 MPa between them, at the edge of the window. Stress falls with the square of the thickness.
 
 The limits above: 73 MPa along the layers, 32 MPa between them, the low ends of the sheet.

@@ -61,8 +61,8 @@ def card(t, plain=False):
             wedge = [[BAR + r * np.cos(q), r * np.sin(q), z] for q in (a, b) for r, z in side]
             cuts.append(trimesh.convex.convex_hull(np.array(wedge)))
     if not plain:
-        # "0330 0490" is 0.33 l at 4.9 %. No number, name or mark of a real card.
-        flat = unary_union([chip(29.5, 3.4), text("0330 0490 0220 2027", 29.5, -8.2, 3.15), text("GOOD FOR ONE BEER", 29.5, -18.6, 2.3, False), text("OPENER", 61.5, 16.4, 3.4)])
+        # Yarden's words. No number, name or mark of a real card.
+        flat = unary_union([chip(29.5, 7.6), text("IN CASE OF EMERGENCY,", 29.5, -3.6, 2.85), text("OPEN BEER", 29.3, -15.4, 6.6)])
         for piece in getattr(flat, "geoms", [flat]):
             if piece.area > 0.05:
                 cut = trimesh.creation.extrude_polygon(piece, DEEP + 1)

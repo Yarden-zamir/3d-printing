@@ -234,7 +234,7 @@
     "source": "bottle-card",
     "device": "Bottle opener",
     "variant": "2.0 mm · Bambu PLA Basic",
-    "description": "A bank card that opens a beer bottle, as thin as plastic allows. Length, width and corners are those of a real card. Calculated, not printed yet: 2 mm of PLA is enough for every cap that we assume, and a usual one needs about 13 N at the end of the card.",
+    "description": "A bank card that opens a beer bottle, as thin as plastic allows. Length, width and corners are those of a real card. It says: in case of emergency, open beer. Calculated, not printed yet: 2 mm of PLA is enough for every cap that we assume, and a usual one needs about 13 N at the end of the card.",
     "image": "models/bottle-card.webp",
     "mm": [
       85.6,

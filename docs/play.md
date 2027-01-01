@@ -42,6 +42,7 @@ It knows two kinds: links of a chain, and rings that lie in each other. The rang
 | `opener` | For a bottle opener: `bar` lies on the cap, `tab` sits under its skirt, `hand` lifts. Adds a bottle, a cap and **Open it** |
 | `thickness` | `{"made": 2.4, "from": 0.6, "to": 4}` adds a slider. Only for a flat model of one part |
 | `breaks`, `crack` | From a real calculation: where it breaks, such as `[["x", -19.2]]`, and how much the corner there raises the stress |
+| `crease` | Faces that meet at less than this angle look round, 40° unless you say less |
 | `solids` | The most convex solids for each part, 3 unless you say more |
 
 `yaw` turns about z, `pitch` about y, `roll` about x. `slide` moves along z, in mm, and `drag` is its friction in N. A range can be `"measure"`. An axis without a range is locked; a joint without any range is a firm connection. `holds` is the force in N at which it comes apart; see [Strength](#strength) for the value without it. `hang` is the angle at which a limb already hangs when the print is laid over something narrow. Dropped with its arms flat, a toy slides off before they open.

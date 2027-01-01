@@ -23,7 +23,7 @@ async function unpack(bytes) {
 }
 
 // One list of triangles for each part and color: corners and normals in the frame of the part, in cm.
-// Faces that meet at less than 40 degrees look round, all others keep their edge.
+// Faces that meet at less than 40 degrees look round, all others keep their edge. `crease` sets another angle.
 function triangles(file, number, area, data) {
   const { positions, indices } = file,
     n = positions.length / 3,
@@ -34,7 +34,8 @@ function triangles(file, number, area, data) {
     const v = turn(turned, [0, 1, 2].map((k) => positions[i * 3 + k] * data.scale));
     for (let k = 0; k < 3; k++) p[i * 3 + k] = v[k] + t[k];
   }
-  const faces = indices.length / 3,
+  const round = Math.cos((data.crease || 40) * DEG),
+    faces = indices.length / 3,
     flat = new Float32Array(faces * 3),
     size = new Float32Array(faces),
     first = new Uint32Array(n + 1);
@@ -69,7 +70,7 @@ function triangles(file, number, area, data) {
         z = 0;
       for (let e = first[i]; e < first[i + 1]; e++) {
         const g = around[e] * 3;
-        if (flat[g] * flat[f * 3] + flat[g + 1] * flat[f * 3 + 1] + flat[g + 2] * flat[f * 3 + 2] < 0.766) continue;
+        if (flat[g] * flat[f * 3] + flat[g + 1] * flat[f * 3 + 1] + flat[g + 2] * flat[f * 3 + 2] < round) continue;
         x += flat[g] * size[g / 3];
         y += flat[g + 1] * size[g / 3];
         z += flat[g + 2] * size[g / 3];

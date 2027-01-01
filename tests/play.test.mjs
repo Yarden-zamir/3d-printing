@@ -45,7 +45,7 @@ test('play data holds numbers and part names only', () => {
       walk(v);
     }
   })(models.map((m) => read(m.id)));
-  const known = 'v stamp shapes scale pose q t size grams volume weighed pieces parts name at heading hulls cuts seams joints a b yaw pitch roll slide drag arm holds hang split piece axis ghost opener bar tab hand thickness made from to crack breaks'.split(' ');
+  const known = 'v stamp shapes scale pose q t size grams volume weighed pieces parts name at heading hulls cuts seams joints a b yaw pitch roll slide drag arm holds hang split piece axis ghost opener bar tab hand thickness made from to crack breaks crease'.split(' ');
   assert.deepEqual([...keys].filter((k) => !known.includes(k)), []);
 });
 test('pieces are numbered by their first triangle', () => {
