@@ -253,7 +253,7 @@ Only `node tools/release.mjs` makes a release, and only on the workshop PC. It s
 **Before the first sync** there is no pass, because the collections come with the first release and the rights of the sync can come later. `node tools/release.mjs --before-sync` leaves the sync out, for the first release and for each one after it until the sync has run. It works only while this store never synced and the live site has no query `lab`, or no row in it. The Desk has nothing to hide then, so the store knows everything.
 
 1. Merge to `main` first. A release from an older tree would remove the new collections from the recipe.
-2. Run `npm run check`, `npm run test:site`, `npm run test:play`, `npm run test:lab` and `npm run test:offline`.
+2. Run `npm run check`, `npm run test:site`, `npm run test:play`, `npm run test:lab` and `npm run test:offline`. `check` rebuilds `dist`, which `test:offline` reads: let it finish first, and run `test:offline` with nothing beside it, because it opens one file of 250 MB. The three others may run together, but not while another checkout runs them: they use the same ports.
 3. Run `node lab/web/sync.mjs setup --card <archive card>`, then `plan`. Read every name in `read_these_new_names`. Yarden hides what should not be public with `node lab/cli.mjs hide <job|design>`. `node lab/cli.mjs hidden` lists the archive records that the release will leave out.
 4. Run `node tools/release.mjs --before-sync`. Deploy comments, then archive, as in the [archive guide](archive.md#permissions). Run `node tools/live.mjs`. The site looks as before, because the new collections are empty.
 5. Give the account of the sync its [rights](#the-sync).
