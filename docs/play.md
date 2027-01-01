@@ -56,6 +56,7 @@ Three short forms read the parts from the mesh, for prints in one piece whose pa
 | Model | How it moves here |
 | --- | --- |
 | Flexi Dragon, Articulated Axolotl | Each link of the mesh. Joints and ranges measured from the shape |
+| Poppy Flame | The joints of her design: the back curls down 41° and up 6°, the arms hang. Forces from `lab/verify`, lowest estimate. Notes come from `designs/poppy/light.py` |
 | Poppy | Side hinges of 22° from her design. Up, down and twist measured |
 | Curved Star | 24 rings that slide about 2.6 mm each, so the handle pushes it 6 cm out to either side |
 | Infinity Cube | Eight blocks on eight hinges, as in the print. Four of them are fused in the mesh, so `split` cuts there |

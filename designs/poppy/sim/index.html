@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Poppy · play</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#e9e1d5;color:#2b2426;font:15px/1.35 system-ui,"Segoe UI",sans-serif}
+canvas{position:fixed;inset:0;display:block;touch-action:none;cursor:grab}canvas.on{cursor:pointer}canvas.hold{cursor:grabbing}
+#menu{position:fixed;left:12px;top:12px;width:208px;max-height:calc(100% - 24px);overflow:auto;background:#fffaf3ee;border-radius:14px;padding:12px;box-shadow:0 4px 22px #0002}
+h1{font-size:17px;margin:0 0 2px}p{margin:0 0 8px;color:#6d5f5c;font-size:13px}#things{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+button{font:inherit;font-size:13px;border:0;border-radius:8px;padding:7px 6px;background:#efe5d8;color:inherit;cursor:pointer}button:hover{background:#e6d6c4}button.sel{background:#c62a2a;color:#fff}button:focus-visible{outline:2px solid #c62a2a;outline-offset:1px}
+.row{display:flex;gap:5px;margin-top:8px}.row button{flex:1}#keys{position:fixed;right:12px;bottom:12px;max-width:min(430px,calc(100% - 24px));background:#fffaf3dd;border-radius:12px;padding:9px 12px;font-size:13px;color:#4f4341}#keys b{color:#2b2426}
+@media(max-width:700px){#menu{width:auto;right:12px;top:auto;bottom:12px;max-height:36%}#things{grid-template-columns:repeat(4,1fr)}#keys{top:12px;bottom:auto;left:12px;right:12px}#menu p{display:none}}
+</style>
+<div id="menu"><h1>Poppy · Flame</h1><p>Lay her on something. Press again to turn her crosswise.</p><div id="things"></div><div class="row"><button id="flip">On her back</button><button id="slow">Slow motion</button></div><div class="row"><button id="pause">Pause</button><button id="look">Look at her</button></div></div>
+<div id="keys"><b>Drag Poppy</b> to lift and carry her · <b>wheel</b> while holding: nearer, farther · <b>A D W S Q E</b> while holding: turn her · <b>drag a thing</b> to slide it · <b>drag the background</b> to look around · <b>right drag</b> to move the view · <b>wheel</b> to zoom</div>
+<script type="module">/*CODE*/</script></html>

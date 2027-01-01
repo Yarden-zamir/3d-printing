@@ -4,7 +4,9 @@
 # ///
 """Join the assembled parts of our own designs into one posed mesh per color area.
 
-  uv run tools/own-models.py <defy assembly folder> <poppy parts folder>
+  uv run tools/own-models.py <defy assembly folder> <poppy parts folder> <poppy flame light folder>
+
+Give - for a design that stays as it is. designs/poppy/light.py makes the light folder.
 
 Writes private/published/<id>[-N].stl and prints the digest and size for the data files.
 The viewer needs X right, Y up and Z toward the camera. The designs use Z up."""
@@ -24,23 +26,36 @@ def tilt(degrees):
     return turn(np.radians(degrees), [1, 0, 0])
 
 
+ARGS = [*sys.argv[1:], "-", "-", "-"]
+SIDES = [f"{j}-{q}" for j in (0, 1) for q in "LR"]
 DESIGNS = {
     # As used on the desk. Leave out keyboard, trackpad, screws and rubber feet: we did not print them.
     "defy-stand": (
-        sys.argv[1],
+        ARGS[0],
         ["board-L board-R stand-L stand-R shelf stud-0-L stud-0-R stud-1-L stud-1-R"],
         tilt(38) @ UP,
     ),
     # Version G, the one we printed. The face turns toward the viewer.
     "poppy-axolotl": (
-        sys.argv[2],
+        ARGS[1],
         ["head veins body-1 body-2 body-3 tail-1 tail-2 tail-3 paddle", "gills face hands-1 hands-3"],
+        tilt(38) @ turn(np.radians(-35), [0, 1, 0]) @ UP @ turn(np.pi / 2, [0, 0, 1]),
+    ),
+    # Calculated, no print yet. Leave out the screws and the pieces of filament that lock her.
+    "poppy-flame": (
+        ARGS[2],
+        [
+            " ".join(["head", *[f"link-{i}" for i in range(1, 8)], *[f"{k}-{s}" for k in ("arm", "pin") for s in SIDES], "vein-L vein-R"]),
+            " ".join(["gill-L gill-R eye-L eye-R mouth fan", *[f"crest-{k}" for k in range(5)], *[f"hand-{s}" for s in SIDES]]),
+        ],
         tilt(38) @ turn(np.radians(-35), [0, 1, 0]) @ UP @ turn(np.pi / 2, [0, 0, 1]),
     ),
 }
 out = Path(__file__).resolve().parents[1] / "private/published"
 out.mkdir(parents=True, exist_ok=True)
 for key, (folder, groups, pose) in DESIGNS.items():
+    if folder == "-":
+        continue
     meshes, digests, bounds = [], [], []
     for i, group in enumerate(groups, 1):
         parts = [trimesh.load_mesh(Path(folder) / f"{p}.stl", process=False) for p in group.split()]

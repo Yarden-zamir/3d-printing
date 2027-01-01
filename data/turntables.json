@@ -493,5 +493,15 @@
   "orbit/bottle-card-card.webp": "3a1866ee0bd39411d2f0f758f7b96dee4fc97e13166d77c8ba962863aac95391",
   "orbit/bottle-card-spin.webp": "f672649070d17c9f28fedca130d7b923b16d102a3880c4820476fdf0a3ad08ce",
   "orbit/bottle-card-orbit.webp": "f04c64dd017261941386a7ad1a272af8bbec4657477ad5cf2e7bad5fc5b1b21c",
-  "orbit/bottle-card-inspect.webp": "f0f9c1195b2e6c10e4a5359572ccd4b8242a3d4e040987cf9cef3d49a79bf786"
+  "orbit/bottle-card-inspect.webp": "f0f9c1195b2e6c10e4a5359572ccd4b8242a3d4e040987cf9cef3d49a79bf786",
+  "orbit/poppy-flame-cover.webp": "28901d753256db7698c4c838c7e6edddc6b1827d79fa101e9eb856cd2b961cc6",
+  "orbit/poppy-flame-cover-mask.webp": "4bba81a7a976079b4f4980dff2e9e982f6c4acebd651d1788fe64ef238f00a35",
+  "orbit/poppy-flame-card.webp": "a7ac135c358b6edaf8c2c75784d577b778d6cc05feda1687cb0e49906f4d8e22",
+  "orbit/poppy-flame-card-mask.webp": "14c38d1e15f4347e2bb0cb6110012d703c4aa2eaea3d7b1c7ecdb62faaa4227c",
+  "orbit/poppy-flame-spin.webp": "0e3cf56c2f6aed22da6eccf7ec0c0f22560050d13c8606302fe637fbfe6bcd4d",
+  "orbit/poppy-flame-spin-mask.webp": "66c9ac524d8d0d09bf9c7a8aeeff20b2fd18019d217d62466aa895370329591c",
+  "orbit/poppy-flame-orbit.webp": "ad5ff8d4be04b80a370397d9b38e81cc59684836a978a978e9f4aef225f2b7a3",
+  "orbit/poppy-flame-orbit-mask.webp": "e5beec49de7338323b16a3cbdd8f3fb05a518f52b8fc496cfd84bf1d8612a3d5",
+  "orbit/poppy-flame-inspect.webp": "3d47a014c1356fc5cc83fa2f0829ad930973b97647044701a40c9bc9dd8ea16a",
+  "orbit/poppy-flame-inspect-mask.webp": "e719826478def00005a779c27c4f25c61c6e3422da05c215667484db07891500"
 }
