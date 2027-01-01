@@ -80,12 +80,77 @@
     "variant": "Yarden’s workshop",
     "description": "A laughing axolotl with a jointed body, wavy gills and press-on paws. We printed the body, head and gill veins in black PETG and the gills, face and paws in red TPU for AMS.",
     "areas": [
-      { "name": "Body, head & gill veins", "filament": "esun-petg-hs-black" },
-      { "name": "Gills, face & paws", "filament": "53200" }
+      {
+        "name": "Body, head & gill veins",
+        "filament": "esun-petg-hs-black"
+      },
+      {
+        "name": "Gills, face & paws",
+        "filament": "53200"
+      }
     ],
     "image": "models/poppy-axolotl.webp",
     "mm": [124.06, 93.44, 127.68],
-    "size": [176.1, 64.6, 29.0],
+    "size": [176.1, 64.6, 29],
     "photo": "approved/poppy-shelf.webp"
+  },
+  {
+    "id": "makerworld-2034355",
+    "name": "Curved Star Fidget",
+    "series": "Published designs",
+    "source": "makerworld-2034355",
+    "device": "Fidget toy",
+    "variant": "BigDeX",
+    "description": "Rings of a ten-pointed star that slide through each other. Push the handle to fold the star inside out. We printed the rings and handle in blue PLA and the top edges in red TPU for AMS.",
+    "areas": [
+      {
+        "name": "Rings & handle",
+        "filament": "10601"
+      },
+      {
+        "name": "Top edges",
+        "filament": "53200"
+      }
+    ],
+    "image": "models/makerworld-2034355.webp",
+    "mm": [173.47, 112.59, 135.14],
+    "size": [173.5, 165, 82.3],
+    "photo": "approved/curved-star-raised.webp"
+  },
+  {
+    "id": "makerworld-2825204",
+    "name": "Articulated Axolotl",
+    "series": "Published designs",
+    "source": "makerworld-2825204",
+    "device": "Fidget toy",
+    "variant": "Anna",
+    "description": "An axolotl whose linked segments print in one piece and bend. MajinDageta prepared the color version on Anna’s listing. We printed the body in black PETG and the gills, feet, eyes, tail tip and first layer in red TPU for AMS.",
+    "areas": [
+      {
+        "name": "Body",
+        "filament": "esun-petg-hs-black"
+      },
+      {
+        "name": "Gills, feet, eyes & tail tip",
+        "filament": "53200"
+      }
+    ],
+    "image": "models/makerworld-2825204.webp",
+    "mm": [90.71, 94.1, 119.13],
+    "size": [165.2, 55.4, 26.7],
+    "photo": "approved/axolotl-face.webp"
+  },
+  {
+    "id": "makerworld-2880284",
+    "name": "Draks",
+    "series": "Published designs",
+    "source": "makerworld-2880284",
+    "device": "Figure",
+    "variant": "MIKE MIKE",
+    "description": "A warrior with two knives on a base of broken rock. The figure and its base are one piece. We printed it in blue PLA.",
+    "image": "models/makerworld-2880284.webp",
+    "mm": [114.05, 153.25, 106.31],
+    "size": [114.1, 107.3, 150],
+    "photo": "approved/draks-front.webp"
   }
 ]
