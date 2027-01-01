@@ -27,6 +27,7 @@ Look first if it has a thread: `t3_thread_list` with `titleContains`. One model,
 
 - Yarden's feedback goes to the model's thread word for word, photos by path, in the same turn. Mark your own reading as yours. Yarden may also write there directly; that counts the same.
 - A thread reports only when a round is ready to see, when it is blocked, or when it is ready for sign-off. Then look at the pictures yourself, and show Yarden the best ones with one question. Do not relay progress, tests or numbers that change no decision.
+- Never open a new kitshn address before its page is published. The provider then remembers "does not exist" for up to 30 minutes, also for Yarden.
 - If a round is weak, send it back with the one thing that is wrong. After two weak rounds on the same point ask Yarden.
 
 ## Sign-off, print, archive
