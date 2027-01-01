@@ -157,7 +157,7 @@ export class Sim {
     let grams = 0;
     for (const i of cells) {
       const s = this.solids[part][i];
-      const c = RAPIER.ColliderDesc.convexHull(s.points).setMass(s.grams).setFriction(friction).setRestitution(bounce);
+      const c = RAPIER.ColliderDesc.convexHull(s.points).setMass(s.grams).setFriction(friction).setRestitution(many ? 0 : bounce); // loose links swallow a bounce
       if (many) c.setActiveHooks(RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS);
       this.world.createCollider(c, body);
       grams += s.grams;
@@ -173,26 +173,40 @@ export class Sim {
     return o;
   }
   // Lay the print out as it was made. `p` is where its middle goes, `q` its turn.
-  place(p, q = still) {
+  // `hang`: joints with a `hang` of their own start opened by up to this many degrees, such as arms over a finger.
+  place(p, q = still, hang = 0) {
     this.clear();
     const { parts, joints } = this.data;
+    // Its center of weight goes over the spot. A few mm decide whether it stays on a finger.
     const total = parts.reduce((s, x) => s + x.grams, 0);
-    const mid = [0, 1].map((k) => parts.reduce((s, x) => s + x.at[k] * x.grams, 0) / total);
+    const weigh = this.solids.flatMap((list, i) => list.map((s) => [s.grams, add(parts[i].at, turn(about([0, 0, 1], (parts[i].heading || 0) * DEG), s.at))]));
+    const mid = [0, 1].map((k) => weigh.reduce((s, [g, at]) => s + at[k] * g, 0) / total);
     const from = [mid[0], mid[1], this.data.size[2] / 2];
     this.middle = from;
     parts.forEach((x, i) =>
       this.#piece(i, this.solids[i].map((_, k) => k), add(p, turn(q, add(x.at, from, -1))), mul(q, about([0, 0, 1], (x.heading || 0) * DEG))),
     );
+    for (const j of hang ? joints : []) {
+      const axis = ['roll', 'pitch', 'yaw'].findIndex((k) => j[k]);
+      if (!j.hang || axis < 0) continue;
+      const { body } = this.bodies[j.b],
+        opened = mul(body.rotation(), about([0, 1, 2].map((k) => +(k === axis)), Math.sign(j.hang) * Math.min(hang, Math.abs(j.hang)) * DEG)),
+        local = add(j.at, parts[j.b].at, -1),
+        at = add(p, turn(q, add(j.at, from, -1)));
+      body.setRotation(opened, true);
+      body.setTranslation(V(add(at, turn(opened, turn(about([0, 0, 1], -(parts[j.b].heading || 0) * DEG), local)), -1)), true);
+    }
     for (const j of joints) this.#link(j, this.bodies[j.a], this.bodies[j.b]);
-    if (!this.checked) this.#touching();
+    if (!this.checked && !hang) this.#touching();
   }
   // Solids are a little fatter than the print. Parts that touch as printed would push each other forever.
   #touching() {
     this.checked = true;
+    const reach = this.solids.map((list) => Math.max(...list.flatMap(({ points }) => Array.from({ length: points.length / 3 }, (_, i) => Math.hypot(points[i * 3], points[i * 3 + 1], points[i * 3 + 2])))));
     const c = this.bodies.map(({ body }) => Array.from({ length: body.numColliders() }, (_, i) => body.collider(i)));
     for (let a = 0; a < c.length; a++)
       for (let b = 0; b < a; b++)
-        if (!this.apart[a].has(b) && Math.hypot(...add(this.data.parts[a].at, this.data.parts[b].at, -1)) < 9 && c[a].some((x) => c[b].some((y) => x.contactCollider(y, 0.03))))
+        if (!this.apart[a].has(b) && Math.hypot(...add(this.data.parts[a].at, this.data.parts[b].at, -1)) < reach[a] + reach[b] && c[a].some((x) => c[b].some((y) => x.contactCollider(y, 0.03))))
           this.apart[a].add(b), this.apart[b].add(a);
   }
   #link(j, a, b) {
@@ -546,6 +560,7 @@ export class Sim {
   }
 }
 
+// Middle of the box around a solid, close enough to its center of weight.
 const center = (h) => {
   const lo = [1e9, 1e9, 1e9],
     hi = [-1e9, -1e9, -1e9];

@@ -41,12 +41,13 @@ export async function check(data, { material = 'pla', say = () => {}, things = [
   for (const t of [...use, THINGS.at(-1)]) {
     const [x, y] = SPOTS[t.id],
       [dx, dy] = t.shift || [0, 0];
-    sim.place([x + dx, y + dy, t.top + data.size[2] / 2 + 0.5]);
+    sim.place([x + dx, y + dy, t.top + data.size[2] / 2 + 0.5], undefined, t.hang);
     run(1200);
     look(t.name, true);
   }
   // The ends of the chain, or one corner of a single part.
   const ends = data.parts.map((_, i) => i).filter((i) => data.joints.filter((j) => j.a === i || j.b === i).length < 2);
+  if (!ends.length) ends.push(0, data.parts.length - 1); // a ring of parts has no ends
   const heavy = (i) => data.parts[i].grams;
   for (const i of ends.sort((a, b) => heavy(b) - heavy(a)).slice(0, 2)) {
     sim.place([...SPOTS.table, data.size[2] / 2 + 0.3]);

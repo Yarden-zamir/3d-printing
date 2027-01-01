@@ -111,20 +111,28 @@ async function make(id) {
   console.log(id, `${data.parts.length} parts, ${data.joints.length} joints, ${data.parts.reduce((s, x) => s + x.hulls.length, 0)} solids, ${data.grams} g, ${(text.length / 1024).toFixed(0)} KB`);
 }
 // A family with one shared shell differs only in shallow relief, so its first member does the work for all.
-const done = new Map();
+const done = new Map(),
+  todo = [],
+  copies = [];
 for (const id of ids) {
   const model = models.find((m) => m.id === id);
   const family = model && Object.hasOwn(previews, 'shell-' + model.source) && !existsSync(`data/play/${id}.json`) && model.source;
-  if (!look && family && done.has(family)) {
-    const data = JSON.parse(readFileSync(`media/play/${done.get(family)}.json`));
-    Object.assign(data, { stamp: stampOf(model, previews), shapes: shapeKeys(model, previews).map((k) => previews[k]) });
-    const scale = (model.estimate?.grams || data.grams) / data.grams;
-    data.grams = round(data.grams * scale, 1);
-    for (const x of data.parts) x.grams = round(x.grams * scale, 3);
-    writeFileSync(`media/play/${id}.json`, JSON.stringify(data) + '\n');
-    console.log(id, 'solids of', done.get(family));
-    continue;
-  }
-  await make(id);
-  if (family) done.set(family, id);
+  if (look || !family || !done.has(family)) {
+    todo.push(id);
+    if (family) done.set(family, id);
+  } else copies.push([id, model, done.get(family)]);
+}
+await Promise.all(
+  [1, 2, 3, 4].map(async () => {
+    while (todo.length) await make(todo.shift());
+  }),
+);
+for (const [id, model, first] of copies) {
+  const data = JSON.parse(readFileSync(`media/play/${first}.json`));
+  Object.assign(data, { stamp: stampOf(model, previews), shapes: shapeKeys(model, previews).map((k) => previews[k]) });
+  const scale = (model.estimate?.grams || data.grams) / data.grams;
+  data.grams = round(data.grams * scale, 1);
+  for (const x of data.parts) x.grams = round(x.grams * scale, 3);
+  writeFileSync(`media/play/${id}.json`, JSON.stringify(data) + '\n');
+  console.log(id, 'solids of', first);
 }

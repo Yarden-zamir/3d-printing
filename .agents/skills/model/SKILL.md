@@ -22,6 +22,8 @@ Also keep each version in the store: `node lab/cli.mjs`, or `node lab/model/draf
 
 Engineering starts when Yarden likes the look: strength, gaps, locks, trial slice. Then a reviewer who did not build it checks the exact files, and somebody fresh says what disturbs them in the pictures. Fix hidden things without asking; show visible ones.
 
+A model that bends also gets `data/play/<id>.json` with its joints, limits and holding forces, see `docs/play.md`. Export each link as its own piece of the mesh.
+
 Ready for sign-off means: pictures, film and a picture of how it goes together of the exact version, plate file with time, grams and no slicer warning, review done, limits said plainly.
 
 ## Subagents

@@ -1,0 +1,17 @@
+{
+  "parts": {
+    "front": [[0, -10.7, 10.5]], "back": [[0, 10.7, 10.5]], "left": [[-32.1, 0, 10.5]], "right": [[32.1, 0, 10.5]],
+    "link-left-front": [[-21.4, -10.7, 4]], "link-right-front": [[21.4, -10.7, 4]], "link-left-back": [[-21.4, 10.7, 4]], "link-right-back": [[21.4, 10.7, 4]]
+  },
+  "joints": [
+    { "a": "front", "b": "link-right-front", "at": [17.2, -10.7, 4], "pitch": [0, 90] },
+    { "a": "link-right-front", "b": "right", "at": [25.6, -10.7, 4], "pitch": [0, 90] },
+    { "a": "front", "b": "link-left-front", "at": [-17.2, -10.7, 4], "pitch": [-90, 0] },
+    { "a": "link-left-front", "b": "left", "at": [-25.6, -10.7, 4], "pitch": [-90, 0] },
+    { "a": "back", "b": "link-right-back", "at": [17.2, 10.7, 4], "pitch": [0, 90] },
+    { "a": "link-right-back", "b": "right", "at": [25.6, 10.7, 4], "pitch": [0, 90] },
+    { "a": "back", "b": "link-left-back", "at": [-17.2, 10.7, 4], "pitch": [-90, 0] },
+    { "a": "link-left-back", "b": "left", "at": [-25.6, 10.7, 4], "pitch": [-90, 0] }
+  ],
+  "solids": 1
+}

@@ -8,7 +8,7 @@ A model needs its name, series, device or object type, variant, source key, brie
 
 Render a fixed view from an actual mesh. Use `uv run tools/render.py <model.stl> media/models/<id>.webp --part` for an ordinary part already facing up. The default camera flips X and Z to see the historical phone cases from the back. Inspect the camera opening and button side.
 
-Generate and check [interactive views](views.md) for the new model before building.
+Generate and check [interactive views](views.md) for the new model before building, then its [play data](play.md).
 
 ## Record a physical attempt
 

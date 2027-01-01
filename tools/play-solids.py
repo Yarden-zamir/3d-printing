@@ -141,8 +141,18 @@ if __name__ == "__main__":
         sys.exit()
 
     # 1. Which pieces move together
-    links = notes.get("links")
-    if links == "pieces" or isinstance(links, int):
+    links, bands = notes.get("links"), notes.get("bands")
+    if bands:
+        # A skin of many loose scales: join it into slices across the body, which bend against each other.
+        way = np.array([np.cos(np.radians(bands["along"])), np.sin(np.radians(bands["along"])), 0])
+        slot = np.floor((mid @ way) / bands["width"]).astype(int)
+        names, cores = None, [np.flatnonzero(slot == s).tolist() for s in np.unique(slot)]
+        # A slice without real weight, such as the tip of a nose, belongs to the next one.
+        while len(cores) > 1 and (light := [k for k, c in enumerate(cores) if vol[c].sum() < bands.get("least", 1)]):
+            k = light[0]
+            cores[k - 1 if k else 1] += cores[k]
+            del cores[k]
+    elif links == "pieces" or isinstance(links, int):
         # `glue` names pieces that look like links and are not, such as horns.
         glued = {int(np.argmin(np.linalg.norm(mid - np.array(g), axis=1))) for g in notes.get("glue", [])}
         cores = [[i] for i in np.argsort(-vol) if i not in glued][: len(vol) if links == "pieces" else links]
@@ -170,6 +180,11 @@ if __name__ == "__main__":
     joints = [dict(j) for j in notes.get("joints", [])]
     at = np.array([mid[c[np.argmax(vol[c])]] for c in cores]) if len(cores) > 1 else np.array([mid[int(np.argmax(vol))]])
     heading = np.zeros(len(cores))
+    if bands:
+        weigh = [np.average(mid[c], axis=0, weights=vol[c] + 1e-6) for c in cores]
+        at, heading = np.array(weigh), np.full(len(cores), float(bands["along"]))
+        bend = {k: bands[k] for k in ("yaw", "pitch", "roll") if k in bands}
+        joints = [dict(a=k, b=k + 1, at=((weigh[k] + weigh[k + 1]) / 2).tolist(), **bend) for k in range(len(cores) - 1)]
     if "find" in notes:
         find = notes["find"]
         pts = [sample(v, join(c), 9000) for c in cores]

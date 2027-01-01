@@ -193,6 +193,7 @@ const playground = await playBundle();
 write(path + '/archive/play.js', playground.script);
 write(path + '/archive/rapier.wasm', playground.engine);
 add(path + '/archive/play.css', 'site/archive/play.css');
+add(path + '/archive/rapier-LICENSE.txt', 'node_modules/@dimforge/rapier3d-simd-compat/LICENSE');
 mkdirSync(path + '/archive/play');
 for (const [id, text] of playData(models, previews)) write(path + '/archive/play/' + id + '.json', text);
 write(path + '/archive/catalog.json', data);

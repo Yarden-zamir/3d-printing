@@ -310,10 +310,10 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     for (const m of g.children) m.geometry.dispose();
   };
   const whole = new Map();
-  function place(at, q) {
+  function place(at, q, hang) {
     for (const o of sim.bodies) if (o.look && ![...whole.values()].includes(o.look)) undress(o.look);
     for (const g of whole.values()) g.visible = false;
-    sim.place(at, q);
+    sim.place(at, q, hang);
     sim.bodies.forEach((o, i) => {
       if (whole.has(i)) (o.look = whole.get(i)).visible = true;
       else {
@@ -347,7 +347,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     }
     return v3(...t.map((x) => x / sum));
   };
-  const close = Math.max(26, Math.max(...data.size) * 2.3) * (small ? 1.35 : 1);
+  const close = Math.max(26, Math.max(...data.size) * 2.3) * (small ? 1.75 : 1);
   function look(at, far = close, angle = -2.15, rise = 0.55) {
     const from = at.clone().add(v3(Math.cos(angle), Math.sin(angle), rise).setLength(far));
     if (calm) {
@@ -360,7 +360,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
   const settle = () => {
     if (calm) for (let i = 0; i < 480; i++) sim.step();
   };
-  function lay(id, lift = 0.5, q) {
+  function lay(id, lift = 0.1, q) {
     const t = use.find((x) => x.id === id) || use.at(-1);
     state.times = state.now === t.id && !q ? state.times + 1 : 0;
     state.now = t.id;
@@ -368,10 +368,10 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     const g = things[t.id]?.position,
       [x, y] = g ? [g.x, g.y] : SPOTS[t.id],
       [sx, sy] = t.shift || [0, 0];
-    place([x + sx, y + sy, t.top + lift + data.size[2] / 2], q || about([0, 0, 1], t.turn + (state.times * Math.PI) / 2));
+    place([x + sx, y + sy, t.top + lift + data.size[2] / 2], q || about([0, 0, 1], t.turn + (state.times * Math.PI) / 2), state.times % 2 || q ? 0 : t.hang);
     settle();
     mark('[data-thing]', (b) => b.dataset.thing === t.id);
-    look(v3(x, y, t.top * 0.6 + (calm ? 0 : lift * 0.3)), close + lift * 1.1);
+    look(v3(x + sx, y + sy, t.top * 0.6 + (calm ? 0 : lift * 0.3)), close + lift * 1.1);
     tell('');
   }
   $('[data-group="0"]').innerHTML = use.map((t) => `<button type="button" data-thing="${t.id}">${t.name}</button>`).join('');
@@ -658,7 +658,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
   if (small) tell(help);
   $('.play-wait').remove();
   $('.play-menu').hidden = false;
-  box.playground = { sim, cam, orbit, lay, does, things, loose, middle };
+  box.playground = { sim, cam, orbit, lay, does, things, loose, middle, flying: () => !!state.fly };
   return () => {
     cancelAnimationFrame(raf);
     raf = -1; // nothing may start it again
