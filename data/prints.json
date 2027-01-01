@@ -163,6 +163,23 @@
     ]
   },
   {
+    "id":"drax-figure",
+    "job":"job-drax-figure",
+    "title":"Drax",
+    "date":"2026-12-23",
+    "summary":"A small warrior with a knife in each hand on a round base of rock, printed in black PETG.",
+    "story":"The figure and its base are one piece of black PETG. Supports hold up the arms and the knives while it prints. We have no photo of it without them yet, only the view from the printer camera.",
+    "outcomes":{"makerworld-3784714":"printed"},
+    "material":"PETG",
+    "printer":"Bambu Lab P2S",
+    "duration":"2h 14m",
+    "weight":18.22,
+    "setup":"One figure · Textured PEI",
+    "media":[
+      {"id":"plate","file":"approved/drax-figure-plate.webp","caption":"Our finished figure on the plate with its supports, seen by the printer camera."}
+    ]
+  },
+  {
     "id":"flexi-pangolin",
     "job":"job-flexi-pangolin",
     "title":"Flexi Pangolin",

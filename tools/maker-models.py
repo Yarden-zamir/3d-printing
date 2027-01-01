@@ -38,6 +38,7 @@ MODELS = {
         tilt(38) @ turn(np.radians(-60), [0, 1, 0]) @ UP,
     ),
     "makerworld-2880284": ("draks_1_color.3mf", 1.5, [{1}], tilt(8) @ UP),
+    "makerworld-3784714": ("Drax_the_Destroyer.3mf", 1.6, [{1}], tilt(8) @ UP),
 }
 
 
