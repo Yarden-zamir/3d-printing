@@ -13,6 +13,7 @@ import { parseArgs } from 'node:util';
 import { recordsOf } from '../../tools/hidden.mjs';
 import { HOME, openStore } from '../store.mjs';
 import { liveOf } from './live.mjs';
+import { loginEnv } from './login.mjs';
 import { tagOf } from './public.mjs';
 import { archive, kitshn, lock, passed, preview, settings, sync } from './sync.mjs';
 
@@ -99,7 +100,7 @@ async function main() {
   const home = HOME(), set = settings(home); if (!v.preview && (!set.card || !set.owner)) throw Error('Run setup with --card and --owner first.');
   const free = lock(home), store = openStore(home);
   try {
-    const site = v.preview ? preview(v.preview) : kitshn(set.card), make = async () => sync({ store, site, owner: set.owner, ...archive(), live: await liveOf(store), log: s => console.log(`   ${s}`) });
+    const site = v.preview ? preview(v.preview) : kitshn(set.card, { env: loginEnv(home) }), make = async () => sync({ store, site, owner: set.owner, ...archive(), live: await liveOf(store), log: s => console.log(`   ${s}`) });
     const c = {
       site, store, owner: set.owner, stamp: letters(Date.now()), origin: v.preview ?? 'https://prints.yarden-zamir.com', comments: 'https://print-comments.yarden-zamir.com', get: (url, o) => fetch(url, { ...o, signal: AbortSignal.timeout(20e3) }), say: s => console.log(s), waitMs: Number(v.wait ?? 10) * 60e3, stepMs: 5e3,
       prints: JSON.parse(readFileSync(join(resolve(import.meta.dirname, '../..'), 'data/prints.json'), 'utf8')),

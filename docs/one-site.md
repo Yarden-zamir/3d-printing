@@ -225,7 +225,18 @@ Each pass lists every row of the site and compares it with the store. A row that
 - **Errors.** A broken `site.json`, a missing card or an unknown command ends with exit code 1. A kitshn approval or refusal stops the sync; a lost connection or rows that keep changing make it wait longer each time and never end `watch`.
 - **Another account.** The store remembers which account the sync used. Another one stops with an explanation, because the earlier rows and hides would lose their protection. If the change is meant, run `once --new-account`.
 
-Its account has `release.deploy`, `site.configure`, `site.rows_list` and `site.rows_mutate` on the archive card. The first two make releases, the other two sync. Never give it `site.import`: that call may name any creator, so it could forge Yarden's orders. The account must not be Yarden's own.
+The sync has a login of its own: a device in the kitshn group "Print Lab sync", which may only use `site.rows_list` and `site.rows_mutate` on the archive card, until the end of 2027. Releases run under the thread that makes them, with `release.deploy` and `site.configure`. Never give either one `site.import`: that call may name any creator, so it could forge Yarden's orders. The account must not be Yarden's own.
+
+### Login and automatic start
+
+```sh
+node lab/web/login.mjs <group id> [name]          # asks Yarden, saves LAB_HOME/site-login.json for this Windows user only
+node lab/web/sync.mjs once --new-account         # once, when the account changed
+pwsh lab/web/autostart.ps1                       # starts watch now and at each sign-in to Windows; from the main checkout
+pwsh lab/web/autostart.ps1 -Restart              # after every release: watch keeps the old code and records until then
+```
+
+The token lasts one year. To renew it, move `site-login.json` away and run `login.mjs` again. Yarden ends the old one in kitshn under **Who** → the device → **Revoke device / token…**. `watch` writes to `LAB_HOME/sync.log`.
 
 ## Release
 
@@ -249,9 +260,9 @@ Only `node tools/release.mjs` makes a release, and only on the workshop PC. It s
 6. Run `once`. Look at the site signed out.
 7. Yarden signs in, opens `#desk` and copies the ID. Run `setup --owner`, then `once`.
 8. Run the [checks on the live site](#checks-on-the-live-site).
-9. Start `watch`.
+9. Set up the [login and the automatic start](#login-and-automatic-start).
 
-Every later release: tests, `node tools/release.mjs`, deploy comments, deploy archive, `node tools/live.mjs`.
+Every later release: tests, `node tools/release.mjs`, deploy comments, deploy archive, `node tools/live.mjs`, `pwsh lab/web/autostart.ps1 -Restart`.
 
 ### Checks on the live site
 

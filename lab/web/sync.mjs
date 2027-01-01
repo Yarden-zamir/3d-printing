@@ -19,6 +19,7 @@ import { apply, read, setAside } from './orders.mjs';
 import { copies } from './pictures.mjs';
 import { project as publicRows, publicId, tagOf } from './public.mjs';
 import { liveOf } from './live.mjs';
+import { loginEnv } from './login.mjs';
 
 export const BEAT_MS = 5 * 60e3, LIVE_MS = 60e3, SOON_MS = 15e3, KEEP_ORDERS_MS = 7 * 864e5;
 const PAGE = { pictures: 10, previews: 10 };
@@ -38,9 +39,9 @@ export function dense(v) {
 }
 
 // The two calls of the kitshn command. The input goes through stdin, so no row shows up in a command line.
-export function kitshn(card, { bin = 'kitshn', timeout = 60e3 } = {}) {
+export function kitshn(card, { bin = 'kitshn', timeout = 60e3, env } = {}) {
   const call = (op, input) => new Promise((done, fail) => {
-    const child = spawn(bin, ['op', op, '--input', '-', '--intent', 'Keep the Print Lab site in step with the workshop'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(bin, ['op', op, '--input', '-', '--intent', 'Keep the Print Lab site in step with the workshop'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env });
     let out = '', err = ''; const timer = setTimeout(() => child.kill(), timeout);
     child.stdout.on('data', s => (out += s)); child.stderr.on('data', s => (err += s)); child.stdin.on('error', () => {});
     child.on('error', e => { clearTimeout(timer); fail(new SiteError('unreachable', e.message)); });
@@ -276,7 +277,7 @@ async function main() {
     }
     if (!v.preview && !set.card) throw Error('The site is not set. Run setup first.');
     free = lock(home);
-    const say = s => console.log(`${new Date().toISOString().slice(0, 19)}Z ${s}`), run = sync({ store, site: v.preview ? preview(v.preview) : kitshn(set.card), owner: set.owner, ...archive(), live, log: say, allowDelete: v['allow-delete'], newAccount: v['new-account'] });
+    const say = s => console.log(`${new Date().toISOString().slice(0, 19)}Z ${s}`), run = sync({ store, site: v.preview ? preview(v.preview) : kitshn(set.card, { env: loginEnv(home) }), owner: set.owner, ...archive(), live, log: say, allowDelete: v['allow-delete'], newAccount: v['new-account'] });
     if (mode === 'withdraw') { if (!v.preview) store.siteState('pass', null); const r = await run.withdraw(); return say(`${r.removed} rows removed.${r.waiting ? ` ${r.waiting} orders were never applied, because the owner is not set. Their hides stay in the store until Yarden decides.` : ''} The store is unchanged. The pages show the archive alone.`); }
     if (!set.owner) say('The owner is not set, so orders wait. The signed-in page shows the ID.');
     let stop = new AbortController(), lastOrder = 0, failed = 0;
