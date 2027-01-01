@@ -50,7 +50,7 @@ Record digest and size in `data/published-geometry.json` and `data/published-mod
 
 ## Add the timelapse of a print
 
-Studio lists the timelapses of Carl under Device → Storage and downloads them. Originals stay in `private/archive/timelapses`. The time in a file name runs about six hours ahead of the local start in Print History, so match a video by its content too. Give each clip the media ID `timelapse` and put it after our photos. Its last frame can serve as our photo of the finished part.
+Publish the timelapse of every print by default, unless Yarden says otherwise or the print is hidden. Studio lists the timelapses of Carl under Device → Storage and downloads them. Originals stay in `private/archive/timelapses`. The time in a file name runs about six hours ahead of the local start in Print History, so match a video by its content too. Give each clip the media ID `timelapse` and put it after our photos. Its last frame can serve as our photo of the finished part.
 
 Two things must never show. The right edge of the frame shows the room, so keep the left 1560 of 1920 pixels. A QR label on the front of the bed shows below row 890 while the bed is high, so keep the top 870 rows. For a tall print move that window down only after the label has left the frame. Look at frames from the whole clip before you publish it.
 
