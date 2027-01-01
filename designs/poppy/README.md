@@ -65,17 +65,7 @@ $U --with pillow designs/poppy/sheet.py      # needs those pictures of all six c
 
 ## Play with her
 
-```sh
-$U --with numpy --with scipy --with networkx --with trimesh --with fast-simplification designs/poppy/sim/pack.py flame   # after shape.py flame 0.35
-node designs/poppy/sim/build.mjs flame     # out/sim/flame.html, one file, opens without a network
-node designs/poppy/sim/serve.mjs           # the same page on http://127.0.0.1:4177/
-node designs/poppy/sim/check.mjs flame 0   # and 1: two halves, side by side. Every thing twice, then lifting and shaking
-node designs/poppy/sim/try.mjs             # real mouse in a real browser, with pictures
-```
-
-17 things to lay her on are in `sim/world.js`. The hinges are the plan of the version before: the spine bends only down, 41°, and back 6°; arms swing from flat to 104°. Friction 0.45, 78 g, no friction in the hinges. Parts of her own body pass through each other, except head and tail. It shows how she lies and hangs, not strength, fit or grip.
-
-Rapier: limits work on impulse joints only, multibody joints ignore them. Thin walls must be solid pieces, or she gets stuck in them.
+She is in the playground of the site: `/?play=poppy-flame`. Joints and limits: `data/play/poppy-flame.json`, explained in `docs/play.md`.
 
 ## Round 2: characters on shape A
 
