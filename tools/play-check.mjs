@@ -12,6 +12,8 @@ export async function check(data, { material = 'pla', say = () => {}, things = [
   await ready();
   const sim = new Sim(data, materialsFrom(strengths()).find((m) => m.id === material));
   sim.breaks = false;
+  // A print that bends has slices here, not the parts of its file.
+  data = sim.data;
   sim.ground(DESK.half, DESK.at);
   const big = Math.max(...data.size) > 30,
     use = THINGS.filter((t) => t.parts.length && !big && things.includes(t.id));

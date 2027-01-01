@@ -45,7 +45,7 @@ test('play data holds numbers and part names only', () => {
       walk(v);
     }
   })(models.map((m) => read(m.id)));
-  const known = 'v stamp shapes scale pose q t size grams volume weighed pieces parts name at heading hulls cuts seams joints a b yaw pitch roll slide drag arm holds hang split piece axis ghost opener bar tab hand thickness made from to crack'.split(' ');
+  const known = 'v stamp shapes scale pose q t size grams volume weighed pieces parts name at heading hulls cuts seams joints a b yaw pitch roll slide drag arm holds hang split piece axis ghost opener bar tab hand thickness made from to crack breaks'.split(' ');
   assert.deepEqual([...keys].filter((k) => !known.includes(k)), []);
 });
 test('pieces are numbered by their first triangle', () => {
@@ -190,9 +190,9 @@ test('the bottle card opens or breaks where the 3D calculation says', async () =
     sim.form({ thick: mm / d.thickness.made, material: plastics.find((p) => p.id === id) });
     let newtons;
     const hand = sim.hang({ at: BOTTLE.at, top: BOTTLE.top, release, open: (n) => (newtons = n) });
-    const g = sim.grab(sim.bodies[0], hand);
+    const g = sim.grab(hand.o, hand.at);
     for (let i = 0; i < 1500 && !newtons && !sim.broken; i++) {
-      g.goal = [hand[0], hand[1], hand[2] + i / 20];
+      g.goal = [hand.at[0], hand.at[1], hand.at[2] + i / 20];
       sim.step();
     }
     return { newtons, broken: sim.broken, grams: sim.mass() };
@@ -207,6 +207,37 @@ test('the bottle card opens or breaks where the 3D calculation says', async () =
   assert((await lift('pla', 0.76, 34)).broken);
   const steel = await lift('steel', 0.76, 86);
   assert(steel.newtons && steel.grams > 12 && steel.grams < 32, JSON.stringify(steel));
+});
+test('a print bends as a beam of its material does', async () => {
+  const d = read('bottle-card');
+  // Held at one end, pressed at the other. In cm.
+  const bend = async (id, newtons) => {
+    const sim = await world(d, 'pla');
+    sim.breaks = false;
+    sim.form({ material: plastics.find((p) => p.id === id) });
+    assert(sim.data.flex, id + ' bends');
+    sim.place([0, 0, 60]);
+    const end = sim.bodies.at(-1).body,
+      start = end.translation().z;
+    sim.hold(sim.bodies[0], sim.spot(sim.bodies[0], [0, 0, 0]));
+    for (const o of sim.bodies) o.body.setGravityScale(0, true);
+    for (let i = 0; i < 1200; i++) {
+      for (const o of sim.bodies) o.body.resetForces(false);
+      end.addForce({ x: 0, y: 0, z: -newtons * 1e5 }, true);
+      sim.step();
+    }
+    const far = sim.data.parts.at(-1).at[0];
+    const beam = sim.data.joints.reduce((s, j) => s + (newtons * 1e5 * (far - j.at[0]) ** 2) / j.spring[1], 0);
+    return { real: start - end.translation().z, beam };
+  };
+  for (const [id, n] of [['pla', 3], ['tpu-ams', 0.3], ['tpu-95a', 0.05]]) {
+    const { real, beam } = await bend(id, n);
+    assert(Math.abs(real / beam - 1) < 0.25, `${id}: ${real.toFixed(2)} cm, beam ${beam.toFixed(2)} cm`);
+  }
+  // The same push bends TPU for AMS at least five times as far as PLA.
+  assert((await bend('tpu-ams', 0.3)).real > 5 * (await bend('pla', 0.3)).real);
+  const figure = await world(read('makerworld-3784714'), 'pla');
+  assert(!figure.data.flex, 'a thick figure stays stiff');
 });
 test('laying a print down never breaks it', async () => {
   for (const [id, plastic] of [['makerworld-2825204', 'petg-esun-hs'], ['makerworld-2207601', 'pla'], ['solstice', 'pla']]) {

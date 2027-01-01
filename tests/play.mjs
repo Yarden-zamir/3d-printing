@@ -79,6 +79,29 @@ async function desktop() {
   await page.waitForFunction((z) => Math.max(...document.querySelector('.play').playground.sim.bodies.map((o) => o.body.worldCom().z)) > z + 2, low[2], { timeout: 20000 });
   await page.mouse.up();
   await settled(page);
+  // Every way a release can get lost still ends the hold.
+  const held = () => look(page, ({ sim, state }) => !!sim.hand || state.carry);
+  const press = async () => {
+    const q = await where(page);
+    await page.mouse.move(q.x, q.y);
+    await page.mouse.down();
+    await page.mouse.move(q.x + 10, q.y - 40, { steps: 3 });
+    assert(await held());
+  };
+  await press();
+  await page.evaluate(() => {
+    window.eat = (e) => e.stopImmediatePropagation();
+    addEventListener('pointerup', window.eat, { capture: true, once: true });
+    document.querySelector('.play canvas').addEventListener('lostpointercapture', window.eat, { capture: true, once: true });
+  });
+  await page.mouse.up();
+  await page.mouse.move(700, 400);
+  assert.equal(await held(), false, 'a mouse without a button holds nothing');
+  await settled(page);
+  await press();
+  await page.mouse.up();
+  assert.equal(await held(), false);
+  await settled(page);
   // Break and mend.
   // A pin goes in where somebody taps, shows itself, and comes out again.
   await page.locator('[data-do=pin]').click();

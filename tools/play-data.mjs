@@ -17,9 +17,10 @@ export const stampOf = (m, previews) =>
     .digest('hex')
     .slice(0, 16);
 // The low values of a short load, in MPa: along the layers (xy) and between them (z). Real prints have weak spots.
+// `young` is the stiffness along the layers.
 export function strengths() {
   const { materials } = json('lab/verify/materials.json');
   return Object.fromEntries(
-    ['pla', 'petg-esun-hs', 'tpu-ams', 'tpu-95a'].map((id) => [id, { xy: materials[id].use.strength_xy_mpa[0], z: materials[id].use.strength_z_mpa[0] }]),
+    ['pla', 'petg-esun-hs', 'tpu-ams', 'tpu-95a'].map((id) => [id, { xy: materials[id].use.strength_xy_mpa[0], z: materials[id].use.strength_z_mpa[0], young: materials[id].use.modulus_xy_mpa[0] }]),
   );
 }

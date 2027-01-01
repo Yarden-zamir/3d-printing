@@ -63,6 +63,12 @@ Three short forms read the parts from the mesh, for prints in one piece whose pa
 | Defy stand | Five parts that hold together until the force is too much. The forces are estimated |
 | Card Holder | Rigid. We put its parts together only for the picture, so the mesh does not show how they move |
 
+## Bending
+
+A print of one part that gives way more than 5 mm under 1 kg at its end is cut into 8 to 16 slices along its long side, with a spring between each two. The spring follows from the real section and the stiffness in `lab/verify/materials.json`, as in a beam (`flex.js`). A test compares it with the formula. So a card or a phone case bends, in TPU by far, and a thick figure stays stiff. The surface is one skin over the slices. It bends along the long side and twists, not across it.
+
+The links of a toy with joints stay stiff in every material. Only their joints move.
+
 ## Strength
 
 The tool measures each flat section through a part. At a hit or a pull the page works out the force and the bending that the section must carry, from the motion of both sides and the contacts. A falling weight counts also when the print itself does not move. It breaks above the **low** strength in `lab/verify/materials.json`: along the layers, or between them for a section across z. Infill carries nothing, but anything up to 3.5 mm counts as solid wall.

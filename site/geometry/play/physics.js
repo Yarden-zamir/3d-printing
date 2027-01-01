@@ -1,6 +1,7 @@
 // A print as solid parts on joints, and where it breaks. cm, g, s, z up, table top at z = 0. No drawing here, so Node can test it.
 import RAPIER from '@dimforge/rapier3d-simd-compat';
 import { turn, mul, about, back } from './pieces.js';
+import { slices, strain } from './flex.js';
 export const DT = 1 / 240,
   DEG = Math.PI / 180,
   FLOOR = -75;
@@ -9,6 +10,7 @@ export const DT = 1 / 240,
 const JOINT = 2,
   ARM = 1, // cm: how far apart the two sides of a joint carry a bend, unless the joint has its own `arm`
   SLACK = 0.2, // the share of a knock that is left in a chain of loose links
+  YIELD = 0.25, // and in a print that bends: both are set by what breaks and what must not
   PATCH = 0.25; // cm²: where a hard thing meets a print
 const MPA = 1e7, // 1 MPa in g/(cm s²)
   NEWTON = 1e5,
@@ -63,11 +65,6 @@ export class Sim {
     w.integrationParameters.numSolverIterations = 16;
     w.integrationParameters.numInternalPgsIterations = 4;
     w.integrationParameters.lengthUnit = 1;
-    // Neighbors on a joint overlap inside it. Their joint keeps them apart, not their surfaces.
-    const near = data.parts.map((_, i) => new Set([i]));
-    const pairs = data.joints.map((j) => [j.a, j.b]);
-    for (const [a, b] of pairs) near[a].add(b), near[b].add(a);
-    this.apart = near.map((s) => new Set([...s].flatMap((i) => [...near[i]])));
     this.hooks = {
       filterContactPair: (_, __, b1, b2) => {
         const p = this.partOf.get(b1),
@@ -76,8 +73,6 @@ export class Sim {
       },
       filterIntersectionPair: () => true,
     };
-    // Nested parts are filled solids here, so they would push each other out. Their joints keep them in place.
-    if (data.ghost) for (const s of this.apart) data.parts.forEach((_, i) => s.add(i));
     this.partOf = new Map();
     this.events = new RAPIER.EventQueue(true); // without a queue the engine ignores the hooks
     this.base = data;
@@ -95,7 +90,7 @@ export class Sim {
     const grams = material.solid ? this.base.volume * k * material.density : this.base.grams * k * heavy,
       share = grams / this.base.grams;
     Object.assign(this, { thick, material });
-    const data = (this.data = {
+    let data = {
       ...this.base,
       grams,
       volume: this.base.volume * k,
@@ -109,7 +104,20 @@ export class Sim {
         // [i, j, axis, area, middle xyz, spread xx yy zz xy xz yz]
         seams: p.seams?.map(([i, j, a, area, x, y, z, xx, yy, zz, xy, xz, yz]) => [i, j, a, a === 2 ? area : area * k, x, y, z * k, xx, yy, zz * k * k, xy, xz * k, yz * k]),
       })),
-    });
+    };
+    // Infill is softer than a solid. Anything up to 3.5 mm is all wall.
+    const filled = Math.min(1, Math.max(0.35 / Math.min(...data.size), data.grams / (data.volume * material.density)));
+    const bent = data.parts.length === 1 && !data.joints.length && slices(data, { young: material.strong.young * filled, breaks: data.breaks });
+    if (bent) data = bent;
+    this.data = data;
+    w.integrationParameters.numSolverIterations = data.flex ? 30 : 16;
+    this.checked = false;
+    // Neighbors on a joint overlap inside it. Their joint keeps them apart, not their surfaces.
+    const near = data.parts.map((_, i) => new Set([i]));
+    for (const { a, b } of data.joints) near[a].add(b), near[b].add(a);
+    this.apart = near.map((s) => new Set([...s].flatMap((i) => [...near[i]])));
+    // Nested parts are filled solids here, so they would push each other out. Their joints keep them in place.
+    if (data.ghost) for (const s of this.apart) data.parts.forEach((_, i) => s.add(i));
     this.solids = data.parts.map((p) => {
       const points = p.hulls.map((h) => Float32Array.from(h, (x) => x / 1000));
       const bulk = points.map((h) => {
@@ -122,6 +130,15 @@ export class Sim {
       const volume = bulk.reduce((s, x) => s + x.volume, 0);
       return points.map((h, i) => ({ points: h, at: bulk[i].at, volume: bulk[i].volume, grams: (p.grams * bulk[i].volume) / volume }));
     });
+    if (data.flex) {
+      // Each slice weighs what its solids hold.
+      const space = this.solids.map((l) => l.reduce((s, x) => s + x.volume, 0)),
+        all = space.reduce((s, x) => s + x, 0);
+      data.parts.forEach((p, i) => {
+        p.grams = (data.grams * space[i]) / all;
+        for (const x of this.solids[i]) x.grams = (p.grams * x.volume) / space[i];
+      });
+    }
     this.sections = data.parts.map(sectionsOf);
   }
   solid(desc, body, friction = 0.5) {
@@ -198,7 +215,7 @@ export class Sim {
         .setTranslation(...position)
         .setRotation(rotation)
         .setLinearDamping(0.15)
-        .setAngularDamping(many ? 2.5 : 0.4)
+        .setAngularDamping(many && !this.data.flex ? 2.5 : 0.4)
         .setCcdEnabled(true)
         .setCanSleep(true),
     );
@@ -212,7 +229,7 @@ export class Sim {
     }
     // Small linked parts turn too easily for a steady chain.
     if (many) {
-      const k = Math.min(15, 2 * grams);
+      const k = this.data.flex ? 3 : Math.min(15, 2 * grams); // slices need it for stiff springs, measured against the beam
       // A part of half a gram that carries fifty pulls its joint open. So very light parts are harder to move, yet weigh the same.
       const more = Math.max(0.001, (this.data.grams / this.data.parts.length) * 1.5 - grams);
       body.setAdditionalMassProperties(more, V([0, 0, 0]), V([k, k, k]), still, true);
@@ -269,11 +286,20 @@ export class Sim {
       [j.yaw, 5, M.AngZ],
     ];
     let mask = M.LinX | M.LinY;
-    for (const [range, , bit] of [...free, [j.slide, 2, M.LinZ]]) if (!range) mask |= bit;
+    for (const [range, , bit] of [...free, [j.slide, 2, M.LinZ]]) if (!range && !(j.spring && bit !== M.LinZ)) mask |= bit;
     const at = [local(a), local(b)];
     const made = this.world.createImpulseJoint(RAPIER.JointData.generic(V(at[0]), V(at[1]), V([1, 0, 0]), mask), a.body, b.body, true);
     // The public call sets limits for single-axis joints only. The engine takes them for each axis.
     for (const [range, axis] of free) if (range) made.rawSet.jointSetLimits(made.handle, axis, range[0] * DEG, range[1] * DEG);
+    if (j.spring)
+      for (const k of [0, 1, 2]) {
+        // A little of the energy is lost in the plastic, more of it in a soft one.
+        const inert = Math.min(a.grams, b.grams) * 0.6,
+          damp = 2 * this.material.loss * Math.sqrt(j.spring[k] * inert);
+        made.rawSet.jointConfigureMotorModel(made.handle, 3 + k, 1);
+        made.rawSet.jointConfigureMotor(made.handle, 3 + k, 0, 0, j.spring[k], damp);
+        made.rawSet.jointSetLimits(made.handle, 3 + k, -1.2, 1.2);
+      }
     if (j.slide) {
       made.rawSet.jointSetLimits(made.handle, 2, j.slide[0] / 10, j.slide[1] / 10);
       // Plastic on plastic: it stays where it was pushed until something heavier than `drag` moves it.
@@ -303,6 +329,20 @@ export class Sim {
       g.o.body,
       true,
     );
+  }
+  // A bending print follows the hand as far as it likes. So against a pin the hand pulls with a spring instead of
+  // leading the piece, and back in the air it leads again.
+  #yield(g) {
+    g.spring = !g.spring;
+    if (g.spring) {
+      this.world.removeImpulseJoint(g.made, true);
+      const k = (this.hook ? GIVE.lever : GIVE.pull) * NEWTON;
+      g.h.setTranslation(V(g.goal), true);
+      g.made = this.world.createImpulseJoint(RAPIER.JointData.spring(0, k, 2 * Math.sqrt(k * 4), V([0, 0, 0]), V(g.local)), g.h, g.o.body, true);
+    } else {
+      g.h.setTranslation(V(this.spot(g.o, g.local)), true);
+      this.#tie(g);
+    }
   }
   grab(o, point) {
     this.release();
@@ -361,7 +401,9 @@ export class Sim {
 
   step() {
     const g = this.hand;
-    if (g) {
+    if (g && !!g.spring !== !!(this.data.flex && this.pulling())) this.#yield(g);
+    if (g?.spring) g.h.setNextKinematicTranslation(V(g.goal));
+    else if (g) {
       const p = A(g.h.translation()),
         d = add(g.goal, p, -1),
         L = Math.hypot(...d);
@@ -420,24 +462,33 @@ export class Sim {
       lean = Math.atan2(CROWN.high, wide) + Math.atan2(rise, reach),
       q = about([0, 1, 0], lean);
     if (!this.bodies.length) this.place([0, 0, 50]);
-    const o = this.bodies[0],
-      local = (p) => add(z(p), this.data.parts[0].at, -1);
-    o.body.setRotation(q, true);
-    const shift = add([at[0] + CROWN.skirt - wide, at[1], top], this.spot(o, local(bar)), -1);
-    o.body.setTranslation(V(add(A(o.body.translation()), shift)), true);
-    // The card lies around the cap closer than its solids do. On the hook the lever decides, not their contact.
-    this.#touch(o, false);
-    o.body.setLinvel(V([0, 0, 0]), true);
-    o.v = o.w = [0, 0, 0];
-    const pin = this.hold(o, this.spot(o, local(tab)));
+    // Lay the whole print back as it was made, leaning on the cap. It may be one body or many slices.
+    const to = (p) => add([at[0] + CROWN.skirt - wide, at[1], top], turn(q, add(p, z(bar), -1)));
+    for (const o of this.bodies) {
+      o.body.setRotation(q, true);
+      o.body.setTranslation(V(to(this.data.parts[o.part].at)), true);
+      o.body.setLinvel(V([0, 0, 0]), true);
+      o.body.setAngvel(V([0, 0, 0]), true);
+      o.v = o.w = [0, 0, 0];
+      // The card lies around the cap closer than its solids do. On the hook the lever decides, not their contact.
+      this.#touch(o, false);
+    }
+    // A place of the print as made, on the body that holds it.
+    const on = (p) => {
+      const o = this.data.flex ? this.bodies.find((o) => p[this.data.flex.axis] < this.data.flex.edges[o.part + 1]) || this.bodies.at(-1) : this.bodies[0];
+      return { o, local: add(z(p), this.data.parts[o.part].at, -1) };
+    };
+    const grip = on(hand),
+      hold = on(tab),
+      pin = this.hold(hold.o, this.spot(hold.o, hold.local));
     pin.hook = true;
-    this.hook = { pin, bar: local(bar), hand: local(hand), axis: [0, 1, 0], need: release * NEWTON * reach, release, open };
-    return this.spot(o, local(hand));
+    this.hook = { pin, bar: on(bar), grip, axis: [0, 1, 0], need: release * NEWTON * reach, release, open };
+    return { o: grip.o, at: this.spot(grip.o, grip.local) };
   }
   // What the hand must give at its place, in N.
   needed() {
-    const h = this.hook;
-    return h.need / Math.hypot(...add(this.spot(h.pin.o, h.hand), this.spot(h.pin.o, h.bar), -1)) / NEWTON;
+    const { need, grip, bar } = this.hook;
+    return need / Math.hypot(...add(this.spot(grip.o, grip.local), this.spot(bar.o, bar.local), -1)) / NEWTON;
   }
   #touch(o, on) {
     for (let i = 0; i < o.body.numColliders(); i++) o.body.collider(i).setCollisionGroups(on ? 0xffffffff : 0);
@@ -446,15 +497,14 @@ export class Sim {
     const h = this.hook,
       pull = this.pulling() && this.pull();
     if (!pull) return (h.now = 0);
-    const turn = -dot(cross(add(pull.at, this.spot(h.pin.o, h.bar), -1), pull.f), h.axis);
-    h.now = Math.max(0, turn / h.need);
+    const moment = -dot(cross(add(pull.at, this.spot(h.bar.o, h.bar.local), -1), pull.f), h.axis);
+    h.now = Math.max(0, moment / h.need);
     if (h.now < 1) return;
-    const newtons = pull.newtons,
-      o = h.pin.o;
+    const newtons = pull.newtons;
     this.unpin(h.pin);
     // It comes up with the cap and touches things again once it is clear of the bottle.
-    this.hand.goal = add(A(this.hand.h.translation()), [2, 0, 3]);
-    this.later = { steps: 90, run: () => this.bodies.includes(o) && this.#touch(o, true) };
+    this.hand.goal = add(this.spot(this.hand.o, this.hand.local), [2, 0, 3]);
+    this.later = { steps: 90, run: () => this.bodies.forEach((o) => this.#touch(o, true)) };
     h.open(newtons);
   }
 
@@ -490,12 +540,12 @@ export class Sim {
     const pull = this.pulling() ? this.pull() : undefined;
     this.strainNow = 0;
     if (jolt < 40 * G && !pull) return;
-    const { strong } = this.material,
+    const { strong, tough = 1 } = this.material,
       soft = pull ? 1 : this.material.soft,
       // Infill and the air in it carry nothing.
       solid = Math.min(1, this.data.grams / (this.data.volume * this.material.density));
     let worst = { share: 0 };
-    const loose = this.data.joints.some((j) => j.yaw || j.pitch || j.roll);
+    const loose = this.data.flex || this.data.joints.some((j) => j.yaw || j.pitch || j.roll);
     for (const o of this.bodies) {
       o.outer = undefined;
       o.q = o.body.rotation();
@@ -543,7 +593,7 @@ export class Sim {
         if (!load && g.includes(this.hand)) load = { f: pull.f, m: cross(add(pull.at, found.at, -1), pull.f) };
       }
       if (!load) return;
-      const share = limit(load) * soft * (pull || !loose ? 1 : SLACK);
+      const share = limit(load) * soft * (pull || !loose ? 1 : this.data.flex ? YIELD : SLACK);
       if (share > worst.share) worst = { share, ...found };
     };
     const empty = () => ({ f: [0, 0, 0], m: [0, 0, 0], held: [] });
@@ -567,7 +617,7 @@ export class Sim {
           return t;
         });
         // Layers are stacked along z as the print lies, so a section across z opens between two layers.
-        const limit = strong[s.axis === 2 ? 'z' : 'xy'] * MPA * Math.min(1, Math.max(solid, 0.35 / seam.thick)) / (this.data.crack ?? this.material.crack); // the outer walls fill anything up to 3.5 mm
+        const limit = strong[s.axis === 2 ? 'z' : 'xy'] * MPA * tough * Math.min(1, Math.max(solid, 0.35 / seam.thick)) / (this.data.crack ?? this.material.crack); // the outer walls fill anything up to 3.5 mm
         judge(sum, other, (load) => seam.stress(turn(back(o.q), load.f), turn(back(o.q), load.m)) / limit, { o, sides, at, axis: s.axis, place: s.place });
       }
     }
@@ -578,6 +628,13 @@ export class Sim {
         beyond(x, from, at, t);
         return t;
       });
+      if (j.j.section) {
+        const s = j.j.section,
+          limit = (strong[s.axis === 2 ? 'z' : 'xy'] * MPA * Math.min(1, Math.max(solid, 0.175 / Math.min(...s.far))) * tough) / (tough > 1 ? 1 : (this.data.crack ?? this.material.crack));
+        const local = back(j.a.q);
+        judge(sum, other, (load) => strain(s, turn(local, load.f), turn(local, load.m)) / limit, { joint: j, at });
+        continue;
+      }
       const holds = (j.j.holds || JOINT * strong.z) * NEWTON;
       // Inside its range a joint just turns. At a stop, or about a locked axis, it has to carry the bend.
       const r = mul(back(j.a.body.rotation()), j.b.body.rotation()),
@@ -592,7 +649,9 @@ export class Sim {
     // Crushed between a hard thing and the desk: no section is bent, but the walls give way where it hits.
     for (const o of this.bodies) {
       const hit = outer(o).reduce((a, c) => (Math.hypot(...c.f) > Math.hypot(...(a?.f || [0, 0, 0])) ? c : a), undefined);
-      const share = hit ? (Math.hypot(...hit.f) / (PATCH * strong.xy * MPA * solid)) * soft : 0;
+      // Squeezed from two sides or hit on one: many small contacts add up to one force.
+      const all = outer(o).reduce((t, c) => [t[0] + Math.hypot(...c.f), add(t[1], c.f)], [0, [0, 0, 0]]),
+        share = hit ? ((all[0] + Math.hypot(...all[1])) / 2 / (PATCH * strong.xy * MPA * solid * tough)) * soft : 0;
       if (share <= Math.max(1 / this.brittle, worst.share)) continue;
       const found = this.#nearest(o, hit.at);
       if (found) worst = { share, ...found };
@@ -622,10 +681,10 @@ export class Sim {
   }
   pull() {
     const g = this.hand,
-      at = A(g.h.translation()),
+      at = g.spring ? this.spot(g.o, g.local) : A(g.h.translation()),
       d = add(g.goal, at, -1),
       L = Math.hypot(...d),
-      newtons = Math.min(400, Math.max(0, L - 0.5) * (this.hook ? GIVE.lever : GIVE.pull));
+      newtons = Math.min(400, Math.max(0, L - (g.spring ? 0 : 0.5)) * (this.hook ? GIVE.lever : GIVE.pull));
     return newtons ? { at, newtons, f: d.map((x) => (x / L) * newtons * NEWTON) } : undefined;
   }
   #contacts(o) {
@@ -690,13 +749,14 @@ export class Sim {
         }
       }
     }
-    this.onbreak?.({ at, joint: !!joint, o, pieces, axis, place });
+    this.onbreak?.({ at, joint: joint && !joint.j.section, slice: joint?.j.section && joint.j.a, o, pieces, axis, place });
   }
 
   // ---- for tests and the page ----
   // Degrees beyond a limit, per joint, from the real poses.
   over() {
     return this.joints.map(({ j, a, b }) => {
+      if (j.spring) return 0;
       const r = mul(back(a.body.rotation()), b.body.rotation()),
         s = r.w < 0 ? -1 : 1;
       return Math.max(

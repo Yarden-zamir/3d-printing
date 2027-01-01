@@ -83,7 +83,7 @@ function triangles(file, number, area, data) {
   return out.map((o) => (o.corners.length ? o : undefined));
 }
 // Cut a list of triangles with a flat plane, as the break does.
-function cut(list, axis, place) {
+function cut(list, axis, place, rough = 0.05) {
   const sides = [0, 1].map(() => ({ c: [], n: [], h: [] }));
   const corner = (i) => [...list.corners.subarray(i * 3, i * 3 + 3), ...list.normals.subarray(i * 3, i * 3 + 3), list.high[i]];
   const put = (s, ...corners) => {
@@ -94,7 +94,7 @@ function cut(list, axis, place) {
     }
   };
   // A little unevenness, so the edge looks torn and not sawn.
-  const far = (c) => c[axis] - place - 0.05 * Math.sin(c[(axis + 1) % 3] * 23) * Math.cos(c[(axis + 2) % 3] * 19);
+  const far = (c) => c[axis] - place - rough * Math.sin(c[(axis + 1) % 3] * 23) * Math.cos(c[(axis + 2) % 3] * 19);
   for (let i = 0; i < list.high.length; i += 3) {
     let t = [corner(i), corner(i + 1), corner(i + 2)];
     const d = t.map(far),
@@ -323,11 +323,104 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     scene.remove(g);
     for (const m of g.children) m.geometry.dispose();
   };
+  // A bending print is one skin over its slices. Each corner follows the two slices next to it.
+  let skin;
+  function wrap() {
+    if (skin?.of === sim.data) return skin;
+    if (skin) {
+      for (const m of skin.meshes) {
+        scene.remove(m);
+        m.geometry.dispose();
+        m.skeleton.dispose();
+      }
+      for (const b of skin.bones) scene.remove(b);
+      skin = undefined;
+    }
+    if (!sim.data.flex) return;
+    const { axis, edges } = sim.data.flex,
+      home = data.parts[0].at,
+      tall = axis === 2 ? sim.thick : 1,
+      rest = sim.data.parts.map((p) => p.at);
+    const bones = rest.map((p) => {
+      const b = new THREE.Bone();
+      b.position.set(...p);
+      scene.add(b);
+      b.updateMatrixWorld();
+      return b;
+    });
+    const skeleton = () => new THREE.Skeleton(bones, rest.map((p) => new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2])));
+    const meshes = parts[0].map((list) => {
+      // Large flat faces have corners only at their rim. They need some along the way to bend.
+      const pieces = [];
+      let left = list;
+      edges.slice(1).forEach((to, i) => {
+        const half = (edges[i] + to) / 2;
+        for (const [at, rough] of [[half, 0], [to, 0.03]]) {
+          if (!left) return;
+          const last = i === rest.length - 1 && at === to;
+          const [low, high] = last ? [left] : cut(left, axis, at / tall - home[axis], rough);
+          if (low) pieces.push([i, low]);
+          left = high;
+        }
+      });
+      const count = pieces.reduce((s, [, l]) => s + l.high.length, 0),
+        all = { area: list.area, corners: new Float32Array(count * 3), normals: new Float32Array(count * 3), high: new Float32Array(count) },
+        slice = new Uint8Array(count);
+      let n = 0;
+      for (const [i, l] of pieces) {
+        all.corners.set(l.corners, n * 3);
+        all.normals.set(l.normals, n * 3);
+        all.high.set(l.high, n);
+        slice.fill(i, n, n + l.high.length);
+        n += l.high.length;
+      }
+      for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) all.corners[i * 3 + k] = (all.corners[i * 3 + k] + home[k]) * (k === 2 ? sim.thick : 1);
+      const o = {};
+      dress(o, [all]);
+      const flat = o.look.children[0];
+      scene.remove(o.look);
+      const g = flat.geometry;
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(count * 4), 4));
+      g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(count * 4), 4));
+      const m = new THREE.SkinnedMesh(g, flat.material);
+      m.frustumCulled = false;
+      m.castShadow = m.receiveShadow = true;
+      m.bindMode = THREE.DetachedBindMode;
+      m.bind(skeleton(), new THREE.Matrix4());
+      m.userData.slice = slice;
+      scene.add(m);
+      return m;
+    });
+    return (skin = { of: sim.data, bones, meshes, axis, rest: rest.map((p) => p[axis]) });
+  }
+  // Across a broken joint nothing blends any more.
+  function weigh(broken = new Set()) {
+    for (const m of skin.meshes) {
+      const at = m.geometry.attributes.position,
+        { skinIndex: index, skinWeight: weight } = m.geometry.attributes;
+      m.userData.slice.forEach((s, i) => {
+        const c = at.array[i * 3 + skin.axis],
+          next = s + (c < skin.rest[s] ? -1 : 1),
+          joined = next >= 0 && next < skin.rest.length && !broken.has(Math.min(s, next)),
+          share = joined ? Math.min(0.5, Math.abs(c - skin.rest[s]) / Math.abs(skin.rest[next] - skin.rest[s])) : 0;
+        index.setXYZW(i, s, joined ? next : s, 0, 0);
+        weight.setXYZW(i, 1 - share, share, 0, 0);
+      });
+      index.needsUpdate = weight.needsUpdate = true;
+    }
+  }
+  const snapped = new Set();
   const whole = new Map();
   function place(at, q, hang) {
-    for (const o of sim.bodies) if (o.look && ![...whole.values()].includes(o.look)) undress(o.look);
+    for (const o of sim.bodies) if (o.look && !o.look.isBone && ![...whole.values()].includes(o.look)) undress(o.look);
     for (const g of whole.values()) g.visible = false;
     sim.place(at, q, hang);
+    if (wrap()) {
+      snapped.clear();
+      weigh();
+      sim.bodies.forEach((o, i) => (o.look = skin.bones[i]));
+      return wake();
+    }
     sim.bodies.forEach((o, i) => {
       if (whole.has(i)) {
         (o.look = whole.get(i)).visible = true;
@@ -340,7 +433,8 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     });
     wake();
   }
-  sim.onbreak = ({ joint, o, pieces, axis, place: at }) => {
+  sim.onbreak = ({ joint, slice, o, pieces, axis, place: at }) => {
+    if (slice !== undefined && slice !== false) weigh(snapped.add(slice));
     if (pieces) {
       const halves = o.look.userData.lists.map((l) => cut(l, axis, axis === 2 ? at / sim.thick : at));
       if (![...whole.values()].includes(o.look)) undress(o.look);
@@ -527,7 +621,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
 
   // Hook it on the cap, with the hand already at the end of the lever.
   state.cap = BOTTLE.caps[1][1];
-  function openBottle() {
+  function openBottle(byKey) {
     leave();
     closeBottle();
     place([0, 0, 50]);
@@ -543,15 +637,18 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
       },
     });
     for (const o of sim.bodies) pose(o.look, o.body);
-    sim.grab(sim.bodies[0], hand);
-    state.carry = true;
+    // The keys need a hand there. The mouse takes its own, and lets go with its button.
+    if (byKey) {
+      sim.grab(hand.o, hand.at);
+      state.carry = true;
+    }
     look(v3(BOTTLE.at[0] + 3, BOTTLE.at[1], BOTTLE.top - 0.5), 34 * (small ? 1.5 : 1), -1.35, 0.3);
     tell(`Lift the end of the card: ${touchy ? 'drag it up' : 'drag it up, or hold R'}. This cap needs about ${sim.needed().toFixed(0)} N.`);
   }
 
   // ---- the tools ----
   const does = {
-    open: openBottle,
+    open: (byKey) => openBottle(byKey),
     pin: () => {
       if (sim.hand?.o.cells.length) {
         const g = sim.hand;
@@ -595,8 +692,8 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     person: () => look(v3(8, 96, 14), small ? 480 : 330, -1.75, 0.24),
     look: () => look(middle()),
   };
-  const run = (name) => {
-    does[name]();
+  const run = (name, byKey) => {
+    does[name](byKey);
     refresh();
     wake();
   };
@@ -697,6 +794,10 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
   function down(e) {
     canvas.focus({ preventScroll: true });
     help(false);
+    // A release can get lost, outside the window for one. The same pointer going down again proves it.
+    if (drag?.id === e.pointerId) up();
+    // What the keys hold, a click lets go of.
+    if (state.carry) letGo();
     if (drag) {
       // A second finger turns what the first one holds.
       second ||= { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -748,6 +849,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
   }
   function move(e) {
     if (!drag) return;
+    if (e.pointerType === 'mouse' && !e.buttons) return up();
     e.stopImmediatePropagation();
     wake();
     if (e.pointerId === second?.id) {
@@ -776,7 +878,8 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
   }
   canvas.addEventListener('pointerdown', down, true);
   canvas.addEventListener('pointermove', move, true);
-  for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, up, true);
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(n, up, true);
+  addEventListener('pointerup', up, true);
   canvas.addEventListener(
     'wheel',
     (e) => {
@@ -813,10 +916,13 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     else if (e.code === 'KeyG') pick(state.carry);
     else if (e.code === 'Backspace' && sim.pins.length) run('unpin');
     else if (e.key === '[' || e.key === ']') lay(use.at((use.indexOf(thing(state.now)) + (e.key === ']' ? 1 : -1)) % use.length).id);
-    else if (KEYS[e.code]) run(KEYS[e.code]);
+    else if (KEYS[e.code]) run(KEYS[e.code], true);
   });
   box.addEventListener('keyup', (e) => keys.delete(e.code));
-  const blur = () => keys.clear();
+  const blur = () => {
+    keys.clear();
+    up();
+  };
   addEventListener('blur', blur);
   const axis = (minus, plus) => Number(keys.has(plus)) - Number(keys.has(minus));
   function drive(dt) {
@@ -993,6 +1099,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     raf = -1; // nothing may start it again
     watch.disconnect();
     removeEventListener('blur', blur);
+    removeEventListener('pointerup', up, true);
     document.removeEventListener('visibilitychange', hidden);
     orbit.dispose();
     scene.traverse((o) => {
