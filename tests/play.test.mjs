@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { playModels, shapeKeys, stampOf, strengths } from '../tools/play-data.mjs';
 import { check } from '../tools/play-check.mjs';
-import { Sim, ready, DT } from '../site/geometry/play/physics.js';
+import { Sim, ready, DT, GIVE } from '../site/geometry/play/physics.js';
 import { materialsFrom, materialFor } from '../site/geometry/play/materials.js';
 import { piecesOf, about } from '../site/geometry/play/pieces.js';
 import { solid } from '../site/geometry/play/shapes.js';
@@ -105,7 +105,7 @@ test('a pull breaks the weaker thing, at about the force that it should', async 
     const [a, b] = [sim.bodies[0], sim.bodies.at(-1)];
     sim.hold(a, sim.spot(a, [-3, 0, 0]));
     const at = sim.spot(b, [3, 0, 0]);
-    sim.grab(b, at).goal = [at[0] + 0.5 + newtons / 25, at[1], at[2]];
+    sim.grab(b, at).goal = [at[0] + 0.5 + newtons / GIVE.pull, at[1], at[2]];
     run(sim, 0.5);
     return sim;
   };
@@ -157,7 +157,7 @@ test('the joint of a printed toy comes apart in strong hands', async () => {
   sim.hold(a, sim.spot(a, [0, 0, 0]));
   const at = sim.spot(b, [0, 0, 0]);
   const way = Math.sign(at[0] - a.body.translation().x);
-  sim.grab(b, at).goal = [at[0] + way * 3, at[1], at[2]];
+  sim.grab(b, at).goal = [at[0] + way * (0.5 + 62 / GIVE.pull), at[1], at[2]];
   run(sim, 0.7);
   assert(sim.broken > 0);
 });
@@ -192,21 +192,21 @@ test('the bottle card opens or breaks where the 3D calculation says', async () =
     const hand = sim.hang({ at: BOTTLE.at, top: BOTTLE.top, release, open: (n) => (newtons = n) });
     const g = sim.grab(sim.bodies[0], hand);
     for (let i = 0; i < 1500 && !newtons && !sim.broken; i++) {
-      g.goal = [hand[0], hand[1], hand[2] + i / 60];
+      g.goal = [hand[0], hand[1], hand[2] + i / 20];
       sim.step();
     }
     return { newtons, broken: sim.broken, grams: sim.mass() };
   };
-  // designs/bottle-card/check3d.py: 2.4 mm of PLA is just enough for the hardest cap of 86 N.
-  assert((await lift('pla', 2.4, 86)).newtons > 15);
-  assert((await lift('pla', 2.1, 86)).broken);
-  const usual = await lift('pla', 2.4, 60);
-  assert(usual.newtons > 12 && usual.newtons < 18, String(usual.newtons));
-  assert((await lift('pla', 1.6, 60)).broken);
+  // designs/bottle-card/check3d.py: 2.0 mm of PLA is just enough for the hardest cap of 86 N.
+  assert((await lift('pla', 2, 86)).newtons > 15);
+  assert((await lift('pla', 1.7, 86)).broken);
+  const usual = await lift('pla', 2, 60);
+  assert(usual.newtons > 11 && usual.newtons < 18, String(usual.newtons));
+  assert((await lift('pla', 1.4, 60)).broken);
   // A real credit card is 0.76 mm thick.
   assert((await lift('pla', 0.76, 34)).broken);
   const steel = await lift('steel', 0.76, 86);
-  assert(steel.newtons && steel.grams > 12 && steel.grams < 25, JSON.stringify(steel));
+  assert(steel.newtons && steel.grams > 12 && steel.grams < 32, JSON.stringify(steel));
 });
 test('laying a print down never breaks it', async () => {
   for (const [id, plastic] of [['makerworld-2825204', 'petg-esun-hs'], ['makerworld-2207601', 'pla'], ['solstice', 'pla']]) {

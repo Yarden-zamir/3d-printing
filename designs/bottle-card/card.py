@@ -1,61 +1,80 @@
 # /// script
 # requires-python = ">=3.12,<3.14"
-# dependencies = ["numpy","scipy","shapely","trimesh","mapbox-earcut","manifold3d","matplotlib"]
+# dependencies = ["numpy","shapely","trimesh","mapbox-earcut","manifold3d","matplotlib","networkx","scipy"]
 # ///
-"""The lightest bottle opener in the outline of a credit card.
+"""A bottle opener with the size and the look of a bank card (ID-1: 85.6 x 53.98 mm, corners of 3.18 mm).
 
-  uv run designs/bottle-card/card.py [thickness mm]     # writes out/card.stl and out/card.json
+  uv run designs/bottle-card/card.py [thickness mm] [--plain]     # writes out/card.stl
 
-The shape is the clean version of what `solve.py` leaves over. x along the card, the hand at +x, print it flat."""
-import json
+x along the card, the hand at +x. Print it flat with the chip up. `--plain` leaves out chip and text, for the solver."""
 import sys
 from pathlib import Path
 
 import numpy as np
 import trimesh
-from shapely.geometry import Polygon, box
-
-import solve
+from matplotlib.font_manager import FontProperties
+from matplotlib.textpath import TextPath
+from shapely import affinity
+from shapely.geometry import Point, Polygon, box
+from shapely.ops import unary_union
 
 OUT = Path(__file__).parent / "out"
-THICK = 2.4
-LENGTH, WIDTH = 85.6, 53.98
-FULCRUM, TAB, HALF = 7.0, 22.0, 15.05  # the window: far edge, near edge, half its width
-NOSE = 1.2  # the tab is this thin, so it gets under the skirt
-mirror = lambda pts: [*pts, *[(x, -y) for x, y in reversed(pts)]]
+LENGTH, WIDTH, CORNER = 85.6, 53.98, 3.18
+BAR, ROUND = 7.0, 15.1  # the window is a half moon: its straight side lies on the cap, its arc follows the skirt
+NOSE, DEEP = 1.1, 0.3  # thickness of the tab at its edge; depth of chip and text, in the face that is pressed together
+THICK = 2.0
+
+rounded = lambda x0, y0, x1, y1, r: box(x0 + r, y0 + r, x1 - r, y1 - r).buffer(r, quad_segs=24)
 
 
-def outline():
-    h = WIDTH / 2
-    outer = Polygon(mirror([(0, 11), (3.5, h), (31, h), (70, 12.6), (LENGTH, 12.6)])).buffer(-4).buffer(8).buffer(-4).intersection(box(0, -h, LENGTH, h))
-    window = Polygon(mirror([(FULCRUM, HALF - 7.5), (FULCRUM + 4.5, HALF), (TAB - 4.5, HALF), (TAB, HALF - 7.5)])).buffer(-2.6).buffer(2.6)
-    hole = Polygon(mirror([(42, 3.4), (68.5, 7.2)])).buffer(-2.4).buffer(2.4)
-    return outer - window - hole, window
+def window():
+    half = Point(BAR, 0).buffer(ROUND, quad_segs=48).intersection(box(BAR, -ROUND, BAR + ROUND, ROUND))
+    return half.buffer(-4.2, quad_segs=24).buffer(4.2, quad_segs=24)
 
 
-def solid(t):
-    flat, window = outline()
-    body = trimesh.creation.extrude_polygon(flat, t)
-    # A ramp under the tab: full thickness 3 mm behind the edge, NOSE at the edge. The flat top side goes under the cap.
-    ramp = Polygon([(TAB - 1, NOSE), (TAB + 3, t + 0.01), (TAB + 3, t + 1), (TAB - 1, t + 1)])
-    cut = trimesh.creation.extrude_polygon(ramp, 13)
-    cut.apply_transform(np.array([[1, 0, 0, 0], [0, 0, 1, -6.5], [0, 1, 0, 0], [0, 0, 0, 1]], float))
-    return trimesh.boolean.difference([body, cut]) if t > NOSE + 0.1 else body
+def text(words, x, y, high, bold=True):
+    path = TextPath((0, 0), words, size=high / 0.72, prop=FontProperties(family="DejaVu Sans Mono", weight="bold" if bold else "normal"))
+    shape = Polygon()
+    for loop in path.to_polygons():
+        if len(loop) > 3:
+            shape = shape.symmetric_difference(Polygon(loop).buffer(0))
+    return affinity.translate(shape, x, y)
+
+
+def chip(x, y):
+    """The contacts of a chip card: a plate with the lines between its eight fields."""
+    plate = rounded(x, y, x + 12.4, y + 9.8, 1.6)
+    lines = [box(x, y + k, x + 3.6, y + k + 0.5) for k in (3.0, 6.3)] + [box(x + 8.8, y + k, x + 12.4, y + k + 0.5) for k in (3.0, 6.3)]
+    lines += [box(x + 3.6, y, x + 4.1, y + 9.8), box(x + 8.3, y, x + 8.8, y + 9.8)]
+    middle = rounded(x + 4.1, y + 2.6, x + 8.3, y + 7.2, 1)
+    return plate.difference(unary_union([*lines, middle.buffer(0.5).difference(middle)]))
+
+
+def card(t, plain=False):
+    body = trimesh.creation.extrude_polygon(rounded(0, -WIDTH / 2, LENGTH, WIDTH / 2, CORNER) - window(), t)
+    cuts = []
+    if t > NOSE + 0.1:
+        # A ramp on top along the arc, so the edge gets under the skirt: NOSE at the edge, full 3.2 mm behind it.
+        side = np.array([[ROUND - 1, NOSE], [ROUND, NOSE], [ROUND + 3.2, t + 0.001], [ROUND + 3.2, t + 1], [ROUND - 1, t + 1]])
+        steps = np.radians(np.linspace(-38, 38, 27))
+        for a, b in zip(steps[:-1], steps[1:] + 0.004):
+            wedge = [[BAR + r * np.cos(q), r * np.sin(q), z] for q in (a, b) for r, z in side]
+            cuts.append(trimesh.convex.convex_hull(np.array(wedge)))
+    if not plain:
+        # "0330 0490" is 0.33 l at 4.9 %. No number, name or mark of a real card.
+        flat = unary_union([chip(29.5, 3.4), text("0330 0490 0220 2027", 29.5, -8.2, 3.15), text("GOOD FOR ONE BEER", 29.5, -18.6, 2.3, False), text("OPENER", 61.5, 16.4, 3.4)])
+        for piece in getattr(flat, "geoms", [flat]):
+            if piece.area > 0.05:
+                cut = trimesh.creation.extrude_polygon(piece, DEEP + 1)
+                cut.apply_translation([0, 0, t - DEEP])
+                cuts.append(cut)
+    return trimesh.boolean.difference([body, *cuts]) if cuts else body
 
 
 if __name__ == "__main__":
-    t = float(sys.argv[1]) if len(sys.argv) > 1 else THICK
+    sizes = [a for a in sys.argv[1:] if not a.startswith("-")]
+    t = float(sizes[0]) if sizes else THICK
     OUT.mkdir(exist_ok=True)
-    flat, _ = outline()
-    import shapely
-
-    cells = shapely.contains_xy(flat, solve.X, solve.Y)
-    peak, top, bend, lift = solve.measure(cells, int(TAB), int(TAB - FULCRUM))
-    part = solid(t)
+    part = card(t, "--plain" in sys.argv)
     part.export(OUT / "card.stl")
-    row = dict(thickness_mm=t, volume_cm3=round(part.volume / 1000, 2), moment_per_n=round(top, 3), hand_n=[round(lift * r, 1) for r in solve.RELEASE], watertight=part.is_watertight)
-    for stuff, (strength, young, density) in solve.STUFF.items():
-        row[stuff] = dict(thinnest_mm=[round(solve.thickness(top, r, strength, 1), 2) for r in solve.RELEASE], grams=round(part.volume * density / 1000, 1),
-                          opens_up_to_n=round(strength * t**2 / 6 / top), bend_mm=round(float(bend * 60 / (young * t**3 / 12 / (1 - solve.NU**2))), 1))
-    print(json.dumps(row, indent=1))
-    (OUT / "card.json").write_text(json.dumps(row, indent=1))
+    print(f"{t} mm, {part.volume / 1000:.2f} cm3, {part.volume * 1.24 / 1000:.1f} g of PLA, closed {part.is_watertight}, size {part.extents.round(2)}")

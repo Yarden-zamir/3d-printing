@@ -17,8 +17,9 @@ from common import Field  # noqa: E402
 import trimesh  # noqa: E402
 
 t, h = float(sys.argv[1]), float(sys.argv[2]) if len(sys.argv) > 2 else 0.8
-E, EZ, NU, R = 2775, 2500, 0.35, 86
-FULCRUM, TAB, HAND = 7.0, 22.0, 75.6
+E, EZ, NU = 2750, 2370, 0.35  # Bambu PLA Basic, bending
+R = 86
+FULCRUM, TAB, HAND, ROUND = 7.0, 22.1, 75.6, 15.1
 part = trimesh.load(HERE / "out/card.stl", force="mesh")
 mesh = fe.Mesh(*fe.stuff(Field(part), part.bounds, h))
 C = fe.layered(E, EZ, NU, [0, 0, 1])
@@ -39,15 +40,18 @@ def press(where, force):
     return float((P[:, 0] * w).sum() / w.sum())
 
 
-at_tab = press(top & (abs(P[:, 0] - TAB - 0.6) < 0.7) & (abs(P[:, 1]) < 4.5), -R)
-at_bar = press(low & (abs(P[:, 0] - FULCRUM + 0.6) < 0.7) & (abs(P[:, 1]) < 5.5), R - lift)
-at_hand = press(low & (abs(P[:, 0] - HAND) < 6) & (abs(P[:, 1]) < 9), lift)
+# The skirt lies along the arc. Five of its 21 teeth carry, 80 degrees of it.
+far = np.hypot(P[:, 0] - FULCRUM, P[:, 1])
+teeth = top & (far > ROUND - 0.1) & (far < ROUND + 1.3) & (P[:, 0] > FULCRUM) & (abs(np.arctan2(P[:, 1], P[:, 0] - FULCRUM)) < np.radians(40))
+bar = low & (abs(P[:, 0] - FULCRUM + 0.8) < 0.8) & (abs(P[:, 1]) < 8)
+grip = low & (abs(P[:, 0] - HAND) < 6) & (abs(P[:, 1]) < 9)
+at_tab, at_bar, at_hand = press(teeth, -R), press(bar, R - lift), press(grip, lift)
 # Exact balance for the places where the forces really landed.
 lift = R * (at_tab - at_bar) / (at_hand - at_bar)
 f[:] = 0
-press(top & (abs(P[:, 0] - TAB - 0.6) < 0.7) & (abs(P[:, 1]) < 4.5), -R)
-press(low & (abs(P[:, 0] - FULCRUM + 0.6) < 0.7) & (abs(P[:, 1]) < 5.5), R - lift)
-press(low & (abs(P[:, 0] - HAND) < 6) & (abs(P[:, 1]) < 9), lift)
+press(teeth, -R)
+press(bar, R - lift)
+press(grip, lift)
 K = K + sp.identity(K.shape[0]) * (K.diagonal().mean() * 1e-9)  # keeps it from drifting, carries nothing
 u = fe.Solver(K)(f.ravel())
 s = fe.stress(mesh, C, u)
@@ -56,9 +60,9 @@ along = (xx + yy) / 2 + np.hypot((xx - yy) / 2, xy)
 across = np.maximum(zz, 0) / 2 + np.sqrt((zz / 2) ** 2 + yz**2 + xz**2)
 x, y = mesh.qp[..., 0], mesh.qp[..., 1]
 # The first mm around a contact shows the load of the model and not that of the cap.
-away = ~(((abs(x - TAB - 0.6) < 1.7) | (abs(x - FULCRUM + 0.6) < 1.7)) & (abs(y) < 6.5))
+r = np.hypot(x - FULCRUM, y)
+away = ~(((r < ROUND + 1.9) & (x > FULCRUM) & (abs(np.arctan2(y, x - FULCRUM)) < np.radians(45))) | ((abs(x - FULCRUM + 0.8) < 1.8) & (abs(y) < 9)))
 U = u.reshape(-1, 3)
 place = lambda q: [round(float(v), 1) for v in mesh.qp[np.unravel_index(np.argmax(np.where(away, q, 0)), q.shape)]]
-bend = float(U[abs(P[:, 0] - HAND) < 1, 2].mean() - np.interp(HAND, [at_bar, at_tab], [U[abs(P[:, 0] - at_bar) < 1, 2].mean(), U[abs(P[:, 0] - at_tab) < 1, 2].mean()], left=None, right=None))
 print(json.dumps(dict(thickness_mm=t, cell_mm=h, hand_n=round(lift, 1), along_mpa=round(float(np.percentile(along[away], 99.98)), 1), along_at=place(along),
                       across_mpa=round(float(np.percentile(across[away], 99.98)), 1), across_at=place(across), elements=len(mesh.T))))

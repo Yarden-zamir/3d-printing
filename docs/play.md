@@ -59,7 +59,7 @@ Three short forms read the parts from the mesh, for prints in one piece whose pa
 | Curved Star | 24 rings that slide about 2.6 mm each, so the handle pushes it 6 cm out to either side |
 | Infinity Cube | Eight blocks on eight hinges, as in the print. Four of them are fused in the mesh, so `split` cuts there |
 | Flexi Pangolin | 15 slices. The print has about 150 loose scales; one body each would be too slow for a phone |
-| Bottle card | One part. On the cap only the lever counts: the cap opens at its force, or the card breaks first. Set to the 3D result in `designs/bottle-card` |
+| Bottle card | One part. On the cap only the lever counts: the cap opens at its force, or the card breaks first. The limit is that of the 3D result in `designs/bottle-card` |
 | Defy stand | Five parts that hold together until the force is too much. The forces are estimated |
 | Card Holder | Rigid. We put its parts together only for the picture, so the mesh does not show how they move |
 

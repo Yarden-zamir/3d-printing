@@ -233,13 +233,13 @@
     "series": "Study",
     "source": "bottle-card",
     "device": "Bottle opener",
-    "variant": "2.4 mm · PLA",
-    "description": "The least plastic in the outline of a credit card that opens a beer bottle. Calculated, not printed yet: 2.4 mm of PLA reaches its limit on the hardest cap, and a usual cap needs about 14 N at the end of the card.",
+    "variant": "2.0 mm · Bambu PLA Basic",
+    "description": "A bank card that opens a beer bottle, as thin as plastic allows. Length, width and corners are those of a real card. Calculated, not printed yet: 2 mm of PLA is enough for every cap that we assume, and a usual one needs about 13 N at the end of the card.",
     "image": "models/bottle-card.webp",
     "mm": [
       85.6,
       53.98,
-      2.4
+      2.0
     ]
   }
 ]

@@ -545,7 +545,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     for (const o of sim.bodies) pose(o.look, o.body);
     sim.grab(sim.bodies[0], hand);
     state.carry = true;
-    look(v3(BOTTLE.at[0] + 3, BOTTLE.at[1], BOTTLE.top - 1.5), 30 * (small ? 1.5 : 1), -1.35, 0.3);
+    look(v3(BOTTLE.at[0] + 3, BOTTLE.at[1], BOTTLE.top - 0.5), 34 * (small ? 1.5 : 1), -1.35, 0.3);
     tell(`Lift the end of the card: ${touchy ? 'drag it up' : 'drag it up, or hold R'}. This cap needs about ${sim.needed().toFixed(0)} N.`);
   }
 

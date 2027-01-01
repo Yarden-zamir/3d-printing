@@ -15,6 +15,7 @@ const MPA = 1e7, // 1 MPa in g/(cm s²)
   G = 981;
 // A crown cap on a bottle, in cm: from its top down to the skirt, and the radius of the skirt.
 export const CROWN = { high: 0.6, skirt: 1.435 };
+export const GIVE = { pull: 7, lever: 2.6 }; // N per cm
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] });
 const A = (v) => [v.x, v.y, v.z];
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -612,7 +613,8 @@ export class Sim {
     const near = this.joints.filter((j) => j.a === o || j.b === o).map((j) => ({ joint: j, at: this.spot(j.a, j.at[0]) }));
     return near.sort((a, b) => Math.hypot(...add(a.at, at, -1)) - Math.hypot(...add(b.at, at, -1)))[0];
   }
-  // Two hands: 25 N for each cm between the pulling hand and its goal, up to what strong arms manage.
+  // Two hands: so many N for each cm between the pulling hand and its goal, up to what strong arms manage. Yarden
+  // wants to see the force grow before something gives, so a long way makes a little force.
   pulling() {
     if (!this.pins.length || !this.hand) return false;
     const chain = this.linked(this.hand.o);
@@ -623,7 +625,7 @@ export class Sim {
       at = A(g.h.translation()),
       d = add(g.goal, at, -1),
       L = Math.hypot(...d),
-      newtons = Math.min(400, Math.max(0, L - 0.5) * (this.hook ? 6 : 25)); // a lever wants a finer hand
+      newtons = Math.min(400, Math.max(0, L - 0.5) * (this.hook ? GIVE.lever : GIVE.pull));
     return newtons ? { at, newtons, f: d.map((x) => (x / L) * newtons * NEWTON) } : undefined;
   }
   #contacts(o) {
