@@ -1,5 +1,6 @@
 // Make the play data of a model: which pieces move together, their joints and simple solid shapes for contact.
-//   node tools/play.mjs <id> [...]      also  --all  and  --look (list the pieces, write nothing)
+//   node tools/play.mjs <id> [...]      also  --all,  --look (list the pieces, write nothing)
+//   and  --suggest (find out if the model moves and write its notes)
 // Reads only the public shape in media/previews and the optional notes in data/play/<id>.json. See docs/play.md.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
@@ -8,13 +9,14 @@ import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { decodePart } from '../site/geometry/codec.js';
-import { piecesOf, turn, mul, about } from '../site/geometry/play/pieces.js';
+import { piecesOf, splitPieces, turn, mul, about } from '../site/geometry/play/pieces.js';
 import { playModels, shapeKeys, notesOf, stampOf } from './play-data.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const run = promisify(execFile);
 const args = process.argv.slice(2),
-  look = args.includes('--look');
+  look = args.includes('--look'),
+  suggest = args.includes('--suggest');
 const { models, previews } = playModels();
 const ids = args.includes('--all') ? models.map((m) => m.id) : args.filter((a) => !a.startsWith('--'));
 if (!ids.length) throw Error('Name a model, or --all');
@@ -54,6 +56,10 @@ async function make(id) {
     [lo, hi] = bounds();
   }
   const shift = [-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]];
+  const splits = (notes.split || []).map((s) => ({ piece: s.piece, axis: 'xyz'.indexOf(s.axis), at: s.at }));
+  if (splits.length && files.length > 1) throw Error('A split needs a model of one color');
+  for (const file of files)
+    Object.assign(file, splitPieces(file, file.indices, splits, (i) => turn(q, [0, 1, 2].map((k) => file.positions[i * 3 + k] * diameter)).map((x, k) => x + shift[k])));
   // One buffer for Python: corners in mm in the play frame, triangles, piece numbers.
   let points = 0,
     pieces = 0;
@@ -68,11 +74,21 @@ async function make(id) {
     points += file.positions.length / 3;
     pieces += file.count;
   }
-  const work = `.local/play/${id}${look ? '-look' : ''}`;
+  const work = `.local/play/${id}${look || suggest ? '-look' : ''}`;
   writeFileSync(work + '.bin', Buffer.concat([new Float32Array(v), new Uint32Array(f), new Int32Array(p)].map((a) => Buffer.from(a.buffer))));
-  writeFileSync(work + '.json', JSON.stringify({ points, faces: p.length, pieces, notes, look }));
+  writeFileSync(work + '.json', JSON.stringify({ points, faces: p.length, pieces, notes, look, suggest }));
   const { stdout } = await run('uv', ['run', 'tools/play-solids.py', work], { maxBuffer: 1e9 });
   if (look) return console.log(id + '\n' + stdout);
+  if (suggest) {
+    const found = JSON.parse(stdout),
+      file = `data/play/${id}.json`;
+    if (!found.notes) return console.log(id, 'is one solid piece. It needs no notes.');
+    const text = JSON.stringify({ ...(notes.undo && { undo: notes.undo }), ...found.notes });
+    if (Object.keys(notes).some((k) => k !== 'undo')) return console.log(id, `has notes already. From its shape alone: ${text}`);
+    writeFileSync(file, text + '\n');
+    console.log(id, `${found.parts} parts that can move. Wrote ${file}: ${text}\n  Now: node tools/play.mjs ${id} && node tools/play-check.mjs ${id}. Then look at it on the page.`);
+    return;
+  }
   const solid = JSON.parse(readFileSync(work + '-out.json'));
   const known = notes.grams || model.estimate?.grams;
   const volume = solid.parts.reduce((s, x) => s + x.volume, 0);
@@ -89,6 +105,8 @@ async function make(id) {
     grams: round(grams, 1),
     volume: round(volume, 1),
     weighed: known ? 'slice' : 'volume',
+    ...(splits.length && { split: splits.map((s) => ({ ...s, at: s.at / 10 })) }),
+    ...(solid.ghost && { ghost: true }),
     ...(solid.parts.length > 1 && {
       pieces: files.map((x) => {
         const list = solid.label.slice(start, start + x.count);
@@ -117,7 +135,7 @@ const done = new Map(),
 for (const id of ids) {
   const model = models.find((m) => m.id === id);
   const family = model && Object.hasOwn(previews, 'shell-' + model.source) && !existsSync(`data/play/${id}.json`) && model.source;
-  if (look || !family || !done.has(family)) {
+  if (look || suggest || !family || !done.has(family)) {
     todo.push(id);
     if (family) done.set(family, id);
   } else copies.push([id, model, done.get(family)]);

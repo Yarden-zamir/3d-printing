@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import table from 'play-materials';
 import { decodePart } from '../codec.js';
-import { piecesOf, turn, mul, about } from './pieces.js';
+import { piecesOf, splitPieces, turn, mul, about } from './pieces.js';
 import { Sim, ready, euler, DT, DEG, FLOOR } from './physics.js';
 import { THINGS, SPOTS, DESK, LOOSE, TANK, PERSON } from './world.js';
 import { geometry, solid } from './shapes.js';
@@ -51,7 +51,7 @@ function triangles(file, number, area, data) {
   const around = new Uint32Array(indices.length),
     fill = first.slice();
   for (let i = 0; i < indices.length; i++) around[fill[indices[i]]++] = (i / 3) | 0;
-  const pieces = data.pieces && piecesOf(indices, n).piece;
+  const pieces = data.pieces && splitPieces(piecesOf(indices, n), indices, data.split, (i) => p.subarray(i * 3, i * 3 + 3)).piece;
   const count = new Uint32Array(data.parts.length),
     owner = (f) => (pieces ? data.pieces[number][pieces[f]] : 0);
   for (let f = 0; f < faces; f++) count[owner(f)]++;

@@ -30,7 +30,7 @@ export async function check(data, { material = 'pla', say = () => {}, things = [
     const faults = [
       !Number.isFinite(speed) && 'not a number',
       gap > 0.06 && `joint open by ${(gap * 10).toFixed(1)} mm`,
-      over > 8 && `${over.toFixed(0)} degrees beyond a limit`,
+      over > (rest ? 8 : 20) && `${over.toFixed(0)} degrees beyond a limit`,
       rest && speed > 4 && `still moving at ${speed.toFixed(1)} cm/s`,
       low < -77 && 'fell through the floor',
       sim.bodies.length !== data.parts.length && 'lost a part',

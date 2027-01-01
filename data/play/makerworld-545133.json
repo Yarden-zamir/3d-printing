@@ -1,17 +1,53 @@
 {
-  "parts": {
-    "front": [[0, -10.7, 10.5]], "back": [[0, 10.7, 10.5]], "left": [[-32.1, 0, 10.5]], "right": [[32.1, 0, 10.5]],
-    "link-left-front": [[-21.4, -10.7, 4]], "link-right-front": [[21.4, -10.7, 4]], "link-left-back": [[-21.4, 10.7, 4]], "link-right-back": [[21.4, 10.7, 4]]
+ "split": [
+  { "piece": 6, "axis": "x", "at": 0
   },
-  "joints": [
-    { "a": "front", "b": "link-right-front", "at": [17.2, -10.7, 4], "pitch": [0, 90] },
-    { "a": "link-right-front", "b": "right", "at": [25.6, -10.7, 4], "pitch": [0, 90] },
-    { "a": "front", "b": "link-left-front", "at": [-17.2, -10.7, 4], "pitch": [-90, 0] },
-    { "a": "link-left-front", "b": "left", "at": [-25.6, -10.7, 4], "pitch": [-90, 0] },
-    { "a": "back", "b": "link-right-back", "at": [17.2, 10.7, 4], "pitch": [0, 90] },
-    { "a": "link-right-back", "b": "right", "at": [25.6, 10.7, 4], "pitch": [0, 90] },
-    { "a": "back", "b": "link-left-back", "at": [-17.2, 10.7, 4], "pitch": [-90, 0] },
-    { "a": "link-left-back", "b": "left", "at": [-25.6, 10.7, 4], "pitch": [-90, 0] }
-  ],
-  "solids": 1
+  { "piece": 5, "axis": "x", "at": 0
+  },
+  { "piece": 7, "axis": "y", "at": 0
+  },
+  { "piece": 4, "axis": "y", "at": 0
+  }
+ ],
+ "parts": {
+  "front-left": [ 6 ],
+  "front-right": [ 8 ],
+  "back-left": [ 5 ],
+  "back-right": [ 9 ],
+  "left-front": [ 7 ],
+  "left-back": [ 10 ],
+  "right-front": [ 4 ],
+  "right-back": [ 11 ],
+  "link-lf": [ 3 ],
+  "link-rf": [ 1 ],
+  "link-lb": [ 2 ],
+  "link-rb": [ 0 ]
+ },
+ "joints": [
+  { "a": "front-left", "b": "front-right", "at": [  0,  -20.9,  10.5 ], "yaw": [  -178,  0 ]
+  },
+  { "a": "back-left", "b": "back-right", "at": [  0,  20.9,  10.5 ], "yaw": [  0,  178 ]
+  },
+  { "a": "left-front", "b": "left-back", "at": [  -32.1,  0,  20.9 ], "roll": [  0,  178 ]
+  },
+  { "a": "right-front", "b": "right-back", "at": [  32.1,  0,  20.9 ], "roll": [  0,  178 ]
+  },
+  { "a": "front-left", "b": "link-lf", "at": [  -17.2,  -10.7,  4 ], "pitch": [  -90,  0 ]
+  },
+  { "a": "link-lf", "b": "left-front", "at": [  -25.6,  -10.7,  4 ], "pitch": [  -90,  0 ]
+  },
+  { "a": "back-left", "b": "link-lb", "at": [  -17.2,  10.7,  4 ], "pitch": [  -90,  0 ]
+  },
+  { "a": "link-lb", "b": "left-back", "at": [  -25.6,  10.7,  4 ], "pitch": [  -90,  0 ]
+  },
+  { "a": "front-right", "b": "link-rf", "at": [  17.2,  -10.7,  4 ], "pitch": [  0,  90 ]
+  },
+  { "a": "link-rf", "b": "right-front", "at": [  25.6,  -10.7,  4 ], "pitch": [  0,  90 ]
+  },
+  { "a": "back-right", "b": "link-rb", "at": [  17.2,  10.7,  4 ], "pitch": [  0,  90 ]
+  },
+  { "a": "link-rb", "b": "right-back", "at": [  25.6,  10.7,  4 ], "pitch": [  0,  90 ]
+  }
+ ],
+ "solids": 1
 }

@@ -49,7 +49,8 @@ export class Sim {
     this.joints = [];
     this.things = {};
     this.loose = [];
-    this.hand = this.pin = undefined;
+    this.hand = undefined;
+    this.pins = [];
     this.breaks = true;
     this.brittle = 1; // above 1, the print breaks sooner than a real one
     this.load = 0; // the highest share of the strength since the print was laid down
@@ -72,6 +73,8 @@ export class Sim {
       },
       filterIntersectionPair: () => true,
     };
+    // Nested parts are filled solids here, so they would push each other out. Their joints keep them in place.
+    if (data.ghost) for (const s of this.apart) data.parts.forEach((_, i) => s.add(i));
     this.partOf = new Map();
     this.events = new RAPIER.EventQueue(true); // without a queue the engine ignores the hooks
     this.solids = data.parts.map((p) => {
@@ -102,7 +105,13 @@ export class Sim {
     const D = RAPIER.ColliderDesc,
       R = RAPIER.RigidBodyDesc;
     const b = this.world.createRigidBody((t.grams ? R.dynamic().setCcdEnabled(true).setAngularDamping(0.6) : R.kinematicPositionBased()).setTranslation(x, y, t.z || 0));
-    for (const p of t.parts) {
+    // A ring as a mesh is hollow, and a flat print gets stuck in its wall. So it is made of solid rods.
+    const rods = (p, n = 18) => {
+      const q = p.rot ? euler(...p.rot) : still,
+        at = (k) => add(p.at, turn(q, [p.R * Math.cos((2 * Math.PI * k) / n), p.R * Math.sin((2 * Math.PI * k) / n), 0]));
+      return Array.from({ length: n }, (_, k) => ({ kind: 'rod', a: at(k), b: at(k + 1), r: p.r }));
+    };
+    for (const p of t.parts.flatMap((p) => (p.kind === 'ring' ? rods(p) : [p]))) {
       if (p.cells) {
         for (const h of sectors(p)) this.solid(D.convexHull(h).setTranslation(...p.at), b);
         continue;
@@ -170,7 +179,10 @@ export class Sim {
     // Small linked parts turn too easily for a steady chain.
     if (many) {
       const k = Math.min(15, 2 * grams);
-      body.setAdditionalMassProperties(0.001, V([0, 0, 0]), V([k, k, k]), still, true);
+      // A part of half a gram that carries fifty pulls its joint open. So very light parts are harder to move, yet weigh the same.
+      const more = Math.max(0.001, (this.data.grams / this.data.parts.length) * 1.5 - grams);
+      body.setAdditionalMassProperties(more, V([0, 0, 0]), V([k, k, k]), still, true);
+      body.setGravityScale(grams / (grams + more), true);
     }
     const o = { body, part, cells, grams, v: [0, 0, 0], w: [0, 0, 0] };
     this.partOf.set(body.handle, part);
@@ -222,12 +234,18 @@ export class Sim {
       [j.pitch, 4, M.AngY],
       [j.yaw, 5, M.AngZ],
     ];
-    let mask = M.LinX | M.LinY | M.LinZ;
-    for (const [range, , bit] of free) if (!range) mask |= bit;
+    let mask = M.LinX | M.LinY;
+    for (const [range, , bit] of [...free, [j.slide, 2, M.LinZ]]) if (!range) mask |= bit;
     const at = [local(a), local(b)];
     const made = this.world.createImpulseJoint(RAPIER.JointData.generic(V(at[0]), V(at[1]), V([1, 0, 0]), mask), a.body, b.body, true);
     // The public call sets limits for single-axis joints only. The engine takes them for each axis.
     for (const [range, axis] of free) if (range) made.rawSet.jointSetLimits(made.handle, axis, range[0] * DEG, range[1] * DEG);
+    if (j.slide) {
+      made.rawSet.jointSetLimits(made.handle, 2, j.slide[0] / 10, j.slide[1] / 10);
+      // Plastic on plastic: it stays where it was pushed until something heavier than `drag` moves it.
+      made.rawSet.jointConfigureMotorVelocity(made.handle, 2, 0, 1e5);
+      made.rawSet.jointSetMotorMaxForce(made.handle, 2, (j.drag ?? 0.1) * NEWTON);
+    }
     made.setContactsEnabled(false);
     this.joints.push({ j, a, b, at, made, cells: [a, b].map((o, i) => cellOf(this.data.parts[o.part].cuts, at[i])) });
   }
@@ -260,12 +278,13 @@ export class Sim {
     this.release();
     this.hand = this.#hold({ body: this.things[id], part: -1, cells: [] }, point);
   }
-  // The second hand holds still while the first one pulls.
+  // A pin keeps one piece where it is, also in the air. Several pins may hold one print.
   hold(o, point) {
-    this.unpin();
-    this.pin = this.#hold(o, point);
-    this.pin.rot = this.pin.h.rotation();
-    this.#tie(this.pin);
+    const pin = this.#hold(o, point);
+    pin.rot = pin.h.rotation();
+    this.#tie(pin);
+    this.pins.push(pin);
+    return pin;
   }
   twist(axis, angle) {
     const g = this.hand;
@@ -281,21 +300,22 @@ export class Sim {
     if (this.hand) this.world.removeRigidBody(this.hand.h);
     this.hand = undefined;
   }
-  unpin() {
-    if (this.pin) this.world.removeRigidBody(this.pin.h);
-    this.pin = undefined;
+  unpin(pin) {
+    for (const p of pin ? [pin] : this.pins) this.world.removeRigidBody(p.h);
+    this.pins = pin ? this.pins.filter((p) => p !== pin) : [];
+    for (const o of this.bodies) o.body.wakeUp();
   }
   // What a pointer meets first: a piece of the print or a thing.
   find(from, way) {
     const ray = new RAPIER.Ray(V(from), V(way)),
       ids = new Map(Object.entries(this.things).map(([id, b]) => [b.handle, id]));
-    const hit = this.world.castRay(ray, 900, true, undefined, undefined, undefined, undefined, (c) => {
+    const hit = this.world.castRayAndGetNormal(ray, 900, true, undefined, undefined, undefined, undefined, (c) => {
       const h = c.parent()?.handle;
       return h === undefined || this.partOf.has(h) || ids.has(h);
     });
     const handle = hit?.collider.parent()?.handle;
     if (handle === undefined) return;
-    return { far: hit.timeOfImpact, o: this.bodies.find((o) => o.body.handle === handle), thing: ids.get(handle) };
+    return { far: hit.timeOfImpact, normal: A(hit.normal), o: this.bodies.find((o) => o.body.handle === handle), thing: ids.get(handle) };
   }
   spot(o, local) {
     return add(turn(o.body.rotation(), local), A(o.body.translation()));
@@ -311,14 +331,14 @@ export class Sim {
         d = add(g.goal, p, -1),
         L = Math.hypot(...d);
       // A print held at both ends cannot follow once it is taut. The hand stops and the distance becomes the pull.
-      const far = this.pulling() ? Math.max(0, 0.03 - this.slip() - this.slip(this.pin) - Math.max(0, ...this.gaps())) : Infinity;
+      const far = this.pulling() ? Math.max(0, 0.03 - this.slip() - Math.max(0, ...this.pins.map((p) => this.slip(p)), ...this.gaps())) : Infinity;
       const m = Math.min(L * 28.8 * DT, 90 * DT, far) / (L || 1);
       g.h.setNextKinematicTranslation(V(add(p, d, m)));
       if (g.rot) g.h.setNextKinematicRotation(g.rot);
       // Pulled against something solid: it slips out of the fingers.
       if (this.slip() > 2.5) this.release();
     }
-    if (this.pin && this.slip(this.pin) > 2.5) this.unpin();
+    for (const p of this.pins) if (this.slip(p) > 2.5) this.unpin(p);
     if (this.tank) this.#float();
     if (this.data.parts.length > 1) this.world.step(this.events, this.hooks);
     else this.world.step();
@@ -411,7 +431,7 @@ export class Sim {
           sum.f = add(sum.f, c.f, -1);
           sum.m = add(sum.m, cross(add(c.at, at, -1), c.f), -1);
         }
-      for (const g of [this.hand, this.pin]) if (g && g.o === o && own.has(g.cell)) sum.held.push(g);
+      for (const g of [this.hand, ...this.pins]) if (g && g.o === o && own.has(g.cell)) sum.held.push(g);
     };
     const beyond = (o, from, at, sum) => {
       const seen = new Set([from, o]),
@@ -474,7 +494,10 @@ export class Sim {
         s = r.w < 0 ? -2 / DEG : 2 / DEG,
         free = [['roll', r.x], ['pitch', r.y], ['yaw', r.z]].map(([k, v]) => j.j[k] && v * s > j.j[k][0] + 1.5 && v * s < j.j[k][1] - 1.5);
       const bend = (m) => Math.hypot(...turn(back(j.a.q), m).map((x, k) => (free[k] ? 0 : x)));
-      judge(sum, other, (load) => (Math.hypot(...load.f) + bend(load.m) / ARM) / holds, { joint: j, at });
+      const z = j.j.slide && turn(back(j.a.q), add(this.spot(j.b, j.at[1]), at, -1))[2] * 10,
+        sliding = j.j.slide && z > j.j.slide[0] + 0.3 && z < j.j.slide[1] - 0.3;
+      const force = (f) => (sliding ? Math.hypot(...turn(back(j.a.q), f).slice(0, 2)) : Math.hypot(...f));
+      judge(sum, other, (load) => (force(load.f) + bend(load.m) / ARM) / holds, { joint: j, at });
     }
     // Crushed between a hard thing and the desk: no section is bent, but the walls give way where it hits.
     for (const o of this.bodies) {
@@ -501,7 +524,9 @@ export class Sim {
   }
   // Two hands: 25 N for each cm between the pulling hand and its goal, up to what strong arms manage.
   pulling() {
-    return !!this.pin && !!this.hand && this.linked(this.hand.o).has(this.pin.o);
+    if (!this.pins.length || !this.hand) return false;
+    const chain = this.linked(this.hand.o);
+    return this.pins.some((p) => chain.has(p.o));
   }
   pull() {
     const g = this.hand,
@@ -542,7 +567,7 @@ export class Sim {
         v = A(o.body.linvel()),
         w = A(o.body.angvel()),
         com = A(o.body.worldCom());
-      const holds = [this.hand, this.pin].filter((g) => g?.o === o).map((g) => [g === this.hand ? 'hand' : 'pin', g, A(g.h.translation())]);
+      const holds = [this.hand, ...this.pins].filter((g) => g?.o === o);
       const hinges = this.joints.filter((j) => j.a === o || j.b === o);
       this.joints = this.joints.filter((j) => !hinges.includes(j));
       this.partOf.delete(o.body.handle);
@@ -560,10 +585,17 @@ export class Sim {
       });
       const side = (cell) => pieces.find((x) => x.cells.includes(cell)) || pieces[0];
       for (const j of hinges) this.#link(j.j, j.a === o ? side(j.cells[0]) : j.a, j.b === o ? side(j.cells[1]) : j.b);
-      for (const [name, g] of holds) {
-        const x = side(g.cell);
+      for (const g of holds) {
+        const x = side(g.cell),
+          at = this.spot(x, g.local);
         this.world.removeRigidBody(g.h);
-        this[name] = Object.assign(this.#hold(x, this.spot({ body: x.body }, g.local)), { goal: g.goal });
+        if (g === this.hand) this.hand = Object.assign(this.#hold(x, at), { goal: g.goal });
+        else {
+          // The same pin, so the page can go on showing it.
+          Object.assign(g, this.#hold(x, at));
+          g.rot = g.h.rotation();
+          this.#tie(g);
+        }
       }
     }
     this.onbreak?.({ at, joint: !!joint, o, pieces, axis, place });
@@ -585,7 +617,14 @@ export class Sim {
     });
   }
   gaps() {
-    return this.joints.map(({ a, b, at }) => Math.hypot(...add(this.spot(a, at[0]), this.spot(b, at[1]), -1)));
+    return this.joints.map(({ j, a, b, at }) => {
+      const d = add(this.spot(b, at[1]), this.spot(a, at[0]), -1);
+      if (!j.slide) return Math.hypot(...d);
+      // Along z it may slide. Only what goes beyond its ends is a gap.
+      const own = turn(back(a.body.rotation()), d),
+        past = Math.max(0, own[2] - j.slide[1] / 10, j.slide[0] / 10 - own[2]);
+      return Math.hypot(own[0], own[1], past);
+    });
   }
   speed() {
     return Math.max(...this.bodies.map((o) => Math.hypot(...A(o.body.linvel()))));

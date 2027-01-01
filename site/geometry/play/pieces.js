@@ -22,6 +22,17 @@ export function piecesOf(indices, count) {
   return { piece, count: number.size };
 }
 
+// Two blocks can be one piece of a mesh, joined inside a hinge. `splits` cut such a piece with a plane: what lies above
+// gets the next free number. `point(i)` gives a corner in the play frame.
+export function splitPieces({ piece, count }, indices, splits = [], point) {
+  for (const { piece: n, axis, at } of splits) {
+    for (let f = 0; f < piece.length; f++)
+      if (piece[f] === n && (point(indices[f * 3])[axis] + point(indices[f * 3 + 1])[axis] + point(indices[f * 3 + 2])[axis]) / 3 > at) piece[f] = count;
+    count++;
+  }
+  return { piece, count };
+}
+
 export const turn = (q, [x, y, z]) => {
   const tx = 2 * (q.y * z - q.z * y),
     ty = 2 * (q.z * x - q.x * z),

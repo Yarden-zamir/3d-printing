@@ -1,1 +1,1 @@
-{ "undo": [["x", -38], ["y", 60], ["x", 90]], "links": 12, "find": { "yaw": [-22, 22] } }
+{"undo": [["x", -38], ["y", 60], ["x", 90]], "links": 12, "find": {"yaw": "measure", "pitch": "measure", "roll": "measure"}}

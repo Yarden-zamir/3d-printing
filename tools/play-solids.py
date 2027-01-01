@@ -5,6 +5,7 @@
 """Second half of tools/play.mjs: join mesh pieces into parts, find the joints, make convex solids. Units: mm, z up."""
 import json
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import trimesh
@@ -122,6 +123,112 @@ def sample(v, f, n):
     return trimesh.sample.sample_surface(trimesh.Trimesh(v, f, process=False), n, seed=1)[0] if len(f) > 3 else v[f].reshape(-1, 3)
 
 
+class Shape:
+    """One part as surface points and as filled voxels, to see when it runs into its neighbor."""
+
+    def __init__(self, v, f):
+        self.points = sample(v, f, 2500)
+        size = np.ptp(v[f].reshape(-1, 3), axis=0)
+        self.pitch = float(np.clip((size.prod() / 1.2e6) ** (1 / 3), 0.2, 0.5))
+        inside = filled(v, f, self.pitch)
+        self.low = inside.min(0) - self.pitch
+        cell = np.round((inside - self.low) / self.pitch).astype(int)
+        self.grid = np.zeros(cell.max(0) + 2, bool)
+        self.grid[tuple(cell.T)] = True
+
+    def holds(self, p):
+        i = np.round((p - self.low) / self.pitch).astype(int)
+        ok = ((i >= 0) & (i < self.grid.shape)).all(1)
+        return int(self.grid[tuple(i[ok].T)].sum())
+
+
+def measure(a, b, at, heading, kind):
+    """How far part b turns (degrees) or slides (mm) in its joint on part a before the two run into each other."""
+    c, s = np.cos(np.radians(heading)), np.sin(np.radians(heading))
+    axis = {"roll": [c, s, 0], "pitch": [-s, c, 0], "yaw": [0, 0, 1], "slide": [0, 0, 1]}[kind]
+    # Nothing that we print turns further than this in one joint without leaving it.
+    most = {"slide": 60, "roll": 25}.get(kind, 45)
+    steps = (1, 0.1) if kind == "slide" else (3, 0.5)
+
+    def hits(x):
+        if kind == "slide":
+            there, back = (lambda p: p + np.array(axis) * x), (lambda p: p - np.array(axis) * x)
+        else:
+            r = trimesh.transformations.rotation_matrix(np.radians(x), axis)[:3, :3]
+            there, back = (lambda p: (p - at) @ r.T + at), (lambda p: (p - at) @ r + at)
+        return a.holds(there(b.points)) + b.holds(back(a.points))
+
+    limit, ends = hits(0) + 0.006 * (len(a.points) + len(b.points)), []
+    for way in (-1, 1):
+        x = 0
+        for step in steps:
+            while x < most and hits(way * (x + step)) <= limit:
+                x += step
+        ends.append(round(float(way * x), 1))
+    return ends
+
+
+def pivot(a, b, at, heading):
+    """The point where a joint turns is the one that leaves it the most room. Look along the chain and up and down."""
+    c, s = np.cos(np.radians(heading)), np.sin(np.radians(heading))
+    room = lambda p: sum(np.ptp(measure(a, b, p, heading, k)) for k in ("yaw", "pitch"))
+    best, most = at, room(at)
+    for way in (np.array([c, s, 0]), np.array([0, 0, 1])):
+        start = best
+        for d in (-3, -2, -1, 1, 2, 3):
+            if (r := room(start + way * d)) > most + 1:
+                best, most = start + way * d, r
+    return best
+
+
+def ranges(job):
+    j, a, b, heading, search, nested = job
+    a, b = Shape(*a), Shape(*b)
+    if search and "measure" in (j.get("yaw"), j.get("pitch")):
+        j["at"] = pivot(a, b, np.array(j["at"]), heading).tolist()
+    for kind in ("yaw", "pitch", "roll", "slide"):
+        if j.get(kind) == "measure":
+            # Each way alone. All at once leave less room, so a turn gets a little less.
+            j[kind] = [round(x * (1 if kind == "slide" else 0.85), 1) for x in measure(a, b, np.array(j["at"]), heading, kind)]
+    if nested and "roll" not in j:
+        # Room between two rings lets them lean a little.
+        far = np.hypot(*(b.points - j["at"])[:, :2].T).max()
+        lean = round(float(min(4, np.degrees(np.arctan(0.25 * (j["slide"][1] - j["slide"][0]) / far)))), 1)
+        j.update(roll=[-lean, lean], pitch=[-lean, lean], yaw=[-1, 1])
+    for kind in ("yaw", "pitch", "roll", "slide"):
+        if kind in j and j[kind][1] - j[kind][0] < (0.3 if kind == "slide" else 2):
+            del j[kind]
+    return j
+
+
+def groups(v, faces):
+    """Pieces that touch without a gap are one part, such as the two colors of a ring."""
+    pts = [np.r_[v[np.unique(f)], sample(v, f, 1500)] for f in faces]
+    trees, top = [cKDTree(p) for p in pts], list(range(len(faces)))
+    root = lambda i: i if top[i] == i else root(top[i])
+    for a in range(len(faces)):
+        for b in range(a):
+            if (pts[a].min(0) > pts[b].max(0) + 0.05).any() or (pts[b].min(0) > pts[a].max(0) + 0.05).any() or root(a) == root(b):
+                continue
+            small, large = (a, b) if len(pts[a]) < len(pts[b]) else (b, a)
+            if (trees[large].query(pts[small])[0] < 0.06).sum() > 8:
+                top[root(a)] = root(b)
+    return [[i for i in range(len(faces)) if root(i) == r] for r in sorted({root(i) for i in range(len(faces))})]
+
+
+def rings(v, faces, parts):
+    """The parts from the inside out, if they lie around one upright axis like the rings of a cup that folds."""
+    spread = []
+    for p in parts:
+        q = v[np.concatenate([faces[i] for i in p])].reshape(-1, 3)
+        spread.append(((q.min(0) + q.max(0))[:2] / 2, np.hypot(*(q - (q.min(0) + q.max(0)) / 2)[:, :2].T).max(), np.ptp(q[:, 2])))
+    order = sorted(range(len(parts)), key=lambda i: spread[i][1])
+    size = spread[order[-1]][1]
+    same = all(np.hypot(*(spread[i][0] - spread[order[-1]][0])) < 0.03 * size for i in order)
+    grows = all(spread[b][1] > spread[a][1] * 1.01 for a, b in zip(order, order[1:]))
+    return order if len(parts) > 2 and same and grows else None
+
+
 if __name__ == "__main__":
     path = sys.argv[1]
     head = json.loads(open(path + ".json").read())
@@ -140,9 +247,33 @@ if __name__ == "__main__":
             print(i, f"{vol[i]:.3f} cm3", "middle", mid[i].round(1), "size", ext.round(1), len(faces[i]))
         sys.exit()
 
+    if head.get("suggest"):
+        parts = groups(v, faces)
+        weight = np.array([vol[p].sum() for p in parts])
+        big = [p for p, w in zip(parts, weight) if w > max(0.03, 0.002 * weight.sum())]
+        if len(big) < 2:
+            notes = None
+        elif rings(v, faces, big):
+            notes = {"nested": {"slide": "measure"}}
+        else:
+            # Links of a chain are of a size. The step down in volume after them is the largest one.
+            w = np.sort(weight)[::-1]
+            w = w[w > 0.02 * w[0]]
+            count = int(np.argmax(w[1:-1] / w[2:])) + 2 if len(w) > 3 else len(w)
+            notes = {"links": count, "find": {"yaw": "measure", "pitch": "measure", "roll": "measure"}}
+        print(json.dumps({"pieces": len(faces), "parts": len(big), "notes": notes}))
+        sys.exit()
+
     # 1. Which pieces move together
-    links, bands = notes.get("links"), notes.get("bands")
-    if bands:
+    links, bands, nested = notes.get("links"), notes.get("bands"), notes.get("nested")
+    if nested:
+        cores = [p for p in groups(v, faces) if vol[p].sum() > 0.03]
+        order = rings(v, faces, cores)
+        if not order:
+            sys.exit("These parts are not nested around one upright axis")
+        cores = [cores[i] for i in order]
+        names = [f"ring-{k}" for k in range(len(cores))]
+    elif bands:
         # A skin of many loose scales: join it into slices across the body, which bend against each other.
         way = np.array([np.cos(np.radians(bands["along"])), np.sin(np.radians(bands["along"])), 0])
         slot = np.floor((mid @ way) / bands["width"]).astype(int)
@@ -158,7 +289,7 @@ if __name__ == "__main__":
         cores = [[i] for i in np.argsort(-vol) if i not in glued][: len(vol) if links == "pieces" else links]
         names = None
     elif "parts" in notes:
-        near = {k: [int(np.argmin(np.linalg.norm(mid - np.array(s), axis=1))) for s in seeds] for k, seeds in notes["parts"].items()}
+        near = {k: [s if isinstance(s, int) else int(np.argmin(np.linalg.norm(mid - np.array(s), axis=1))) for s in seeds] for k, seeds in notes["parts"].items()}
         names, cores = list(near), list(near.values())
         taken = [i for c in cores for i in c]
         if len(set(taken)) != len(taken):
@@ -180,6 +311,9 @@ if __name__ == "__main__":
     joints = [dict(j) for j in notes.get("joints", [])]
     at = np.array([mid[c[np.argmax(vol[c])]] for c in cores]) if len(cores) > 1 else np.array([mid[int(np.argmax(vol))]])
     heading = np.zeros(len(cores))
+    if nested:
+        joints = [dict(a=k, b=k + 1, at=[*at[k + 1][:2].tolist(), float(at[k + 1][2])], **nested) for k in range(len(cores) - 1)]
+        notes = {"solids": 1, "ghost": True, **notes}
     if bands:
         weigh = [np.average(mid[c], axis=0, weights=vol[c] + 1e-6) for c in cores]
         at, heading = np.array(weigh), np.full(len(cores), float(bands["along"]))
@@ -243,6 +377,12 @@ if __name__ == "__main__":
                 j[side] = names.index(j[side])
         j["at"] = [float(x) for x in j["at"]]
 
+    # Ranges that nobody wrote down come from the shape itself.
+    jobs = [(j, (v, join(np.flatnonzero(label == j["a"]))), (v, join(np.flatnonzero(label == j["b"]))), heading[j["a"]], "find" in notes, nested is not None) for j in joints]
+    if any("measure" in j.values() for j in joints):
+        with ProcessPoolExecutor(min(6, len(jobs))) as pool:
+            joints = list(pool.map(ranges, jobs))
+
     # 3. Solids in the frame of each part
     most = notes.get("solids", 28 if len(cores) == 1 else 3)
     jobs = []
@@ -252,7 +392,7 @@ if __name__ == "__main__":
         c, s = np.cos(np.radians(-heading[k])), np.sin(np.radians(-heading[k]))
         jobs.append(((v[used] - at[k]) @ np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]).T, x.reshape(-1, 3), most))
     hulls = [solids(*job) for job in jobs]
-    json.dump(dict(label=label.tolist(), joints=joints, parts=[
+    json.dump(dict(label=label.tolist(), joints=joints, ghost=bool(notes.get("ghost")), parts=[
         dict(name=names[k], at=at[k].tolist(), heading=float(heading[k]), volume=max(1e-3, float(vol[label == k].sum())),
              hulls=[(h * 100).round().astype(int).ravel().tolist() for h in hulls[k][0]],
              cuts=hulls[k][1], seams=hulls[k][2]) for k in range(len(cores))]),
