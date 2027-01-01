@@ -597,6 +597,12 @@
     padding-top: 128px;
   }
 }
+@media (max-width: 411px) {
+  /* The note under the buttons takes two lines here. */
+  .play-menu {
+    padding-bottom: max(42px, calc(env(safe-area-inset-bottom) + 36px));
+  }
+}
 @media (pointer: coarse) {
   /* A phone has no keys to explain. */
   .play-help > div:not(:nth-of-type(1)) {
