@@ -417,6 +417,10 @@ export class Sim {
     }
     for (const p of this.pins) if (!p.hook && this.slip(p) > 2.5) this.unpin(p);
     if (this.tank) this.#float();
+    // The engine lets nothing go faster than 400 length units a second. So a long fall gets a larger unit, up to 8 m/s or
+    // 3.2 m, and everything slower keeps the unit that its contacts and joints were tuned with.
+    const fast = [...this.bodies.map((o) => o.body), ...this.loose].some((b) => Math.hypot(...A(b.linvel())) > 380);
+    this.world.integrationParameters.lengthUnit = fast ? 2 : 1;
     if (this.data.parts.length > 1) this.world.step(this.events, this.hooks);
     else this.world.step();
     this.#strain();

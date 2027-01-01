@@ -146,7 +146,7 @@ export async function play(options) {
       </div>
       <div class="play-dock">
         <div class="play-drop" hidden>
-          <label><b>Drop from <output>50 cm</output></b><input type="range" min="0" max="100" value="62" aria-label="Height of the drop"></label>
+          <label><b>Drop from <output>50 cm</output></b><input type="range" min="0" max="100" value="56" aria-label="Height of the drop"></label>
           ${button('tilt', 'Tilt')}${button('fall', 'Let it fall')}${button('cancel', 'Back')}
         </div>
         <div class="play-group" data-group="1" data-off>
@@ -569,7 +569,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
 
   // ---- the drop ----
   const tilts = [[0, 0], [0, 1.35], [0.75, 0.6], [Math.PI, 0]];
-  const height = () => Math.round(5 * 40 ** ($('.play-drop input').value / 100));
+  const height = () => Math.round(5 * 60 ** ($('.play-drop input').value / 100));
   function aim(what) {
     if (state.aim === what) return fall();
     if (!state.aim || what === 'print' || state.aim === 'print') lay(state.now, false);

@@ -493,5 +493,10 @@
   "orbit/bottle-card-card.webp": "3a1866ee0bd39411d2f0f758f7b96dee4fc97e13166d77c8ba962863aac95391",
   "orbit/bottle-card-spin.webp": "f672649070d17c9f28fedca130d7b923b16d102a3880c4820476fdf0a3ad08ce",
   "orbit/bottle-card-orbit.webp": "f04c64dd017261941386a7ad1a272af8bbec4657477ad5cf2e7bad5fc5b1b21c",
-  "orbit/bottle-card-inspect.webp": "f0f9c1195b2e6c10e4a5359572ccd4b8242a3d4e040987cf9cef3d49a79bf786"
+  "orbit/bottle-card-inspect.webp": "f0f9c1195b2e6c10e4a5359572ccd4b8242a3d4e040987cf9cef3d49a79bf786",
+  "orbit/plate-cover.webp": "04ce8438a783e8ade661a6eb1e6ed85b82c6b6a4f544fa83e13329087d922af6",
+  "orbit/plate-card.webp": "9ab010ffa420a61dd7c654a2471a161e764dd508037b44b3ba9b5e3abd6e22a5",
+  "orbit/plate-spin.webp": "9b9740ad240c7f2f1e4f39a404b3c064acf50b1dfe88b0fa2a4501be3289bf67",
+  "orbit/plate-orbit.webp": "ba873e6d1de3621a79f1741b973e8de295c649cecd55026561275ee3442c902f",
+  "orbit/plate-inspect.webp": "6466e95ec90ee3647174835a8fa1e07cd14893dcacab7db58d73ecdc63bec285"
 }

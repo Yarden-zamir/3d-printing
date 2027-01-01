@@ -134,5 +134,11 @@
     "by": "Yarden’s workshop",
     "license": "Original design",
     "change": "A calculated study. The force that opens a cap is an assumption. No physical sample yet."
+  },
+  "plate": {
+    "title": "Drop plate",
+    "by": "Yarden’s workshop",
+    "license": "Original design",
+    "change": "A calculated study. The maker gives no strength for this filament, so the values come from similar ones. No physical sample yet."
   }
 }

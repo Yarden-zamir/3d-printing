@@ -183,6 +183,20 @@ test('a joint that is measured from the shape is close to the one we designed', 
     assert(j.pitch[1] > 4 && j.pitch[1] < 45, String(j.pitch));
   }
 });
+test('a fall of 3 m lands as fast as it should', async () => {
+  const sim = await world(read('plate'), 'pla');
+  sim.breaks = false;
+  sim.place([0, 0, 300]);
+  let fastest = 0;
+  for (let i = 0; i < 400; i++) {
+    sim.step();
+    fastest = Math.max(fastest, Math.abs(sim.bodies[0].body.linvel().z));
+  }
+  // 767 without air; the bodies have a little drag.
+  assert(fastest > 720 && fastest < 775, `${fastest} cm/s`);
+  const { z } = sim.bodies[0].body.translation();
+  assert(z > 0 && z < 3, 'on the desk, not through it');
+});
 test('the bottle card opens or breaks where the 3D calculation says', async () => {
   const d = read('bottle-card');
   const lift = async (id, mm, release) => {

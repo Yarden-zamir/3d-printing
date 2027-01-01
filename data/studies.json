@@ -241,5 +241,20 @@
       53.98,
       2.0
     ]
+  },
+  {
+    "id": "plate",
+    "name": "Drop plate",
+    "series": "Study",
+    "source": "plate",
+    "device": "Plate",
+    "variant": "200 mm · ProFilament PLA Plus",
+    "description": "A plate of 20 cm, drawn to survive a fall of 3 m onto stone: thick in the middle, a low wall and no heavy rim. Calculated from 19 landings, not printed yet. It just holds if its layers stick together like those of ordinary PLA.",
+    "image": "models/plate.webp",
+    "mm": [
+      200.0,
+      200.0,
+      17.0
+    ]
   }
 ]

@@ -1,6 +1,6 @@
 # The playground
 
-**Play** in the menu opens the desk with the Flexi Dragon, and **Other model** there changes the print. The home page, the mark on each card and **Play with it** on a model page lead there too. The print lies on the desk in the filaments that the visitor chose. Drag it, lay it on 17 things, pin it and pull, drop it from up to 2 m, let a weight fall on it. Everything also works from the keyboard; `?` on the desk lists the keys. A person of 175 cm stands behind the desk for scale. Nobody needs a login to play. Every model has it. It is a simulation with rough numbers, and the page says so.
+**Play** in the menu opens the desk with the Flexi Dragon, and **Other model** there changes the print. The home page, the mark on each card and **Play with it** on a model page lead there too. The print lies on the desk in the filaments that the visitor chose. Drag it, lay it on 17 things, pin it and pull, drop it from up to 3 m, let a weight fall on it. Everything also works from the keyboard; `?` on the desk lists the keys. A person of 175 cm stands behind the desk for scale. Nobody needs a login to play. Every model has it. It is a simulation with rough numbers, and the page says so.
 
 `#play` and `#play/<id>/<filament>` are its addresses. While the desk is open, the page shows them as `/?play=<id>#play/<id>`: a login in front of a private copy drops the part after `#`, and the query brings the visitor back. `playful` in `app.js` lists the first models, and the first of them opens from the menu.
 
@@ -61,6 +61,7 @@ Three short forms read the parts from the mesh, for prints in one piece whose pa
 | Infinity Cube | Eight blocks on eight hinges, as in the print. Four of them are fused in the mesh, so `split` cuts there |
 | Flexi Pangolin | 15 slices. The print has about 150 loose scales; one body each would be too slow for a phone |
 | Bottle card | One part. On the cap only the lever counts: the cap opens at its force, or the card breaks first. The limit is that of the 3D result in `designs/bottle-card` |
+| Drop plate | One rigid part. Its strength in a fall comes from `designs/plate/drop3d.py`, not from here |
 | Defy stand | Five parts that hold together until the force is too much. The forces are estimated |
 | Card Holder | Rigid. We put its parts together only for the picture, so the mesh does not show how they move |
 
