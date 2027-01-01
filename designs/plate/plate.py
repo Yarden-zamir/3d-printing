@@ -2,7 +2,7 @@
 # requires-python = ">=3.12,<3.14"
 # dependencies = ["numpy","trimesh"]
 # ///
-"""A plate that should survive a fall of 3 m.
+"""A plate drawn for a fall of 3 m.
 
   uv run designs/plate/plate.py [floor] [wall] [crown] [rim], in mm     # writes out/plate.stl
 

@@ -279,7 +279,7 @@
     "source": "plate",
     "device": "Plate",
     "variant": "200 mm · ProFilament PLA Plus",
-    "description": "A plate of 20 cm, drawn to survive a fall of 3 m onto stone: thick in the middle, a low wall and no heavy rim. Calculated from 19 landings, not printed yet. It just holds if its layers stick together like those of ordinary PLA.",
+    "description": "A plate of 20 cm, drawn for a fall of 3 m onto stone: thick in the middle, a low wall and no heavy rim. Calculated in 25 landings, not printed yet. If it survives is open: the bond between the printed layers may or may not hold.",
     "image": "models/plate.webp",
     "mm": [
       200.0,
