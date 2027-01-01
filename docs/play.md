@@ -31,7 +31,7 @@ A model in one piece needs no notes. It gets up to 28 convex solids, its real we
 | `joints` | `{"a": "head", "b": "link-1", "at": [x, y, z], "pitch": [-6, 41], "holds": 42}` |
 | `solids` | The most convex solids for each part, 3 unless you say more |
 
-`yaw` turns about z, `pitch` about y, `roll` about x. An axis without a range is locked; a joint without any range is a firm connection. `holds` is the force in N at which it comes apart; without it, that of a printed pin of 4 mm. `hang` is the angle at which a limb already hangs when the print is laid over something narrow. Dropped with its arms flat, a toy slides off before they open.
+`yaw` turns about z, `pitch` about y, `roll` about x. An axis without a range is locked; a joint without any range is a firm connection. `holds` is the force in N at which it comes apart; see [Strength](#strength) for the value without it. `hang` is the angle at which a limb already hangs when the print is laid over something narrow. Dropped with its arms flat, a toy slides off before they open.
 
 Two short forms read the links from the mesh, for prints in one piece whose links are separate:
 
@@ -49,9 +49,11 @@ Two short forms read the links from the mesh, for prints in one piece whose link
 
 ## Strength
 
-The tool measures each flat section through a part. At a hit or a pull the page works out the force and the bending that the section must carry, from the motion of both sides and the contacts. It breaks above the strength in `lab/verify/materials.json`: along the layers, or between them for a section across z. A joint breaks at `holds`.
+The tool measures each flat section through a part. At a hit or a pull the page works out the force and the bending that the section must carry, from the motion of both sides and the contacts. A falling weight counts also when the print itself does not move. It breaks above the **low** strength in `lab/verify/materials.json`: along the layers, or between them for a section across z. Infill carries nothing, but anything up to 3.5 mm counts as solid wall.
 
-These are our own guesses, without a test behind them: a short hit may reach 2.5 times the slow strength (`TOUGH` in `physics.js`), soft plastics take off a part of it, and grip and bounce (`materials.js`). Walls count as solid as the mesh shows them, without infill. Never use a result from here as evidence for strength; that is `lab/verify`.
+A joint comes apart at `holds`. Without a value it holds 2 N for each MPa between the layers: about 25 N in PETG and 60 N in PLA. A bend past its stop counts too, with 1 cm of lever. That is how a toy breaks in the hand.
+
+Yarden compared the first version with real prints on 1 January 2027: the real axolotl broke easily, these hardly. So the numbers changed, and the tests keep both ends: steel from 40 cm breaks a stiff print, and laying one down never does. Still our own guesses, at the top of `physics.js` and in `materials.js`: the share of a knock that loose links pass on (`SLACK`), the size of a dent (`PATCH`), how much a soft plastic takes off a hit (`soft`), how much a sharp corner adds in a stiff one (`crack`), and grip and bounce. Never use a result from here as evidence for strength; that is `lab/verify`.
 
 ## Tests
 

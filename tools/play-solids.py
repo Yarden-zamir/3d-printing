@@ -183,7 +183,7 @@ if __name__ == "__main__":
     if bands:
         weigh = [np.average(mid[c], axis=0, weights=vol[c] + 1e-6) for c in cores]
         at, heading = np.array(weigh), np.full(len(cores), float(bands["along"]))
-        bend = {k: bands[k] for k in ("yaw", "pitch", "roll") if k in bands}
+        bend = {k: bands[k] for k in ("yaw", "pitch", "roll", "holds") if k in bands}
         joints = [dict(a=k, b=k + 1, at=((weigh[k] + weigh[k + 1]) / 2).tolist(), **bend) for k in range(len(cores) - 1)]
     if "find" in notes:
         find = notes["find"]

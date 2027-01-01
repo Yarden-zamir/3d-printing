@@ -4,9 +4,12 @@ import { turn, mul, about, back } from './pieces.js';
 export const DT = 1 / 240,
   DEG = Math.PI / 180,
   FLOOR = -75;
-// A hit is over in a moment, and plastic gives way a little before it breaks. So a hit needs more than the
-// strength of a slow test. 2.5 is our own guess: with it, prints survive the falls that ours survived.
-const TOUGH = 2.5;
+// What the joint of a print in one piece holds, in N for each MPa between its layers. The joints that we
+// calculated for our own axolotl hold 35 to 49 N in PETG, and the toy that broke in Yarden's hands was weaker.
+const JOINT = 2,
+  ARM = 1, // cm: how far apart the two sides of a joint carry a bend
+  SLACK = 0.2, // the share of a knock that is left in a chain of loose links
+  PATCH = 0.25; // cm²: where a hard thing meets a print
 const MPA = 1e7, // 1 MPa in g/(cm s²)
   NEWTON = 1e5,
   G = 981;
@@ -45,6 +48,7 @@ export class Sim {
     this.bodies = []; // { body, part, cells }
     this.joints = [];
     this.things = {};
+    this.loose = [];
     this.hand = this.pin = undefined;
     this.breaks = true;
     this.brittle = 1; // above 1, the print breaks sooner than a real one
@@ -127,6 +131,7 @@ export class Sim {
       if (t.bounce) made.setRestitution(t.bounce);
     }
     this.things[t.id] = b;
+    if (t.grams) this.loose.push(b);
     return b;
   }
 
@@ -367,11 +372,20 @@ export class Sim {
       o.w = w;
       jolt = Math.max(jolt, Math.hypot(...o.acc));
     }
+    // A print on the desk hardly moves under a falling brick, yet carries all of it. So the brick counts too.
+    for (const b of this.loose) {
+      const v = A(b.linvel());
+      jolt = Math.max(jolt, Math.hypot(...add(v, b.before || v, -1)) / DT);
+      b.before = v;
+    }
     const pull = this.pulling() ? this.pull() : undefined;
     if (jolt < 40 * G && !pull) return;
     const { strong } = this.material,
-      soft = pull ? 1 : this.material.soft / TOUGH; // a steady pull gets no allowance
+      soft = pull ? 1 : this.material.soft,
+      // Infill and the air in it carry nothing.
+      solid = Math.min(1, this.data.grams / (this.data.volume * this.material.density));
     let worst = { share: 0 };
+    const loose = this.data.joints.some((j) => j.yaw || j.pitch || j.roll);
     for (const o of this.bodies) {
       o.outer = undefined;
       o.q = o.body.rotation();
@@ -419,7 +433,7 @@ export class Sim {
         if (!load && g.includes(this.hand)) load = { f: pull.f, m: cross(add(pull.at, found.at, -1), pull.f) };
       }
       if (!load) return;
-      const share = limit(load) * soft;
+      const share = limit(load) * soft * (pull || !loose ? 1 : SLACK);
       if (share > worst.share) worst = { share, ...found };
     };
     const empty = () => ({ f: [0, 0, 0], m: [0, 0, 0], held: [] });
@@ -443,7 +457,7 @@ export class Sim {
           return t;
         });
         // Layers are stacked along z as the print lies, so a section across z opens between two layers.
-        const limit = strong[s.axis === 2 ? 'z' : 'xy'] * MPA;
+        const limit = strong[s.axis === 2 ? 'z' : 'xy'] * MPA * Math.min(1, Math.max(solid, 0.35 / seam.thick)) / this.material.crack; // the outer walls fill anything up to 3.5 mm
         judge(sum, other, (load) => seam.stress(turn(back(o.q), load.f), turn(back(o.q), load.m)) / limit, { o, sides, at, axis: s.axis, place: s.place });
       }
     }
@@ -454,12 +468,36 @@ export class Sim {
         beyond(x, from, at, t);
         return t;
       });
-      // A printed pin of about 4 mm, unless the notes of the model say what its joint holds.
-      const holds = (j.j.holds || 12 * strong.z) * NEWTON;
-      judge(sum, other, (load) => Math.hypot(...load.f) / holds, { joint: j, at });
+      const holds = (j.j.holds || JOINT * strong.z) * NEWTON;
+      // Inside its range a joint just turns. At a stop, or about a locked axis, it has to carry the bend.
+      const r = mul(back(j.a.body.rotation()), j.b.body.rotation()),
+        s = r.w < 0 ? -2 / DEG : 2 / DEG,
+        free = [['roll', r.x], ['pitch', r.y], ['yaw', r.z]].map(([k, v]) => j.j[k] && v * s > j.j[k][0] + 1.5 && v * s < j.j[k][1] - 1.5);
+      const bend = (m) => Math.hypot(...turn(back(j.a.q), m).map((x, k) => (free[k] ? 0 : x)));
+      judge(sum, other, (load) => (Math.hypot(...load.f) + bend(load.m) / ARM) / holds, { joint: j, at });
+    }
+    // Crushed between a hard thing and the desk: no section is bent, but the walls give way where it hits.
+    for (const o of this.bodies) {
+      const hit = outer(o).reduce((a, c) => (Math.hypot(...c.f) > Math.hypot(...(a?.f || [0, 0, 0])) ? c : a), undefined);
+      const share = hit ? (Math.hypot(...hit.f) / (PATCH * strong.xy * MPA * solid)) * soft : 0;
+      if (share <= Math.max(1 / this.brittle, worst.share)) continue;
+      const found = this.#nearest(o, hit.at);
+      if (found) worst = { share, ...found };
     }
     if (worst.share > this.load) Object.assign(this, { load: worst.share, worst });
     if (this.breaks && worst.share * this.brittle > 1 && this.bodies.length < this.data.parts.length + 40) this.#part(worst);
+  }
+  // The place where a crushed part comes apart: the section closest to the hit, else its closest joint.
+  #nearest(o, at) {
+    const mine = new Set(o.cells),
+      p = turn(back(o.q), add(at, o.p, -1));
+    const cuts = this.sections[o.part]
+      .map((s) => ({ s, far: Math.abs(p[s.axis] - s.place), sides: [0, 1].map((k) => s.sides[k].filter((i) => mine.has(i))) }))
+      .filter((c) => c.sides.every((cells) => cells.reduce((t, i) => t + this.solids[o.part][i].grams, 0) > Math.max(0.1, o.grams * 0.03)))
+      .sort((a, b) => a.far - b.far);
+    if (cuts.length) return { o, sides: cuts[0].sides, at, axis: cuts[0].s.axis, place: cuts[0].s.place };
+    const near = this.joints.filter((j) => j.a === o || j.b === o).map((j) => ({ joint: j, at: this.spot(j.a, j.at[0]) }));
+    return near.sort((a, b) => Math.hypot(...add(a.at, at, -1)) - Math.hypot(...add(b.at, at, -1)))[0];
   }
   // Two hands: 25 N for each cm between the pulling hand and its goal, up to what strong arms manage.
   pulling() {
@@ -601,6 +639,7 @@ function sectionsOf(part) {
       return {
         at,
         area,
+        thick: Math.sqrt((12 * Math.min(...[0, 1, 2].filter((k) => k !== axis).map(spread))) / area),
         // Pull and shear over the area, and bending over the two directions in the section.
         stress(f, m) {
           const [u, v] = [0, 1, 2].filter((k) => k !== axis);

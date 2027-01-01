@@ -16,10 +16,10 @@ export const stampOf = (m, previews) =>
     .update(JSON.stringify([MAKER, shapeKeys(m, previews).map((k) => previews[k]), m.mm, m.estimate?.grams, notesOf(m.id)]))
     .digest('hex')
     .slice(0, 16);
-// The middle values of a short load, in MPa: along the layers (xy) and between them (z).
+// The low values of a short load, in MPa: along the layers (xy) and between them (z). Real prints have weak spots.
 export function strengths() {
   const { materials } = json('lab/verify/materials.json');
   return Object.fromEntries(
-    ['pla', 'petg-esun-hs', 'tpu-ams', 'tpu-95a'].map((id) => [id, { xy: materials[id].use.strength_xy_mpa[1], z: materials[id].use.strength_z_mpa[1] }]),
+    ['pla', 'petg-esun-hs', 'tpu-ams', 'tpu-95a'].map((id) => [id, { xy: materials[id].use.strength_xy_mpa[0], z: materials[id].use.strength_z_mpa[0] }]),
   );
 }

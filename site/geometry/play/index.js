@@ -423,9 +423,16 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     b.setLinvel(still, true);
     b.setAngvel(still, true);
   }
+  // A curled or broken print has nothing in its middle. So aim at one of its pieces, more often at a heavy one.
+  function above() {
+    let pick = Math.random() * sim.mass();
+    const o = sim.bodies.find((x) => (pick -= x.grams) <= 0) || sim.bodies[0],
+      s = o.cells.map((i) => sim.solids[o.part][i]).sort((a, b) => b.grams - a.grams)[0];
+    return v3(...sim.spot(o, s.at));
+  }
   const throwOn = (id) => {
     const t = LOOSE.find((x) => x.id === id),
-      at = middle(),
+      at = above(),
       high = Math.max(...sim.bodies.map((o) => o.body.worldCom().z)) + data.size[2] + t.z + 30;
     put(id, [at.x, at.y, high]);
     look(at, close * 1.3);

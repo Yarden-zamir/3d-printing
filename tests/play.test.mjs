@@ -5,8 +5,9 @@ import { playModels, shapeKeys, stampOf, strengths } from '../tools/play-data.mj
 import { check } from '../tools/play-check.mjs';
 import { Sim, ready, DT } from '../site/geometry/play/physics.js';
 import { materialsFrom, materialFor } from '../site/geometry/play/materials.js';
-import { piecesOf } from '../site/geometry/play/pieces.js';
-import { SPOTS, DESK } from '../site/geometry/play/world.js';
+import { piecesOf, about } from '../site/geometry/play/pieces.js';
+import { solid } from '../site/geometry/play/shapes.js';
+import { SPOTS, DESK, LOOSE, THINGS } from '../site/geometry/play/world.js';
 
 const { models, previews } = playModels();
 const read = (id) => JSON.parse(readFileSync(`media/play/${id}.json`, 'utf8'));
@@ -113,16 +114,61 @@ test('a pull breaks the weaker thing, at about the force that it should', async 
   const apart = await pull(joint(60), 90);
   assert.equal(apart.broken, 1);
   assert.equal(apart.joints.length, 0);
-  // A joint that holds, and a neck of 5 mm² in PLA: about 51.75 MPa x 5 mm² = 259 N.
+  // A joint that holds, and a neck of 5 mm² in PLA: 48 MPa x 5 mm², a third of it at a sharp corner = 80 N.
   const neck = joint(1e6);
   for (const p of neck.parts) p.seams[0] = [0, 1, 0, 5, 0, 0, 0, 0, 0.4, 0.4, 0, 0, 0];
-  assert.equal((await pull(neck, 120)).broken, 0);
-  const snapped = await pull(neck, 390);
+  assert.equal((await pull(neck, 50)).broken, 0);
+  const snapped = await pull(neck, 130);
   assert(snapped.broken > 0);
   assert.equal(snapped.bodies.length, 2 + snapped.broken);
   assert(Math.abs(snapped.mass() - 15) < 1e-6, 'nothing is lost');
   snapped.place([0, 0, 20]);
   assert.equal(snapped.bodies.length, 2, 'mended');
+});
+// Yarden's real toy broke easily while the first version here hardly broke at all. These keep both ends honest.
+const weight = async (id, plastic, high) => {
+  const d = read(id),
+    sim = await world(d, plastic),
+    steel = LOOSE.find((t) => t.id === 'steel'),
+    ball = sim.addThing(steel, [60, 0]);
+  sim.place([...SPOTS.table, d.size[2] / 2 + 0.05]);
+  run(sim, 0.3);
+  const p = sim.bodies[0].body.worldCom(); // the heaviest part
+  ball.setTranslation({ x: p.x, y: p.y, z: d.size[2] + steel.z + high }, true);
+  ball.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  run(sim, 0.7);
+  return sim.broken;
+};
+test('1 kg of steel breaks a stiff print that lies on the desk, and not a soft case', async () => {
+  for (const id of ['makerworld-2094802', 'makerworld-3784714', 'makerworld-2825204']) assert((await weight(id, 'petg-esun-hs', 40)) > 0, id);
+  assert.equal(await weight('solstice', 'tpu-ams', 30), 0);
+  assert.equal(await weight('makerworld-3784714', 'petg-esun-hs', 1), 0, 'laid on gently');
+});
+test('the joint of a printed toy comes apart in strong hands', async () => {
+  const d = read('makerworld-2825204'),
+    sim = await world(d, 'petg-esun-hs');
+  sim.place([0, 0, 30]);
+  run(sim, 0.02);
+  const [a, b] = [sim.bodies[0], sim.bodies.at(-1)];
+  sim.hold(a, sim.spot(a, [0, 0, 0]));
+  const at = sim.spot(b, [0, 0, 0]);
+  const way = Math.sign(at[0] - a.body.translation().x);
+  sim.grab(b, at).goal = [at[0] + way * 3, at[1], at[2]];
+  run(sim, 0.7);
+  assert(sim.broken > 0);
+});
+test('laying a print down never breaks it', async () => {
+  for (const [id, plastic] of [['makerworld-2825204', 'petg-esun-hs'], ['makerworld-2207601', 'pla'], ['solstice', 'pla']]) {
+    const d = read(id),
+      sim = await world(d, plastic);
+    const use = THINGS.filter((t) => ['forearm', 'ball', 'books', 'laptop', 'table'].includes(t.id));
+    for (const t of use) if (t.parts.length) sim.addThing(t, SPOTS[t.id], solid);
+    for (const t of use) {
+      sim.place([SPOTS[t.id][0] + (t.shift?.[0] || 0), SPOTS[t.id][1], t.top + d.size[2] / 2 + 0.1], about([0, 0, 1], t.turn), t.hang);
+      run(sim, 1.5);
+      assert.equal(sim.broken, 0, `${id} on ${t.name}`);
+    }
+  }
 });
 test('at rest the desk carries the weight, and a light print floats', async () => {
   const d = read('solstice'),
