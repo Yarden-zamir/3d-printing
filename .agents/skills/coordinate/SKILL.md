@@ -12,6 +12,7 @@ You manage. A model is built and reviewed in its own thread. Never edit a model 
 | Overview, order, printing, pipeline, docs | you | this one, `print` |
 | One model, from the idea to the sign-off | its own thread and branch `design/<name>` | `model` |
 | The public site | the thread "Print Lab: add new prints", checkout `main` | `archive-print` |
+| The playground: physics, play data, feedback, its releases | you, since 1 January 2027. Give a large change to a thread of its own | `docs/play.md`, `archive-print` |
 
 ## Start a model
 
