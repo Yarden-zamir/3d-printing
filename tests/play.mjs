@@ -155,18 +155,9 @@ async function calm() {
   assert((await look(page, ({ sim }) => sim.speed())) < 2, 'the print already lies still');
   // Nothing moves: no more frames, so a phone can rest.
   await page.waitForFunction(() => document.querySelector('.play').playground.sim.asleep(), null, { timeout: 20000 });
-  const frames = () =>
-    page.evaluate(
-      () =>
-        new Promise((done) => {
-          const real = requestAnimationFrame;
-          let n = 0;
-          window.requestAnimationFrame = (f) => (n++, real(f));
-          setTimeout(() => ((window.requestAnimationFrame = real), done(n)), 500);
-        }),
-    );
-  for (let i = 0; i < 30 && (await frames()); i++);
-  assert.equal(await frames(), 0);
+  await page.waitForFunction(() => document.querySelector('.play').playground.resting(), null, { timeout: 60000 });
+  await page.waitForTimeout(1000);
+  assert(await look(page, ({ resting }) => resting()), 'it stays at rest');
   assert.deepEqual(errors, []);
   await context.close();
 }

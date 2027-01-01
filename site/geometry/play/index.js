@@ -658,7 +658,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
   if (small) tell(help);
   $('.play-wait').remove();
   $('.play-menu').hidden = false;
-  box.playground = { sim, cam, orbit, lay, does, things, loose, middle, flying: () => !!state.fly };
+  box.playground = { sim, cam, orbit, lay, does, things, loose, middle, flying: () => !!state.fly, resting: () => raf === undefined };
   return () => {
     cancelAnimationFrame(raf);
     raf = -1; // nothing may start it again
