@@ -7,7 +7,7 @@ import { Sim, ready, DT } from '../site/geometry/play/physics.js';
 import { materialsFrom, materialFor } from '../site/geometry/play/materials.js';
 import { piecesOf, about } from '../site/geometry/play/pieces.js';
 import { solid } from '../site/geometry/play/shapes.js';
-import { SPOTS, DESK, LOOSE, THINGS } from '../site/geometry/play/world.js';
+import { SPOTS, DESK, LOOSE, THINGS, BOTTLE } from '../site/geometry/play/world.js';
 
 const { models, previews } = playModels();
 const read = (id) => JSON.parse(readFileSync(`media/play/${id}.json`, 'utf8'));
@@ -45,7 +45,7 @@ test('play data holds numbers and part names only', () => {
       walk(v);
     }
   })(models.map((m) => read(m.id)));
-  const known = 'v stamp shapes scale pose q t size grams volume weighed pieces parts name at heading hulls cuts seams joints a b yaw pitch roll slide drag arm holds hang split piece axis ghost'.split(' ');
+  const known = 'v stamp shapes scale pose q t size grams volume weighed pieces parts name at heading hulls cuts seams joints a b yaw pitch roll slide drag arm holds hang split piece axis ghost opener bar tab hand thickness made from to crack'.split(' ');
   assert.deepEqual([...keys].filter((k) => !known.includes(k)), []);
 });
 test('pieces are numbered by their first triangle', () => {
@@ -182,6 +182,31 @@ test('a joint that is measured from the shape is close to the one we designed', 
     assert.deepEqual(j.yaw, [-22, 22]);
     assert(j.pitch[1] > 4 && j.pitch[1] < 45, String(j.pitch));
   }
+});
+test('the bottle card opens or breaks where the 3D calculation says', async () => {
+  const d = read('bottle-card');
+  const lift = async (id, mm, release) => {
+    const sim = await world(d, 'pla');
+    sim.form({ thick: mm / d.thickness.made, material: plastics.find((p) => p.id === id) });
+    let newtons;
+    const hand = sim.hang({ at: BOTTLE.at, top: BOTTLE.top, release, open: (n) => (newtons = n) });
+    const g = sim.grab(sim.bodies[0], hand);
+    for (let i = 0; i < 1500 && !newtons && !sim.broken; i++) {
+      g.goal = [hand[0], hand[1], hand[2] + i / 60];
+      sim.step();
+    }
+    return { newtons, broken: sim.broken, grams: sim.mass() };
+  };
+  // designs/bottle-card/check3d.py: 2.4 mm of PLA is just enough for the hardest cap of 86 N.
+  assert((await lift('pla', 2.4, 86)).newtons > 15);
+  assert((await lift('pla', 2.1, 86)).broken);
+  const usual = await lift('pla', 2.4, 60);
+  assert(usual.newtons > 12 && usual.newtons < 18, String(usual.newtons));
+  assert((await lift('pla', 1.6, 60)).broken);
+  // A real credit card is 0.76 mm thick.
+  assert((await lift('pla', 0.76, 34)).broken);
+  const steel = await lift('steel', 0.76, 86);
+  assert(steel.newtons && steel.grams > 12 && steel.grams < 25, JSON.stringify(steel));
 });
 test('laying a print down never breaks it', async () => {
   for (const [id, plastic] of [['makerworld-2825204', 'petg-esun-hs'], ['makerworld-2207601', 'pla'], ['solstice', 'pla']]) {

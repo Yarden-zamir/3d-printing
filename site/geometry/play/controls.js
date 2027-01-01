@@ -1,5 +1,6 @@
 // Icons, keys and the help card of the playground.
 const shapes = {
+  open: '<path d="M10 21h4a2 2 0 0 0 2-2v-6c0-2-2-3-2-5V6h-4v2c0 2-2 3-2 5v6a2 2 0 0 0 2 2zM8 3l9-1"/>',
   pin: '<path d="M9 3h6l-1 7 3 3v2H7v-2l3-3zM12 15v6"/>',
   drop: '<path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/>',
   steel: '<circle cx="12" cy="13" r="7"/><path d="M9 11a4 4 0 0 1 3-2"/>',
@@ -15,7 +16,7 @@ export const icon = (name) =>
   `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${shapes[name]}</svg>`;
 
 // One key, one tool. Keys that move or turn are held down and live in the stage.
-export const KEYS = { KeyP: 'pin', KeyX: 'drop', KeyB: 'steel', KeyN: 'brick', KeyF: 'flip', KeyM: 'mend', KeyL: 'slow', KeyK: 'pause', KeyC: 'look', KeyV: 'person', KeyT: 'tilt' };
+export const KEYS = { KeyO: 'open', KeyP: 'pin', KeyX: 'drop', KeyB: 'steel', KeyN: 'brick', KeyF: 'flip', KeyM: 'mend', KeyL: 'slow', KeyK: 'pause', KeyC: 'look', KeyV: 'person', KeyT: 'tilt' };
 const rows = (title, list) => `<div><h3>${title}</h3><dl>${list.map(([k, t]) => `<div><dt>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</dt><dd>${t}</dd></div>`).join('')}</dl></div>`;
 export const HELP =
   '<h2>How to play</h2>' +
@@ -34,6 +35,7 @@ export const HELP =
     ['Shift', 'Hold it down to go faster'],
   ]) +
   rows('Tools', [
+    ['O', 'Hook an opener on a bottle. Then hold R to lift it'],
     ['P', 'Pin the piece in your hand. In the air too'],
     ['Backspace', 'Take out the last pin'],
     ['X', 'Drop: ↑ ↓ for the height, T to tilt, Enter to let it fall'],

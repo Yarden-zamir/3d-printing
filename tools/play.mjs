@@ -105,6 +105,9 @@ async function make(id) {
     grams: round(grams, 1),
     volume: round(volume, 1),
     weighed: known ? 'slice' : 'volume',
+    ...(notes.opener && { opener: Object.fromEntries(Object.entries(notes.opener).map(([k, at]) => [k, at.map((x) => x / 10)])) }),
+    ...(notes.thickness && { thickness: notes.thickness }),
+    ...(notes.crack && { crack: notes.crack }),
     ...(splits.length && { split: splits.map((s) => ({ ...s, at: s.at / 10 })) }),
     ...(solid.ghost && { ghost: true }),
     ...(solid.parts.length > 1 && {

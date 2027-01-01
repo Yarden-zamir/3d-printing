@@ -7,7 +7,9 @@ const feel = {
   'tpu-ams': { name: 'TPU for AMS', friction: 0.65, bounce: 0.3, soft: 0.1, density: 1.26, crack: 1 },
   'tpu-95a': { name: 'TPU 95A', friction: 0.8, bounce: 0.4, soft: 0.05, density: 1.22, crack: 1 },
 };
-export const materialsFrom = (table) => Object.entries(feel).map(([id, x]) => ({ id, ...x, strong: table[id] }));
+// Hard stainless strip, 1.4310. For comparison: nobody prints it here.
+const steel = { id: 'steel', name: 'Steel', friction: 0.3, bounce: 0.3, soft: 1, density: 7.9, crack: 1, solid: true, strong: { xy: 900, z: 900 } };
+export const materialsFrom = (table) => [...Object.entries(feel).map(([id, x]) => ({ id, ...x, strong: table[id] })), steel];
 export function materialFor(materials, text = '') {
   const id = /TPU/i.test(text) ? (/AMS|85A|90A/i.test(text) ? 'tpu-ams' : 'tpu-95a') : /PETG|PCTG/i.test(text) ? 'petg-esun-hs' : 'pla';
   return materials.find((m) => m.id === id);

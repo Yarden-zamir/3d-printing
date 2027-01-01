@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 // Raise this when tools/play.mjs or tools/play-solids.py changes what it makes.
-const MAKER = 1;
+const MAKER = 2;
 export const playModels = () => ({
   models: ['cases', 'studies', 'published-models'].flatMap((n) => json(`data/${n}.json`)),
   previews: json('data/previews.json'),

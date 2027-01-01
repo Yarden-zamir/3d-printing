@@ -161,6 +161,31 @@
   grid-column: 1 / -1;
 }
 
+.play-own {
+  margin-top: 12px;
+}
+.play-own[hidden] {
+  display: none;
+}
+.play-own h3 output {
+  float: right;
+  color: var(--ink);
+}
+.play-own input {
+  width: 100%;
+  height: 26px;
+  margin: 0 0 10px;
+  accent-color: var(--accent);
+}
+.play-own [role='group'] {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.play-weight {
+  margin: 8px 2px 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
 /* bottom: what you can do to it */
 .play-dock {
   position: absolute;
@@ -489,6 +514,27 @@
     min-height: 46px;
     padding: 6px 14px;
     font-size: 0.86rem;
+  }
+  .play-own {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding-left: 9px;
+    border-left: 1px solid var(--line);
+  }
+  .play-own h3 {
+    display: block;
+    margin: 0;
+    white-space: nowrap;
+  }
+  .play-own input {
+    width: 130px;
+    margin: 0;
+  }
+  .play-weight {
+    display: none;
   }
   .play-dock .play-group button {
     min-width: 66px;

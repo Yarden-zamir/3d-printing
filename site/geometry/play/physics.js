@@ -13,6 +13,8 @@ const JOINT = 2,
 const MPA = 1e7, // 1 MPa in g/(cm s²)
   NEWTON = 1e5,
   G = 981;
+// A crown cap on a bottle, in cm: from its top down to the skirt, and the radius of the skirt.
+export const CROWN = { high: 0.6, skirt: 1.435 };
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] });
 const A = (v) => [v.x, v.y, v.z];
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -77,6 +79,36 @@ export class Sim {
     if (data.ghost) for (const s of this.apart) data.parts.forEach((_, i) => s.add(i));
     this.partOf = new Map();
     this.events = new RAPIER.EventQueue(true); // without a queue the engine ignores the hooks
+    this.base = data;
+    this.made = material;
+    this.form({});
+  }
+  // The same print in another thickness or material. Scales along z, so only for a flat model of one part.
+  form({ thick = this.thick || 1, material = this.material }) {
+    const w = this.world,
+      heavy = material.density / this.made.density,
+      k = thick,
+      flat = (list) => list.map((x, i) => (i % 3 === 2 ? x * k : x));
+    const lower = (cuts) => (Array.isArray(cuts) ? [cuts[0], cuts[0] === 2 ? cuts[1] * k : cuts[1], lower(cuts[2]), lower(cuts[3])] : cuts);
+    // A steel one is solid. A print keeps its infill.
+    const grams = material.solid ? this.base.volume * k * material.density : this.base.grams * k * heavy,
+      share = grams / this.base.grams;
+    Object.assign(this, { thick, material });
+    const data = (this.data = {
+      ...this.base,
+      grams,
+      volume: this.base.volume * k,
+      size: flat(this.base.size),
+      parts: this.base.parts.map((p) => ({
+        ...p,
+        at: flat(p.at),
+        grams: p.grams * share,
+        hulls: k === 1 ? p.hulls : p.hulls.map(flat),
+        cuts: lower(p.cuts),
+        // [i, j, axis, area, middle xyz, spread xx yy zz xy xz yz]
+        seams: p.seams?.map(([i, j, a, area, x, y, z, xx, yy, zz, xy, xz, yz]) => [i, j, a, a === 2 ? area : area * k, x, y, z * k, xx, yy, zz * k * k, xy, xz * k, yz * k]),
+      })),
+    });
     this.solids = data.parts.map((p) => {
       const points = p.hulls.map((h) => Float32Array.from(h, (x) => x / 1000));
       const bulk = points.map((h) => {
@@ -146,6 +178,7 @@ export class Sim {
 
   // ---- the print ----
   clear() {
+    this.later = undefined;
     this.release();
     this.unpin();
     for (const o of this.bodies) this.world.removeRigidBody(o.body);
@@ -301,6 +334,7 @@ export class Sim {
     this.hand = undefined;
   }
   unpin(pin) {
+    if (this.hook && (!pin || pin === this.hook.pin)) this.hook = undefined;
     for (const p of pin ? [pin] : this.pins) this.world.removeRigidBody(p.h);
     this.pins = pin ? this.pins.filter((p) => p !== pin) : [];
     for (const o of this.bodies) o.body.wakeUp();
@@ -338,11 +372,16 @@ export class Sim {
       // Pulled against something solid: it slips out of the fingers.
       if (this.slip() > 2.5) this.release();
     }
-    for (const p of this.pins) if (this.slip(p) > 2.5) this.unpin(p);
+    for (const p of this.pins) if (!p.hook && this.slip(p) > 2.5) this.unpin(p);
     if (this.tank) this.#float();
     if (this.data.parts.length > 1) this.world.step(this.events, this.hooks);
     else this.world.step();
     this.#strain();
+    if (this.hook) this.#lever();
+    if (this.later && !--this.later.steps) {
+      this.later.run();
+      this.later = undefined;
+    }
   }
 
   // Water lifts what is under its surface and slows it down.
@@ -367,6 +406,55 @@ export class Sim {
         o.body.addForceAtPoint(V(add([0, 0, s.grams * space * G * under], speed, -s.grams * 9 * under)), V(p), true);
       }
     }
+  }
+
+  // ---- an opener on a crown cap ----
+  // The far bar lies on top of the cap, the tab sits under its skirt. The cap holds the tab until the lever wins.
+  hang({ at, top, release, open }) {
+    const { bar, tab, hand } = this.data.opener,
+      z = (p) => [p[0], p[1], p[2] * this.thick];
+    const reach = tab[0] - bar[0],
+      rise = tab[2] * this.thick,
+      wide = Math.sqrt(reach ** 2 + rise ** 2 - CROWN.high ** 2),
+      lean = Math.atan2(CROWN.high, wide) + Math.atan2(rise, reach),
+      q = about([0, 1, 0], lean);
+    if (!this.bodies.length) this.place([0, 0, 50]);
+    const o = this.bodies[0],
+      local = (p) => add(z(p), this.data.parts[0].at, -1);
+    o.body.setRotation(q, true);
+    const shift = add([at[0] + CROWN.skirt - wide, at[1], top], this.spot(o, local(bar)), -1);
+    o.body.setTranslation(V(add(A(o.body.translation()), shift)), true);
+    // The card lies around the cap closer than its solids do. On the hook the lever decides, not their contact.
+    this.#touch(o, false);
+    o.body.setLinvel(V([0, 0, 0]), true);
+    o.v = o.w = [0, 0, 0];
+    const pin = this.hold(o, this.spot(o, local(tab)));
+    pin.hook = true;
+    this.hook = { pin, bar: local(bar), hand: local(hand), axis: [0, 1, 0], need: release * NEWTON * reach, release, open };
+    return this.spot(o, local(hand));
+  }
+  // What the hand must give at its place, in N.
+  needed() {
+    const h = this.hook;
+    return h.need / Math.hypot(...add(this.spot(h.pin.o, h.hand), this.spot(h.pin.o, h.bar), -1)) / NEWTON;
+  }
+  #touch(o, on) {
+    for (let i = 0; i < o.body.numColliders(); i++) o.body.collider(i).setCollisionGroups(on ? 0xffffffff : 0);
+  }
+  #lever() {
+    const h = this.hook,
+      pull = this.pulling() && this.pull();
+    if (!pull) return (h.now = 0);
+    const turn = -dot(cross(add(pull.at, this.spot(h.pin.o, h.bar), -1), pull.f), h.axis);
+    h.now = Math.max(0, turn / h.need);
+    if (h.now < 1) return;
+    const newtons = pull.newtons,
+      o = h.pin.o;
+    this.unpin(h.pin);
+    // It comes up with the cap and touches things again once it is clear of the bottle.
+    this.hand.goal = add(A(this.hand.h.translation()), [2, 0, 3]);
+    this.later = { steps: 90, run: () => this.bodies.includes(o) && this.#touch(o, true) };
+    h.open(newtons);
   }
 
   // ---- strength ----
@@ -478,7 +566,7 @@ export class Sim {
           return t;
         });
         // Layers are stacked along z as the print lies, so a section across z opens between two layers.
-        const limit = strong[s.axis === 2 ? 'z' : 'xy'] * MPA * Math.min(1, Math.max(solid, 0.35 / seam.thick)) / this.material.crack; // the outer walls fill anything up to 3.5 mm
+        const limit = strong[s.axis === 2 ? 'z' : 'xy'] * MPA * Math.min(1, Math.max(solid, 0.35 / seam.thick)) / (this.data.crack ?? this.material.crack); // the outer walls fill anything up to 3.5 mm
         judge(sum, other, (load) => seam.stress(turn(back(o.q), load.f), turn(back(o.q), load.m)) / limit, { o, sides, at, axis: s.axis, place: s.place });
       }
     }
@@ -535,7 +623,7 @@ export class Sim {
       at = A(g.h.translation()),
       d = add(g.goal, at, -1),
       L = Math.hypot(...d),
-      newtons = Math.min(400, Math.max(0, L - 0.5) * 25);
+      newtons = Math.min(400, Math.max(0, L - 0.5) * (this.hook ? 6 : 25)); // a lever wants a finer hand
     return newtons ? { at, newtons, f: d.map((x) => (x / L) * newtons * NEWTON) } : undefined;
   }
   #contacts(o) {

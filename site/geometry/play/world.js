@@ -55,3 +55,13 @@ export const PERSON = { id: 'person', name: 'Person', tall: 175, at: [6, 133], p
   { ...rod([20, 0, 57], [27, -10, 29], 4.6), color: P }, { ...rod([27, -10, 29], [22, -30, 6.5], 3.7), color: S }, { ...box(21, -38, 2.2, 9, 17, 3, 1.4), color: S },
   { ...rod([-20, 0, 57], [-26, 1, 29], 4.6), color: P }, { ...rod([-26, 1, 29], [-25, -5, 4], 3.7), color: S }, { ...box(-25, -7, -6, 3.5, 9, 18, 1.6), color: S },
 ] };
+
+// A longneck bottle of 0.33 l and its crown cap. The force at the skirt that opens the cap is not measured: sources
+// that fit give 34 to 86 N, see designs/bottle-card.
+export const BOTTLE = { at: [-48, 88], top: 23, caps: [['Weak', 34], ['Usual', 60], ['Hard', 86]], parts: [
+  turned([[0, 0], [2.9, 0], [3.05, .3], [3.05, 12.2], [2.7, 14.4], [1.7, 17.2], [1.42, 19], [1.3, 21.9], [1.42, 22], [1.42, 22.3], [1.3, 22.4], [1.3, 22.95], [0, 22.95]],
+    [[[0, 0], [3.05, 0], [3.05, 12.2], [0, 12.2]], [[0, 12.2], [3.05, 12.2], [1.7, 17.2], [0, 17.2]], [[0, 17.2], [1.7, 17.2], [1.3, 22.3], [0, 22.3]]]),
+] };
+export const CAP = { id: 'cap', name: 'Cap', grams: 2.3, z: 22.4, color: 0xd9a514, metal: true, bounce: 0.35, parts: [
+  { kind: 'crown', at: [0, 0, 0], cells: [[[0, 0], [1.435, 0], [1.3, .6], [0, .6]]] },
+] };

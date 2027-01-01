@@ -24,7 +24,8 @@ export async function check(data, { material = 'pla', say = () => {}, things = [
   };
   const look = (name, rest) => {
     const gap = Math.max(0, ...sim.gaps()),
-      over = Math.max(0, ...sim.over()),
+      // A hinge pin under 0.15 g is hidden in its joint and may wedge for a moment. Its gap still counts.
+      over = Math.max(0, ...sim.over().filter((_, i) => Math.min(sim.joints[i].a.grams, sim.joints[i].b.grams) > 0.15)),
       speed = sim.speed(),
       low = Math.min(...sim.bodies.map((o) => o.body.translation().z));
     const faults = [

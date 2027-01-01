@@ -54,24 +54,31 @@ def space(p):
         return 0.0
 
 
-def solids(v, f, most):
+def solids(v, f, most, breaks=()):
     """Cut the part with flat planes where that saves the most empty space, and wrap each cell."""
     size = np.ptp(v, axis=0)
     pitch = float(np.clip((size.prod() / 3e6) ** (1 / 3), 0.3, 1))
     inside = filled(v, f, pitch)
-    p = np.r_[v[np.unique(f)], sample(v, f, 40000), inside[:: len(inside) // 40000 + 1]]
+    some = inside[:: len(inside) // 40000 + 1]
+    # Voxels make a thin wall too thick, so the mesh has the last word where it is one clean piece.
     real = max(1, len(inside)) * pitch**3
-    wrap = lambda q: q[np.unique(np.argmax(q @ WAYS.T, 0))]
+    exact = volume(v, f) * 1000
+    real = exact if 0.5 * real < exact < real else real
+    # The fourth number of a point is the plastic that it stands for, in mm3.
+    skin = np.r_[v[np.unique(f)], sample(v, f, 40000)]
+    p = np.r_[np.c_[skin, np.zeros(len(skin))], np.c_[some, np.full(len(some), real / max(1, len(some)))]]
+    wrap = lambda q: q[np.unique(np.argmax(q[:, :3] @ WAYS.T, 0)), :3]
 
     def best(q):
         """The cheapest cut of one cell: (volume after it, axis, place)."""
         found = (np.inf, 0, 0.0)
         for axis in range(3):
             lo, hi = q[:, axis].min(), q[:, axis].max()
-            if hi - lo < 3 * pitch:
+            # A plate has nothing to gain from slices through its thickness. It breaks across.
+            if hi - lo < max(3 * pitch, 3):
                 continue
             bins = np.clip(((q[:, axis] - lo) / (hi - lo) * 16).astype(int), 0, 15)
-            slabs = [wrap(q[bins == i]) if (bins == i).any() else q[:0] for i in range(16)]
+            slabs = [wrap(q[bins == i]) if (bins == i).any() else q[:0, :3] for i in range(16)]
             for i in range(1, 16):
                 a, b = np.concatenate(slabs[:i]), np.concatenate(slabs[i:])
                 if len(a) > 3 and len(b) > 3:
@@ -80,12 +87,38 @@ def solids(v, f, most):
                         found = (v1 + v2, axis, lo + (hi - lo) * i / 16)
         return found
 
+    def through(q):
+        """Straight through the largest void. One cut beside a window saves nothing, so `best` never starts on it."""
+        found = (0, 0, 0.0)
+        for axis in range(3):
+            lo, hi = q[:, axis].min(), q[:, axis].max()
+            if hi - lo < max(6 * pitch, 6):
+                continue
+            fill = np.bincount(np.clip(((q[:, axis] - lo) / (hi - lo) * 16).astype(int), 0, 15), q[:, 3], 16)
+            i = 3 + int(np.argmin(np.convolve(fill, [1, 1, 1], "same")[3:13]))
+            if (gain := np.median(fill) - fill[i]) > found[0]:
+                found = (gain, axis, lo + (hi - lo) * (i + 0.5) / 16)
+        return found
+
     cells, tree = [(p, space(wrap(p)), best(p))], [0]
-    while len(cells) < most and sum(w for _, w, _ in cells) > 1.04 * real:
+    # Places where a calculation says that it breaks come first.
+    asked = [("xyz".index(a), at) for a, at in breaks]
+    while len(cells) < most and (asked or sum(w for _, w, _ in cells) > 1.04 * real):
         k = int(np.argmax([w - b[0] for _, w, b in cells]))
         q, w, (after, axis, place) = cells[k]
-        if w - after < 0.003 * real:
-            break
+        if asked:
+            axis, place = asked[0]
+            k = next((i for i, (q, _, _) in enumerate(cells) if q[:, axis].min() < place - pitch and q[:, axis].max() > place + pitch), None)
+            if k is None:
+                asked.pop(0)
+                continue
+            q, w, _ = cells[k]
+        elif w - after < 0.003 * real:
+            k = int(np.argmax([w - q[:, 3].sum() for q, w, _ in cells]))
+            q, w, _ = cells[k]
+            gain, axis, place = through(q)
+            if w - q[:, 3].sum() < 0.03 * real or gain <= 0:
+                break
         low = q[:, axis] < place
         cells[k], more = [(x, space(wrap(x)), best(x)) for x in (q[low], q[~low])]
         cells.append(more)
@@ -390,7 +423,7 @@ if __name__ == "__main__":
         x = join(np.flatnonzero(label == k))
         used, x = np.unique(x, return_inverse=True)
         c, s = np.cos(np.radians(-heading[k])), np.sin(np.radians(-heading[k]))
-        jobs.append(((v[used] - at[k]) @ np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]).T, x.reshape(-1, 3), most))
+        jobs.append(((v[used] - at[k]) @ np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]).T, x.reshape(-1, 3), most, [(a, p - at[k]["xyz".index(a)]) for a, p in notes.get("breaks", [])] if len(cores) == 1 else ()))
     hulls = [solids(*job) for job in jobs]
     json.dump(dict(label=label.tolist(), joints=joints, ghost=bool(notes.get("ghost")), parts=[
         dict(name=names[k], at=at[k].tolist(), heading=float(heading[k]), volume=max(1e-3, float(vol[label == k].sum())),

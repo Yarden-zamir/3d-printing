@@ -6,7 +6,7 @@ import table from 'play-materials';
 import { decodePart } from '../codec.js';
 import { piecesOf, splitPieces, turn, mul, about } from './pieces.js';
 import { Sim, ready, DT, DEG, FLOOR } from './physics.js';
-import { THINGS, SPOTS, DESK, LOOSE, TANK, PERSON } from './world.js';
+import { THINGS, SPOTS, DESK, LOOSE, TANK, PERSON, BOTTLE, CAP } from './world.js';
 import { solid } from './shapes.js';
 import { makeRoom, plastic } from './room.js';
 import { makeMarks } from './marks.js';
@@ -130,17 +130,18 @@ export async function play(options) {
   box.setAttribute('aria-label', 'Play with ' + model.name);
   const tool = (name, text, key) => `<button type="button" data-do="${name}" title="${text}${key ? ` (${key})` : ''}">${icon(name)}<span>${text}</span></button>`;
   box.innerHTML = `<canvas tabindex="0" aria-label="A simulated desk with the print. Press Space to pick the print up, or the question mark for all keys."></canvas>
-    <header><div><h2>${esc(model.name)}</h2><p>${source.standalone ? '' : 'From a design by '}${source.url ? `<a href="${esc(source.url)}" target="_blank" rel="noreferrer">${esc(source.by)}</a>` : esc(source.by)} · ${esc(source.license)}</p></div>${options.choices?.length > 1 ? button('choose', 'Other model') : ''}${button('help', '?', 'Keys and gestures')}${button('close', 'Close', 'Close the playground')}</header>
+    <header><div><h2>${esc(model.name)}</h2><p>${source.standalone || !source.url ? '' : 'From a design by '}${source.url ? `<a href="${esc(source.url)}" target="_blank" rel="noreferrer">${esc(source.by)}</a>` : esc(source.by)} · ${esc(source.license)}</p></div>${options.choices?.length > 1 ? button('choose', 'Other model') : ''}${button('help', '?', 'Keys and gestures')}${button('close', 'Close', 'Close the playground')}</header>
     <section class="play-choose" aria-label="Choose a model" hidden></section>
     <p class="play-wait" role="status">Getting the desk ready…</p>
     <section class="play-menu" hidden>
       <nav role="tablist">${['Lay it on', 'Tools', 'Material'].map((t, i) => `<button type="button" role="tab" data-tab="${i}" aria-selected="${!i}">${t}</button>`).join('')}</nav>
       <div class="play-side">
         <div class="play-group" data-group="0"><h3>Lay it on</h3><div class="play-things"></div></div>
-        <div class="play-group" data-group="2" data-off><h3>Plastic</h3>
-          <div role="group" aria-label="Plastic">${materials.map((m) => `<button type="button" data-material="${m.id}">${m.name}</button>`).join('')}</div>
+        <div class="play-group" data-group="2" data-off><h3>Material</h3>
+          <div role="group" aria-label="Material">${materials.map((m) => `<button type="button" data-material="${m.id}">${m.name}</button>`).join('')}</div>
           <h3>Strength</h3>
-          <div role="group" aria-label="Breaking">${[['1', 'Like the real one'], ['4', 'Fragile'], ['0', 'Never breaks']].map(([k, t]) => `<button type="button" data-break="${k}">${t}</button>`).join('')}</div></div>
+          <div role="group" aria-label="Breaking">${[['1', 'Like the real one'], ['4', 'Fragile'], ['0', 'Never breaks']].map(([k, t]) => `<button type="button" data-break="${k}">${t}</button>`).join('')}</div>
+          <div class="play-own" hidden></div></div>
       </div>
       <div class="play-dock">
         <div class="play-drop" hidden>
@@ -148,7 +149,7 @@ export async function play(options) {
           ${button('tilt', 'Tilt')}${button('fall', 'Let it fall')}${button('cancel', 'Back')}
         </div>
         <div class="play-group" data-group="1" data-off>
-          ${tool('pin', 'Pin', 'P')}${tool('drop', 'Drop', 'X')}${tool('steel', 'Steel 1 kg', 'B')}${tool('brick', 'Brick 2.5 kg', 'N')}${tool('flip', 'Turn over', 'F')}${tool('mend', 'Mend', 'M')}${tool('slow', 'Slow', 'L')}${tool('pause', 'Pause', 'K')}${tool('look', 'Find it', 'C')}${tool('person', 'Whole room', 'V')}</div>
+          ${tool('open', 'Open it', 'O')}${tool('pin', 'Pin', 'P')}${tool('drop', 'Drop', 'X')}${tool('steel', 'Steel 1 kg', 'B')}${tool('brick', 'Brick 2.5 kg', 'N')}${tool('flip', 'Turn over', 'F')}${tool('mend', 'Mend', 'M')}${tool('slow', 'Slow', 'L')}${tool('pause', 'Pause', 'K')}${tool('look', 'Find it', 'C')}${tool('person', 'Whole room', 'V')}</div>
         <div class="play-meter"><p class="play-state" role="status"></p><i aria-hidden="true"><b></b></i></div>
       </div>
     </section>
@@ -314,6 +315,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
       mesh.castShadow = mesh.receiveShadow = true;
       g.add(mesh);
     }
+    g.scale.z = sim.thick;
     scene.add(g);
     o.look = g;
   }
@@ -327,7 +329,10 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     for (const g of whole.values()) g.visible = false;
     sim.place(at, q, hang);
     sim.bodies.forEach((o, i) => {
-      if (whole.has(i)) (o.look = whole.get(i)).visible = true;
+      if (whole.has(i)) {
+        (o.look = whole.get(i)).visible = true;
+        o.look.scale.z = sim.thick;
+      }
       else {
         dress(o, parts[i]);
         whole.set(i, o.look);
@@ -337,16 +342,41 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
   }
   sim.onbreak = ({ joint, o, pieces, axis, place: at }) => {
     if (pieces) {
-      const halves = o.look.userData.lists.map((l) => cut(l, axis, at));
+      const halves = o.look.userData.lists.map((l) => cut(l, axis, axis === 2 ? at / sim.thick : at));
       if (![...whole.values()].includes(o.look)) undress(o.look);
       else o.look.visible = false;
       pieces.forEach((x, k) => dress(x, halves.map((h) => h[k]).filter(Boolean)));
     }
-    tell(joint ? 'A joint came apart.' : 'It broke. Mend puts it back together.');
+    const n = state.hooked && sim.pulling() && sim.pull()?.newtons;
+    tell(joint ? 'A joint came apart.' : state.hooked ? `The card broke${n ? ` at ${n.toFixed(0)} N` : ''} before the cap opened. Try it thicker.` : 'It broke. Mend puts it back together.');
+  };
+
+  // ---- the bottle, for a print that can open one ----
+  let cap, bottleCap;
+  if (data.opener) {
+    const g = new THREE.Group(),
+      glass = new THREE.MeshPhysicalMaterial({ color: 0x5a2f0c, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide });
+    for (const p of BOTTLE.parts) shape(p, glass, g);
+    const label = add(new THREE.CylinderGeometry(3.08, 3.08, 6.4, 48, 1, true).rotateX(Math.PI / 2), paint(0xf1e7cf, { roughness: 0.8 }), [0, 0, 6.6], g);
+    label.castShadow = false;
+    g.position.set(...BOTTLE.at, 0);
+    scene.add(g);
+    sim.addThing({ id: 'bottle', parts: BOTTLE.parts }, BOTTLE.at, solid);
+    delete sim.things.bottle;
+    bottleCap = loose.cap = new THREE.Group();
+    scene.add(bottleCap);
+    for (const p of CAP.parts) shape(p, paint(CAP.color, { metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide }), bottleCap);
+    cap = sim.addThing(CAP, BOTTLE.at, solid);
+  }
+  const closeBottle = () => {
+    if (!cap) return;
+    cap.setBodyType(1, true);
+    put('cap', [...BOTTLE.at, CAP.z]);
   };
 
   // ---- where things are ----
-  const state = { now: 'table', times: 0, slow: false, paused: false, fly: undefined, carry: false, piece: 0, choosing: false, aim: undefined, tilt: 0 };
+  const touchy = matchMedia('(pointer: coarse)').matches;
+  const state = { now: 'table', hooked: false, times: 0, slow: false, paused: false, fly: undefined, carry: false, piece: 0, choosing: false, aim: undefined, tilt: 0 };
   const tell = (text) => ($('.play-state').textContent = text || '\u00a0');
   const mark = (selector, on) => box.querySelectorAll(selector).forEach((b) => b.setAttribute('aria-pressed', String(on(b))));
   const middle = () => {
@@ -385,6 +415,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     state.now = t.id;
     leave();
     for (const x of LOOSE) put(x.id, [...x.spot, x.z]);
+    closeBottle();
     const [x, y] = spotOf(t);
     place([x, y, t.top + 0.1 + data.size[2] / 2], about([0, 0, 1], t.turn + (state.times * Math.PI) / 2), state.times % 2 ? 0 : t.hang);
     settle();
@@ -494,8 +525,33 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     refresh();
   }
 
+  // Hook it on the cap, with the hand already at the end of the lever.
+  state.cap = BOTTLE.caps[1][1];
+  function openBottle() {
+    leave();
+    closeBottle();
+    place([0, 0, 50]);
+    const hand = sim.hang({
+      at: BOTTLE.at,
+      top: BOTTLE.top,
+      release: state.cap,
+      open: (newtons) => {
+        cap.setBodyType(0, true);
+        cap.setLinvel({ x: -28, y: -14, z: 190 }, true);
+        cap.setAngvel({ x: 9, y: 22, z: 3 }, true);
+        tell(`Open! ${newtons.toFixed(0)} N at the end of the card did it.`);
+      },
+    });
+    for (const o of sim.bodies) pose(o.look, o.body);
+    sim.grab(sim.bodies[0], hand);
+    state.carry = true;
+    look(v3(BOTTLE.at[0] + 3, BOTTLE.at[1], BOTTLE.top - 1.5), 30 * (small ? 1.5 : 1), -1.35, 0.3);
+    tell(`Lift the end of the card: ${touchy ? 'drag it up' : 'drag it up, or hold R'}. This cap needs about ${sim.needed().toFixed(0)} N.`);
+  }
+
   // ---- the tools ----
   const does = {
+    open: openBottle,
     pin: () => {
       if (sim.hand?.o.cells.length) {
         const g = sim.hand;
@@ -573,15 +629,43 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     mark('[data-do=pause]', () => state.paused);
     mark('[data-do=pin]', () => state.choosing);
     for (const [name, what] of [['drop', 'print'], ['steel', 'steel'], ['brick', 'brick']]) mark(`[data-do=${name}]`, () => state.aim === what);
-    $('[data-do=unpin]').hidden = !sim.pins.length;
+    $('[data-do=unpin]').hidden = !sim.pins.some((p) => !p.hook);
     canvas.classList.toggle('choosing', state.choosing);
     mark('[data-material]', (b) => b.dataset.material === sim.material.id);
+    mark('[data-cap]', (b) => Number(b.dataset.cap) === state.cap);
+    if ($('.play-weight')) $('.play-weight').textContent = `It weighs ${sim.data.grams.toFixed(1)} g.`;
     mark('[data-break]', (b) => b.dataset.break === String(sim.breaks ? sim.brittle : 0));
+  }
+  // Another material or thickness is another print. Where it was hooked on a bottle, it is so again.
+  function reform(change) {
+    const hooked = state.hooked;
+    leave();
+    sim.form(change);
+    if (hooked) openBottle();
+    else lay(state.now, false);
+    refresh();
+  }
+  $('[data-do=open]').hidden = !data.opener;
+  if (data.thickness) {
+    const own = $('.play-own'),
+      { made, from, to } = data.thickness;
+    own.hidden = false;
+    own.innerHTML = `<h3>Thickness <output>${made} mm</output></h3><input type="range" min="${from}" max="${to}" step="0.1" value="${made}" aria-label="Thickness in mm">
+      ${data.opener ? `<h3>The cap holds</h3><div role="group" aria-label="The cap">${BOTTLE.caps.map(([t, n]) => `<button type="button" data-cap="${n}">${t}</button>`).join('')}</div>` : ''}<p class="play-weight"></p>`;
+    const input = own.querySelector('input');
+    input.oninput = () => (own.querySelector('output').textContent = `${Number(input.value).toFixed(1)} mm`);
+    input.onchange = () => reform({ thick: input.value / made });
+    own.querySelectorAll('[data-cap]').forEach((b) =>
+      onPress(b, () => {
+        state.cap = Number(b.dataset.cap);
+        if (state.hooked) openBottle();
+        refresh();
+      }),
+    );
   }
   box.querySelectorAll('[data-material]').forEach((b) =>
     onPress(b, () => {
-      sim.material = materials.find((m) => m.id === b.dataset.material);
-      lay(state.now, false);
+      reform({ material: materials.find((m) => m.id === b.dataset.material) });
     }),
   );
   box.querySelectorAll('[data-break]').forEach((b) =>
@@ -622,6 +706,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     if (e.button || state.aim) return;
     // A pin is small, so a finger may miss its head by a little.
     const old = sim.pins.find((p) => {
+      if (p.hook) return false;
       const [x, y] = onScreen(v3(...sim.spot(p.o, p.local)).add(v3(0, 0, 1)));
       return Math.hypot(x - e.clientX, y - e.clientY) < (e.pointerType === 'touch' ? 26 : 15);
     });
@@ -757,7 +842,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     if (sim.hand) {
       for (const [key, [n, s]] of Object.entries(turns)) if (keys.has(key)) sim.twist([v3(0, 0, 1), side, f][n].toArray(), s * 2.2 * fast * dt);
       const g = sim.hand.goal,
-        speed = 22 * fast * dt;
+        speed = (sim.hook ? 2.2 : 22) * fast * dt;
       if (x || y || keys.has('KeyR') || keys.has('KeyY'))
         reachFor(v3(...g).addScaledVector(side, x * speed).addScaledVector(ahead, y * speed).add(v3(0, 0, axis('KeyY', 'KeyR') * speed)));
       if (state.carry) {
@@ -840,6 +925,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
       }
     }
     for (const o of sim.bodies) pose(o.look, o.body);
+    state.hooked = !!sim.hook;
     for (const list of [things, loose]) for (const [id, g] of Object.entries(list)) pose(g, sim.things[id]);
     if (state.fly) {
       const f = state.fly,
@@ -856,7 +942,7 @@ function stage({ box, $, canvas, data, files, options, calm, small }) {
     if (pull) {
       const [x, y] = onScreen(pull.at);
       force.style.transform = `translate(${x}px, ${y}px)`;
-      force.textContent = `${Math.round(pull.newtons)} N · ${(pull.newtons / 9.81).toFixed(1)} kg`;
+      force.textContent = sim.hook ? `${pull.newtons.toFixed(0)} of ${sim.needed().toFixed(0)} N` : `${Math.round(pull.newtons)} N · ${(pull.newtons / 9.81).toFixed(1)} kg`;
     }
     renderer.render(scene, cam);
     if (t - shown > 120) {

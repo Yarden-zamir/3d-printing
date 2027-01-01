@@ -537,7 +537,7 @@ function plasticOf(m, item) {
   if (first?.group || first?.family) return [first.group, first.name].join(' ');
   if (m.areas) return materials.choices.get(m.areas[0].filament).name;
   const made = prints.find((p) => p.outcomes[m.id] === 'printed');
-  return made?.material || (m.series === 'Published designs' ? 'PLA' : 'TPU for AMS');
+  return made?.material || /PLA|PETG|TPU for AMS|TPU/.exec(m.variant)?.[0] || (m.series === 'Published designs' ? 'PLA' : 'TPU for AMS');
 }
 // Good first ones: they bend, so there is something to do at once. A hidden one is simply not there.
 const playful = ['makerworld-2207601', 'makerworld-1090887', 'poppy-axolotl', 'makerworld-2825204', 'makerworld-545133'];

@@ -39,6 +39,9 @@ It knows two kinds: links of a chain, and rings that lie in each other. The rang
 | `joints` | `{"a": "head", "b": "link-1", "at": [x, y, z], "pitch": [-6, 41], "holds": 42}` |
 | `split` | Cuts a piece that holds two blocks: `{"piece": 6, "axis": "x", "at": 0}`. The half above gets the next free number |
 | `ghost` | `true` when parts lie in each other. Their filled solids then do not push each other |
+| `opener` | For a bottle opener: `bar` lies on the cap, `tab` sits under its skirt, `hand` lifts. Adds a bottle, a cap and **Open it** |
+| `thickness` | `{"made": 2.4, "from": 0.6, "to": 4}` adds a slider. Only for a flat model of one part |
+| `breaks`, `crack` | From a real calculation: where it breaks, such as `[["x", -19.2]]`, and how much the corner there raises the stress |
 | `solids` | The most convex solids for each part, 3 unless you say more |
 
 `yaw` turns about z, `pitch` about y, `roll` about x. `slide` moves along z, in mm, and `drag` is its friction in N. A range can be `"measure"`. An axis without a range is locked; a joint without any range is a firm connection. `holds` is the force in N at which it comes apart; see [Strength](#strength) for the value without it. `hang` is the angle at which a limb already hangs when the print is laid over something narrow. Dropped with its arms flat, a toy slides off before they open.
@@ -56,6 +59,7 @@ Three short forms read the parts from the mesh, for prints in one piece whose pa
 | Curved Star | 24 rings that slide about 2.6 mm each, so the handle pushes it 6 cm out to either side |
 | Infinity Cube | Eight blocks on eight hinges, as in the print. Four of them are fused in the mesh, so `split` cuts there |
 | Flexi Pangolin | 15 slices. The print has about 150 loose scales; one body each would be too slow for a phone |
+| Bottle card | One part. On the cap only the lever counts: the cap opens at its force, or the card breaks first. Set to the 3D result in `designs/bottle-card` |
 | Defy stand | Five parts that hold together until the force is too much. The forces are estimated |
 | Card Holder | Rigid. We put its parts together only for the picture, so the mesh does not show how they move |
 

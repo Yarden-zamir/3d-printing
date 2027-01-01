@@ -128,5 +128,11 @@
     "url": "https://makerworld.com/en/models/3784714",
     "license": "MakerWorld Standard Digital File License",
     "device": "Figure"
+  },
+  "bottle-card": {
+    "title": "Bottle card",
+    "by": "Yarden’s workshop",
+    "license": "Original design",
+    "change": "A calculated study. The force that opens a cap is an assumption. No physical sample yet."
   }
 }
