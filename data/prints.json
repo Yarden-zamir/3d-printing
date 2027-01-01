@@ -176,7 +176,8 @@
     "weight":18.22,
     "setup":"One figure · Textured PEI",
     "media":[
-      {"id":"plate","file":"approved/drax-figure-plate.webp","caption":"Our finished figure on the plate with its supports, seen by the printer camera."}
+      {"id":"plate","file":"approved/drax-figure-plate.webp","caption":"Our finished figure on the plate with its supports, seen by the printer camera."},
+      {"id":"timelapse","file":"approved/drax-figure-timelapse.mp4","poster":"approved/drax-figure-timelapse-poster.webp","caption":"The figure rising between its supports."}
     ]
   },
   {

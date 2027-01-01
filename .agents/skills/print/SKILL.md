@@ -26,6 +26,7 @@ Choose orientation, split and colors before you add detail. They fix strength, w
 
 **Materials.** Read values by exact filament name, never by family.
 - "TPU for AMS" (loaded, red) is a tough plastic, not rubber. Its data sheet says 1190 MPa for dried, annealed bars; comparable moulded grades suggest as little as 260. Design a flexing part for that whole range, or measure a printed strip first. Values with sources: `lab/verify/materials.json`. For grip, a soft hinge or a bumper use a soft TPU such as 95A HF. It feeds from the outside spool, so it cannot alternate with PETG in one job.
+- Finish an open spool first and let Carl go on with the next one. Auto-refill does this at run-out for slots that Studio shows as the same brand, type and color. It groups A1 and A4 that way, although they hold two different PETGs. So slice with settings inside both ranges, and check that the weakest joint survives a switch in any of its layers. Add up the grams of the jobs to judge what is left on a spool without a tag.
 - PETG and TPU are not proven to bond. Hold them together with an undercut, a pin or a screw.
 - Black PETG needs a 75 °C plate and red TPU 35 °C. Do not mix them in a layer. If TPU stays on the plate for the PETG, it is heated again; use separate plates when its shape matters.
 
